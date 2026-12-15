@@ -1,0 +1,112 @@
+package dev.craftphone.backend.realtime;
+
+import dev.craftphone.backend.auth.TokenService;
+import dev.craftphone.backend.users.UserService;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * /ws protocol: the first frame must be {"type":"auth","token":"<access token>"} within 10 seconds; the token
+ * stays out of URLs and logs. Then the server sends {"type":"ready"} and pushes events. Client frames: typing, ping.
+ */
+@Component
+public class RealtimeHandler extends TextWebSocketHandler {
+    private static final String UID = "uid";
+    private final TokenService tokens;
+    private final Presence presence;
+    private final UserService users;
+    private final JdbcClient db;
+    private final JsonMapper json;
+    private final Map<String, WebSocketSession> wrapped = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "ws-auth-timeout");
+        t.setDaemon(true);
+        return t;
+    });
+
+    public RealtimeHandler(TokenService tokens, Presence presence, UserService users, JdbcClient db, JsonMapper json) {
+        this.tokens = tokens;
+        this.presence = presence;
+        this.users = users;
+        this.db = db;
+        this.json = json;
+    }
+
+    @Override
+    public void afterConnectionEstablished(WebSocketSession raw) {
+        WebSocketSession s = new ConcurrentWebSocketSessionDecorator(raw, 5_000, 256 * 1024);
+        wrapped.put(raw.getId(), s);
+        timer.schedule(() -> {
+            if (raw.isOpen() && raw.getAttributes().get(UID) == null) close(raw, CloseStatus.POLICY_VIOLATION.withReason("auth timeout"));
+        }, 10, TimeUnit.SECONDS);
+    }
+
+    @Override
+    protected void handleTextMessage(WebSocketSession raw, TextMessage message) {
+        if (message.getPayloadLength() > 4096) { close(raw, CloseStatus.TOO_BIG_TO_PROCESS); return; }
+        JsonNode ev;
+        try { ev = json.readTree(message.getPayload()); } catch (Exception e) { close(raw, CloseStatus.BAD_DATA); return; }
+        String type = ev.path("type").asString("");
+        Object uidAttr = raw.getAttributes().get(UID);
+        if (uidAttr == null) {
+            if (!type.equals("auth")) { close(raw, CloseStatus.POLICY_VIOLATION.withReason("auth first")); return; }
+            var session = tokens.resolveAccess(ev.path("token").asString(""));
+            if (session.isEmpty()) { close(raw, CloseStatus.POLICY_VIOLATION.withReason("bad token")); return; }
+            long uid = session.get().userId();
+            raw.getAttributes().put(UID, uid);
+            WebSocketSession s = wrapped.get(raw.getId());
+            boolean first = presence.add(uid, s);
+            send(s, Map.of("type", "ready", "data", Map.of("userId", uid)));
+            if (first) broadcastPresence(uid, true);
+            return;
+        }
+        long uid = (Long) uidAttr;
+        switch (type) {
+            case "typing" -> {
+                long conv = ev.path("conversationId").asLong(-1);
+                List<Long> members = db.sql("SELECT user_id FROM conversation_members WHERE conversation_id = ?").param(conv).query(Long.class).list();
+                if (!members.contains(uid)) return;
+                for (Long m : members) if (m != uid) presence.send(m, "typing", Map.of("conversationId", conv, "userId", uid));
+            }
+            case "ping" -> send(wrapped.get(raw.getId()), Map.of("type", "pong"));
+            default -> { }
+        }
+    }
+
+    @Override
+    public void afterConnectionClosed(WebSocketSession raw, CloseStatus status) {
+        WebSocketSession s = wrapped.remove(raw.getId());
+        Object uid = raw.getAttributes().get(UID);
+        if (uid != null && s != null && presence.remove((Long) uid, s)) {
+            try { broadcastPresence((Long) uid, false); }
+            catch (RuntimeException e) { /* server shutting down: database already closed */ }
+        }
+    }
+
+    /** Tells friends about a change, unless the user is invisible. */
+    public void broadcastPresence(long uid, boolean online) {
+        String status = db.sql("SELECT status FROM users WHERE id = ?").param(uid).query(String.class).optional().orElse("online");
+        boolean visible = online && !status.equals("invisible");
+        presence.sendAll(users.friendIds(uid), "presence", Map.of("userId", uid, "online", visible, "status", visible ? status : "offline"));
+    }
+
+    private void send(WebSocketSession s, Object payload) {
+        try { if (s != null && s.isOpen()) s.sendMessage(new TextMessage(json.writeValueAsString(payload))); } catch (Exception ignored) {}
+    }
+
+    private static void close(WebSocketSession s, CloseStatus st) { try { s.close(st); } catch (Exception ignored) {} }
+}

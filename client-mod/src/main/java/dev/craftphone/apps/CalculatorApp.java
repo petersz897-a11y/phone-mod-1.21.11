@@ -45,6 +45,9 @@ public final class CalculatorApp extends PhoneApp {
         }
     }
 
+    /** Current result line, for tests. */
+    public String result() { return result; }
+
     void press(String k) {
         switch (k) {
             case "C" -> { expr = ""; result = ""; error = false; }

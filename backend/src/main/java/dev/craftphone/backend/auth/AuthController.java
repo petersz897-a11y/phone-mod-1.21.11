@@ -1,0 +1,153 @@
+package dev.craftphone.backend.auth;
+
+import dev.craftphone.backend.common.ApiException;
+import dev.craftphone.backend.common.AuthInterceptor;
+import dev.craftphone.backend.common.Props;
+import dev.craftphone.backend.common.RateLimiter;
+import dev.craftphone.backend.gifts.GiftService;
+import dev.craftphone.backend.realtime.Presence;
+import dev.craftphone.backend.users.UserService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+public class AuthController {
+    public record RegisterRequest(@NotBlank @Pattern(regexp = "[A-Za-z0-9_]{3,20}", message = "3-20 letters, digits or _") String username,
+                                  @Size(max = 32) String displayName,
+                                  @NotBlank @Size(min = 8, max = 64, message = "must be 8-64 characters") String password) {}
+    public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
+    public record RefreshRequest(@NotBlank String refreshToken) {}
+
+    private static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder(11);
+    // Compared against when the username does not exist, so both paths cost one bcrypt check.
+    private static final String DUMMY_HASH = ENCODER.encode("not-a-real-password-for-timing");
+
+    private final JdbcClient db;
+    private final TokenService tokens;
+    private final UserService users;
+    private final GiftService gifts;
+    private final RateLimiter limiter;
+    private final Presence presence;
+    private final Props props;
+
+    public AuthController(JdbcClient db, TokenService tokens, UserService users, GiftService gifts, RateLimiter limiter, Presence presence, Props props) {
+        this.db = db; this.tokens = tokens; this.users = users; this.gifts = gifts; this.limiter = limiter; this.presence = presence; this.props = props;
+    }
+
+    private Map<String, Object> tokenBody(TokenService.Tokens t, long userId) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("accessToken", t.accessToken());
+        m.put("refreshToken", t.refreshToken());
+        m.put("expiresIn", t.expiresIn());
+        m.put("user", users.self(userId));
+        return m;
+    }
+
+    @PostMapping("/register")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public Map<String, Object> register(@Valid @RequestBody RegisterRequest r, HttpServletRequest req) {
+        limiter.check("auth:" + req.getRemoteAddr(), props.authAttemptsPerMinute(), 60_000);
+        String display = r.displayName() == null || r.displayName().isBlank() ? r.username() : r.displayName().strip();
+        long now = System.currentTimeMillis();
+        try {
+            db.sql("INSERT INTO users (username, username_lower, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)")
+                    .params(r.username(), r.username().toLowerCase(), display, ENCODER.encode(r.password()), now).update();
+        } catch (DuplicateKeyException e) {
+            throw ApiException.conflict("username_taken", "That username is taken");
+        }
+        long id = db.sql("SELECT id FROM users WHERE username_lower = ?").param(r.username().toLowerCase()).query(Long.class).single();
+        gifts.grantStarter(id);
+        tokens.audit(id, "register");
+        return tokenBody(tokens.issue(id, req.getHeader("User-Agent")), id);
+    }
+
+    @PostMapping("/login")
+    public Map<String, Object> login(@Valid @RequestBody LoginRequest r, HttpServletRequest req) {
+        limiter.check("auth:" + req.getRemoteAddr(), props.authAttemptsPerMinute(), 60_000);
+        limiter.check("login:" + r.username().toLowerCase(), props.authAttemptsPerMinute(), 60_000);
+        Optional<Map<String, Object>> row = db.sql("SELECT id, password_hash, suspended_until FROM users WHERE username_lower = ?")
+                .param(r.username().toLowerCase()).query().listOfRows().stream().findFirst();
+        boolean ok = ENCODER.matches(r.password(), row.map(x -> (String) x.get("password_hash")).orElse(DUMMY_HASH)) && row.isPresent();
+        if (!ok) {
+            tokens.audit(row.map(x -> ((Number) x.get("id")).longValue()).orElse(null), "login_failed");
+            throw ApiException.unauthorized("Wrong username or password");
+        }
+        long id = ((Number) row.get().get("id")).longValue();
+        Object susp = row.get().get("suspended_until");
+        if (susp != null && ((Number) susp).longValue() > System.currentTimeMillis()) throw ApiException.forbidden("suspended", "This account is suspended");
+        tokens.audit(id, "login");
+        return tokenBody(tokens.issue(id, req.getHeader("User-Agent")), id);
+    }
+
+    @PostMapping("/refresh")
+    public Map<String, Object> refresh(@Valid @RequestBody RefreshRequest r, HttpServletRequest req) {
+        limiter.check("refresh:" + req.getRemoteAddr(), 60, 60_000);
+        TokenService.Tokens t = tokens.rotate(r.refreshToken());
+        long uid = db.sql("SELECT user_id FROM sessions WHERE id = ?").param(t.sessionId()).query(Long.class).single();
+        return tokenBody(t, uid);
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@RequestAttribute(AuthInterceptor.SID) long sid, @RequestAttribute(AuthInterceptor.UID) long uid) {
+        tokens.revoke(sid);
+        tokens.audit(uid, "logout");
+    }
+
+    @GetMapping("/sessions")
+    public List<Map<String, Object>> sessions(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid) {
+        return tokens.list(uid, sid);
+    }
+
+    @DeleteMapping("/sessions/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revoke(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id) {
+        if (!tokens.revokeOwn(uid, id)) throw ApiException.notFound("Session");
+    }
+
+    @PostMapping("/sessions/revoke-others")
+    public Map<String, Object> revokeOthers(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid) {
+        return Map.of("revoked", tokens.revokeOthers(uid, sid));
+    }
+
+    @PostMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid,
+                               @RequestBody Map<String, String> body) {
+        String current = body.getOrDefault("currentPassword", ""), next = body.getOrDefault("newPassword", "");
+        if (next.length() < 8 || next.length() > 64) throw ApiException.badRequest("invalid_request", "New password must be 8-64 characters");
+        String hash = db.sql("SELECT password_hash FROM users WHERE id = ?").param(uid).query(String.class).single();
+        if (!ENCODER.matches(current, hash)) throw ApiException.forbidden("wrong_password", "Current password is wrong");
+        db.sql("UPDATE users SET password_hash = ? WHERE id = ?").params(ENCODER.encode(next), uid).update();
+        tokens.revokeOthers(uid, sid);
+        tokens.audit(uid, "password_changed");
+    }
+
+    /** Deletes the account and everything that cascades from it (messages, friendships, gifts, sessions). */
+    @DeleteMapping("/account")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void deleteAccount(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestBody Map<String, String> body) {
+        String hash = db.sql("SELECT password_hash FROM users WHERE id = ?").param(uid).query(String.class).single();
+        if (!ENCODER.matches(body.getOrDefault("password", ""), hash)) throw ApiException.forbidden("wrong_password", "Password is wrong");
+        db.sql("DELETE FROM users WHERE id = ?").param(uid).update();
+        db.sql("INSERT INTO audit_log (user_id, action, created_at) VALUES (NULL, ?, ?)").params("account_deleted:" + uid, System.currentTimeMillis()).update();
+        presence.closeAll(uid);
+    }
+}

@@ -1,0 +1,22 @@
+# Defaults run locally with an embedded H2 file database. Production sets the CRAFTPHONE_DB_* variables
+# (see deployment/.env.example) to use PostgreSQL.
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+spring:
+  application.name: craftphone-backend
+  datasource:
+    url: ${CRAFTPHONE_DB_URL:jdbc:h2:file:./data/craftphone;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
+    username: ${CRAFTPHONE_DB_USER:sa}
+    password: ${CRAFTPHONE_DB_PASSWORD:}
+  flyway:
+    locations: classpath:db/migration
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health.probes.enabled: true
+craftphone:
+  access-token-minutes: 15
+  refresh-token-days: 30
+  auth-attempts-per-minute: 10
+  messages-per-ten-seconds: 30
+  max-group-members: 50
