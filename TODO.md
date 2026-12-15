@@ -1,6 +1,6 @@
 # TODO (in order)
 
-1. Voice calls: evaluate WebRTC for Java (e.g. webrtc-java), prototype mic capture + 1:1 call between two clients, signalling over the existing WebSocket, TURN with short-lived credentials.
+1. Echo cancellation and gain control for calls (WebRTC audio processing module, ideally in a helper process); Minecraft audio ducking.
 2. Two-client game test: run two Minecraft clients with separate run dirs against one backend.
 3. Embedded browser prototype (JCEF/MCEF-style off-screen rendering) in a separate process; keep the system-browser fallback.
 4. Windows Credential Manager for the refresh token.

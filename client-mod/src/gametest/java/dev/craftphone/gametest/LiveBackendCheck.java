@@ -101,6 +101,7 @@ final class LiveBackendCheck {
         check.accept(delivered, "reply typed in the phone's Messages app reached the other user");
         ctx.waitTicks(5);
         ctx.takeScreenshot("craftphone-12-live-chat");
+        new LiveCallCheck(ctx, base, check, log, ft, conv, myId).run();
         ctx.runOnClient(c -> { PhoneOS.get().backend().logout(); PhoneOS.get().settings().backendUrl = "http://localhost:8080"; PhoneOS.get().saveSettings(); });
         ctx.setScreen(() -> null);
         log.accept("Live backend checks done against " + base);

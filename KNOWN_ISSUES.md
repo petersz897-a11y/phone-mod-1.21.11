@@ -1,6 +1,11 @@
 # Known issues and limits
 
-- No voice/video calls yet. No Phone app is shown, so nothing pretends to call.
+- Voice calls have no echo cancellation: use headphones or the other person may hear themselves.
+- Push-to-talk only works while the phone screen is closed (Minecraft only reports held keys during gameplay).
+- Minecraft's own sounds are not lowered during calls; use Call volume in Settings > Calls & audio.
+- Calls are relayed through your CraftPhone server (not peer-to-peer): audio is encrypted in transit with TLS but the server could technically read it. Not end-to-end encrypted.
+- Live call state is held in memory by one backend instance: restarting the backend ends calls in progress.
+- No video calls.
 - No embedded browser: web apps open your normal browser.
 - Small windows (e.g. 854x480 at GUI scale 2) show only two rows of icons per home page; labels are shortened.
 - Home screen rearranging uses right-click > Move earlier/later (no drag-and-drop yet).

@@ -37,6 +37,10 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Friends (requests, search, profile, remove, block, report) | Tested (request + accept) | game + backend tests |
 | Messages (direct, groups, live delivery, reply, edit, delete for everyone, typing, read state, retry on failure) | Tested (live receive + reply from the phone) | game + backend tests |
 | Gifts (collection, send, history, daily claim, animation) | Backend tested; app implemented | |
+| Phone: 1:1 voice calls (ring, answer, decline, hang up, mute, duration, call screen over lock screen, in-game call/mic indicator) | Tested | game test: real client in a call with a scripted friend, audio measured both ways |
+| Phone: call history (missed/incoming/outgoing), contacts, Call button in chats | Implemented | |
+| Group voice calls (up to 8, from a group chat) | Implemented; backend relay is multi-party, not tested with 3+ people | |
+| Audio settings: mic/speaker selection, call volume 0-200%, noise gate, push-to-talk key, microphone loopback test | Implemented | real microphone capture not covered by automated tests |
 
 ## Backend
 | Feature | Status |
@@ -48,12 +52,15 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Group admin (rename, add, remove/leave) | Implemented |
 | Gifts: ownership, idempotent transfer, daily cooldown | Tested |
 | Reports stored for moderators | Implemented; no moderator UI or suspension endpoints yet |
+| Calls: signalling, ring timeout, decline/cancel/missed, history, Opus relay with mute enforcement, packet size and rate limits, outsiders refused | Tested |
 | Docker Compose deployment | Implemented, **not run** (Docker not installed on the build machine) |
 
 ## Not built yet
 | Feature | Status | Why / what it needs |
 |---|---|---|
-| Voice and video calls (WebRTC, TURN) | Planned | Needs a Java WebRTC stack with native libs, audio capture, and a TURN server; nothing is faked in the UI (no Phone app is shown). |
+| Echo cancellation, automatic gain control | Planned | Pure-Java audio has no AEC; use headphones. Next step: WebRTC's audio processing module (webrtc-java) in a helper process. |
+| Video calls | Planned | |
+| Minecraft audio ducking during calls | Planned | |
 | Embedded browser (JCEF / off-screen Chromium) | Planned | Needs a prototype for native packaging and off-screen rendering into a GUI texture. |
 | Embedded YouTube/Twitch/TikTok players | Blocked | Depends on the embedded browser; YouTube/Twitch need API keys/parent domains. |
 | Google, Discord, Twitch OAuth account connections | Blocked | Need app registrations (client IDs/secrets) owned by the user. |

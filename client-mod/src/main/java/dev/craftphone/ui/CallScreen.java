@@ -39,7 +39,7 @@ public final class CallScreen {
                 Rect r = new Rect(s.x() + 14, y, s.w() - 28, 18);
                 Gfx.round(ui.ctx, r, 6, Theme.alpha(0xFFFFFFFF, 0x14));
                 Gfx.circle(ui.ctx, r.x() + 9, r.cy(), 3 + Math.round(level * 3), level > 0.05f ? t.success() : Theme.alpha(fg, 0x50));
-                ui.text(ui.trim(u.get("displayName").getAsString() + (id == me ? " (you)" : ""), r.w() - 50), r.x() + 18, r.y() + 5, fg);
+                ui.text(id == me ? "You" : ui.trim(u.get("displayName").getAsString(), r.w() - 50), r.x() + 18, r.y() + 5, fg);
                 if (muted) ui.right("muted", r.right() - 6, r.y() + 5, t.danger());
                 y += 21;
                 if (y > s.cy() + 30) break;
@@ -51,7 +51,7 @@ public final class CallScreen {
         int btn = 34, bottom = s.bottom() - btn - 18;
         if (cm.state() == CallManager.State.INCOMING) {
             round(ui, s.cx() - btn - 16, bottom, btn, t.danger(), "X", cm::decline);
-            round(ui, s.cx() + 16, bottom, btn, t.success(), "☎", cm::accept);
+            round(ui, s.cx() + 16, bottom, btn, t.success(), "\u2713", cm::accept);
             ui.centered("Decline", s.cx() - btn / 2 - 16, bottom + btn + 4, Theme.alpha(fg, 0xB0));
             ui.centered("Answer", s.cx() + btn / 2 + 16, bottom + btn + 4, Theme.alpha(fg, 0xB0));
         } else {
@@ -63,10 +63,11 @@ public final class CallScreen {
     }
 
     private static void round(Ui ui, int x, int y, int size, int color, String label, Runnable action) {
+        int text = (color >>> 24) < 0xC0 ? 0xFFFFFFFF : Ui.contrastOn(color); // translucent buttons sit on a dark background
         Rect r = new Rect(x, y, size, size);
         Gfx.circle(ui.ctx, r.cx(), r.cy(), size / 2, ui.hovered(r) ? Theme.mix(color, 0xFFFFFFFF, 0.2f) : color);
         float scale = ui.font.getWidth(label) > size - 6 ? 0.75f : 1f;
-        ui.scaledCentered(label, r.cx(), r.cy() - 4, scale, Ui.contrastOn(color));
+        ui.scaledCentered(label, r.cx(), r.cy() - 4, scale, text);
         ui.onClick(r, action);
     }
 

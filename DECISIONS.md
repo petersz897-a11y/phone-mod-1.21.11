@@ -11,4 +11,5 @@
 | 2026-12-16 | Web apps open the official site in the system browser | No embedded browser yet (see KNOWN_ISSUES). This is the supported fallback the brief requires; no scraping. |
 | 2026-12-16 | Messages only between friends; groups only of friends | Simple anti-spam rule enforced server-side. |
 | 2026-12-16 | Gifts are free cosmetics with a daily claim; no money, no random rewards | Per brief; avoids payments and gambling mechanics. |
+| 2026-12-16 | Voice: Opus (Concentus, pure Java, BSD) relayed by the backend over WSS, not peer-to-peer WebRTC | No native code in the game process (crash risk), works through any NAT/firewall without STUN/TURN, same codec WebRTC uses. Costs: server bandwidth (~24 kbps per speaker per listener) and no echo cancellation yet. webrtc-java 1.0.2 (Nov 2026) remains the candidate for AEC. |
 | 2026-12-16 | Encryption in transit (TLS via reverse proxy) + server storage; not end-to-end | E2E not implemented, so not claimed. |

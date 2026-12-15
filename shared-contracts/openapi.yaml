@@ -142,6 +142,14 @@ paths:
   /api/v1/messages/{id}:
     patch: { summary: 'Edit your message ({body})', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }
     delete: { summary: Delete for everyone (sender or group admin); text is erased, a tombstone remains, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }
+  /api/v1/calls:
+    get: { summary: 'Call history [{id, conversationId, startedBy, outgoing, missed, status, endReason, createdAt, durationMs}]', responses: { '200': { description: OK } } }
+    post: { summary: 'Start a call in a conversation ({conversationId}); joins it if one is already running', responses: { '201': { description: Call }, '403': { $ref: '#/components/responses/Error' } } }
+  /api/v1/calls/active: { get: { summary: Live calls you are invited to, responses: { '200': { description: OK } } } }
+  /api/v1/calls/{id}/join: { post: { summary: Answer / join, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: Call }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } } }
+  /api/v1/calls/{id}/decline: { post: { summary: Decline a ringing call, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } } }
+  /api/v1/calls/{id}/leave: { post: { summary: Hang up, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } } }
+  /api/v1/calls/{id}/mute: { post: { summary: 'Set mute ({muted}); the relay drops your audio while muted', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: Call } } } }
   /api/v1/gifts/catalog: { get: { summary: All gift types, responses: { '200': { description: OK } } } }
   /api/v1/gifts/inventory: { get: { summary: '{items:[{giftId,count}], nextDailyAt}', responses: { '200': { description: OK } } } }
   /api/v1/gifts/history: { get: { summary: Sent and received gifts, responses: { '200': { description: OK } } } }

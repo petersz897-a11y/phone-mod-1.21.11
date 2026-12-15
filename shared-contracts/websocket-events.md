@@ -25,6 +25,9 @@ All events: `{"type": "...", "data": {...}}`.
 | `friend.accepted` | `{user: User}` | your request was accepted |
 | `presence` | `{userId, online, status}` | a friend connected/disconnected or changed status (invisible users appear offline) |
 | `gift.received` | GiftTransfer | a friend sent you a gift |
+| `call.incoming` | Call | someone started a call in a conversation you belong to |
+| `call.updated` | Call | someone joined, left, declined or (un)muted |
+| `call.ended` | `{callId, conversationId, reason}` | reason: ended, missed, declined, cancelled |
 | `pong` | - | reply to ping |
 
 ## Client -> server frames
@@ -35,6 +38,11 @@ All events: `{"type": "...", "data": {...}}`.
 | `ping` | - | server answers `pong` |
 
 Frames over 4 KB close the connection (1009).
+
+## Call audio: `/voice`
+First frame (text): `{"type":"auth","token":"<access token>","callId":N}`; you must have joined the call. Server answers `{"type":"ready"}`.
+Client -> server binary: `[seq: uint16 BE][Opus packet, 20 ms, 48 kHz mono, <= 1275 bytes]`, at most 100 packets/s.
+Server -> client binary: `[sender user id: int64 BE][seq: uint16 BE][Opus packet]`. Muted senders are dropped. Slow receivers lose packets rather than queueing delay.
 
 ## Reconnection (client)
 Exponential backoff with jitter: 1 s, 2 s, 4 s ... capped at 64 s. Refresh the access token before reconnecting;

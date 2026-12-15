@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 - 2026-12-16
+- Voice calls: Phone app (recents, contacts), Call button in chats, incoming/in-call screen (also over the lock screen), in-game call and microphone indicator, mute, push-to-talk key, group calls up to 8.
+- Audio: Opus at 24 kbps with in-band error correction, jitter buffer with packet-loss concealment, adaptive noise gate, mic/speaker selection, call volume, microphone loopback test.
+- Backend: call signalling and history (migration V2), Opus relay at /voice with mute enforcement and limits.
+- Fixed: jitter buffer mis-numbered packets after any out-of-order arrival.
+
 ## 0.1.0 - 2026-12-16
 First working build.
 - Client mod for Minecraft 1.21.11: phone frame, lock screen with PIN, home screen with pages and dock, app switcher, notification shade and in-game toasts, 10 themes, settings, global search.

@@ -9,6 +9,7 @@
 - **Abuse limits**: per-IP and per-username login limits, per-user message/gift/friend-request/report limits (in-memory; per instance).
 - **Errors**: one JSON envelope; internal exceptions are logged and returned as a generic message.
 - **Local data**: settings, notes, waypoints, bookmarks in `config/craftphone/`. PIN stored as PBKDF2-SHA256 (120k iterations, random salt).
+- **Calls**: the audio socket requires a valid access token and an answered call; muted users' audio is dropped by the server; packets are size- and rate-limited; nothing is recorded or stored. Microphone use is shown by a red dot in the in-game indicator.
 - **Links**: only `http(s)` and an allow-listed `discord:` scheme can be opened; typed text can't launch local files or programs.
 
 ## Known gaps (fix before a public launch)
