@@ -1,0 +1,32 @@
+package dev.craftphone.apps;
+
+import dev.craftphone.ui.Gfx;
+import dev.craftphone.ui.Rect;
+import dev.craftphone.ui.Ui;
+
+/** Shared title bar: optional back arrow, title, optional action on the right. Returns the body area. */
+final class AppHeader {
+    private AppHeader() {}
+
+    static Rect draw(Ui ui, Rect a, String title, Runnable back, String action, Runnable onAction) {
+        int x = a.x() + 10;
+        if (back != null) {
+            Rect b = new Rect(a.x() + 4, a.y() + 3, 16, 16);
+            if (ui.hovered(b)) Gfx.round(ui.ctx, b, 8, ui.theme.surfaceHover());
+            ui.centered("<", b.cx(), b.y() + 4, ui.theme.accent());
+            ui.onClick(b, back);
+            x = b.right() + 2;
+        }
+        ui.scaled(ui.trim(title, a.w() - 70), x, a.y() + 6, 1.25f, ui.theme.text());
+        if (action != null) {
+            int w = ui.font.getWidth(action) + 12;
+            ui.button(new Rect(a.right() - w - 6, a.y() + 4, w, 14), action, true, onAction);
+        }
+        return new Rect(a.x(), a.y() + 22, a.w(), a.h() - 22);
+    }
+
+    static void empty(Ui ui, Rect area, String line1, String line2) {
+        ui.centered(line1, area.cx(), area.cy() - 10, ui.theme.text());
+        if (line2 != null) ui.wrapped(line2, area.x() + 15, area.cy() + 2, area.w() - 30, ui.theme.muted());
+    }
+}

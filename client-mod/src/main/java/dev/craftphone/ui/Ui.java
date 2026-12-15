@@ -1,0 +1,205 @@
+package dev.craftphone.ui;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.text.OrderedText;
+import net.minecraft.text.Text;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+/**
+ * Immediate-mode drawing and hit-testing. Apps draw buttons during render; each one records its
+ * rectangle and action, and the next click is tested against what was drawn last frame. This keeps
+ * layout code in one place (render) instead of duplicated between render and click handlers.
+ */
+public final class Ui {
+    public record Hit(Rect rect, Runnable action, Consumer<double[]> dragAction) {}
+
+    private final List<Hit> hits = new ArrayList<>();
+    private final List<Hit> pending = new ArrayList<>();
+    private Rect clip;
+    public DrawContext ctx;
+    public Theme theme;
+    public TextRenderer font;
+    public int mouseX, mouseY;
+    public long now;
+    private TextInput focused;
+    /** True while a right-click is being dispatched, so actions can offer context options. */
+    public boolean rightClick;
+
+    public void begin(DrawContext ctx, Theme theme, int mouseX, int mouseY, Rect clip) {
+        this.ctx = ctx;
+        this.theme = theme;
+        this.font = MinecraftClient.getInstance().textRenderer;
+        this.mouseX = mouseX;
+        this.mouseY = mouseY;
+        this.clip = clip;
+        this.now = System.currentTimeMillis();
+        pending.clear();
+    }
+
+    /** Publishes this frame's hit regions for the next click. */
+    public void end() {
+        hits.clear();
+        hits.addAll(pending);
+    }
+
+    public void setClip(Rect r) { this.clip = r; }
+
+    public boolean hovered(Rect r) { return r.contains(mouseX, mouseY) && (clip == null || clip.contains(mouseX, mouseY)); }
+
+    public void onClick(Rect r, Runnable action) {
+        Rect visible = clip == null ? r : intersect(r, clip);
+        if (visible != null) pending.add(new Hit(visible, action, null));
+    }
+
+    public void onDrag(Rect r, Consumer<double[]> action) {
+        Rect visible = clip == null ? r : intersect(r, clip);
+        if (visible != null) pending.add(new Hit(visible, null, action));
+    }
+
+    /** Runs the top-most action under the cursor. Returns true when something was hit. */
+    public boolean click(double x, double y) {
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            Hit h = hits.get(i);
+            if (h.rect.contains(x, y)) {
+                if (h.action != null) h.action.run();
+                else if (h.dragAction != null) h.dragAction.accept(new double[]{x, y});
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean drag(double x, double y) {
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            Hit h = hits.get(i);
+            if (h.dragAction != null && h.rect.contains(x, y)) { h.dragAction.accept(new double[]{x, y}); return true; }
+        }
+        return false;
+    }
+
+    private static Rect intersect(Rect a, Rect b) {
+        int x1 = Math.max(a.x(), b.x()), y1 = Math.max(a.y(), b.y());
+        int x2 = Math.min(a.right(), b.right()), y2 = Math.min(a.bottom(), b.bottom());
+        return x2 > x1 && y2 > y1 ? new Rect(x1, y1, x2 - x1, y2 - y1) : null;
+    }
+
+    // ---- focus ----
+    public TextInput focused() { return focused; }
+    public void focus(TextInput t) { focused = t; }
+
+    // ---- primitives ----
+    public void text(String s, int x, int y, int color) { ctx.drawText(font, s, x, y, color, false); }
+    public void text(String s, int x, int y) { text(s, x, y, theme.text()); }
+    public void muted(String s, int x, int y) { text(s, x, y, theme.muted()); }
+    public void centered(String s, int cx, int y, int color) { text(s, cx - font.getWidth(s) / 2, y, color); }
+    public void right(String s, int rx, int y, int color) { text(s, rx - font.getWidth(s), y, color); }
+    public String trim(String s, int w) { return font.getWidth(s) <= w ? s : font.trimToWidth(s, Math.max(0, w - font.getWidth("..."))) + "..."; }
+
+    public void scaled(String s, int x, int y, float scale, int color) {
+        var m = ctx.getMatrices();
+        m.pushMatrix();
+        m.translate(x, y);
+        m.scale(scale, scale);
+        ctx.drawText(font, s, 0, 0, color, false);
+        m.popMatrix();
+    }
+
+    public void scaledCentered(String s, int cx, int y, float scale, int color) {
+        scaled(s, cx - Math.round(font.getWidth(s) * scale / 2f), y, scale, color);
+    }
+
+    /** Draws word-wrapped text and returns the height used. */
+    public int wrapped(String s, int x, int y, int width, int color) {
+        List<OrderedText> lines = font.wrapLines(Text.literal(s), Math.max(10, width));
+        for (int i = 0; i < lines.size(); i++) ctx.drawText(font, lines.get(i), x, y + i * 10, color, false);
+        return lines.size() * 10;
+    }
+
+    public int wrappedHeight(String s, int width) { return font.wrapLines(Text.literal(s), Math.max(10, width)).size() * 10; }
+
+    public void card(Rect r) { Gfx.round(ctx, r, 6, theme.card()); }
+
+    // ---- widgets ----
+    public boolean button(Rect r, String label, Runnable action) { return button(r, label, false, action); }
+
+    public boolean button(Rect r, String label, boolean primary, Runnable action) {
+        boolean hot = hovered(r);
+        int bg = primary ? (hot ? Theme.mix(theme.accent(), 0xFFFFFFFF, 0.15f) : theme.accent()) : hot ? theme.surfaceHover() : theme.card();
+        Gfx.round(ctx, r, Math.min(6, r.h() / 2), bg);
+        int fg = primary ? contrastOn(theme.accent()) : theme.text();
+        centered(trim(label, r.w() - 6), r.cx(), r.cy() - 4, fg);
+        if (action != null) onClick(r, action);
+        return hot;
+    }
+
+    /** A full-width list row with a title, optional subtitle and optional right-hand text. */
+    public void row(Rect r, String title, String subtitle, String rightText, Runnable action) {
+        boolean hot = action != null && hovered(r);
+        Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
+        int rw = rightText == null ? 0 : font.getWidth(rightText) + 8;
+        if (subtitle == null) {
+            text(trim(title, r.w() - 12 - rw), r.x() + 7, r.cy() - 4, theme.text());
+        } else {
+            text(trim(title, r.w() - 12 - rw), r.x() + 7, r.y() + 5, theme.text());
+            text(trim(subtitle, r.w() - 12), r.x() + 7, r.y() + 16, theme.muted());
+        }
+        if (rightText != null) right(rightText, r.right() - 7, r.y() + 5, theme.muted());
+        if (action != null) onClick(r, action);
+    }
+
+    public void toggle(Rect r, String label, boolean on, Runnable flip) {
+        boolean hot = hovered(r);
+        Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
+        text(trim(label, r.w() - 40), r.x() + 7, r.cy() - 4, theme.text());
+        int pw = 22, ph = 12, px = r.right() - pw - 7, py = r.cy() - ph / 2;
+        Gfx.round(ctx, px, py, pw, ph, 6, on ? theme.accent() : Theme.mix(theme.card(), theme.muted(), 0.4f));
+        Gfx.circle(ctx, on ? px + pw - 6 : px + 6, py + 6, 5, 0xFFFFFFFF);
+        onClick(r, flip);
+    }
+
+    public void input(Rect r, TextInput in) {
+        boolean focus = focused == in;
+        Gfx.round(ctx, r, 5, focus ? Theme.mix(theme.card(), theme.accent(), 0.12f) : theme.card());
+        if (focus) ctx.fill(r.x() + 4, r.bottom() - 1, r.right() - 4, r.bottom(), theme.accent());
+        int pad = 6;
+        String shown = in.display();
+        if (in.multiline()) {
+            if (shown.isEmpty()) muted(in.placeholder(), r.x() + pad, r.y() + pad);
+            else {
+                ctx.enableScissor(r.x(), r.y(), r.right(), r.bottom());
+                List<OrderedText> lines = font.wrapLines(Text.literal(shown), r.w() - 2 * pad);
+                int maxLines = Math.max(1, (r.h() - 2 * pad) / 10);
+                int start = Math.max(0, lines.size() - maxLines);
+                for (int i = start; i < lines.size(); i++) ctx.drawText(font, lines.get(i), r.x() + pad, r.y() + pad + (i - start) * 10, theme.text(), false);
+                ctx.disableScissor();
+            }
+            if (focus && (now / 500) % 2 == 0) muted("_", r.right() - pad - 6, r.bottom() - 12);
+        } else {
+            int avail = r.w() - 2 * pad;
+            int ty = r.cy() - 4;
+            if (shown.isEmpty() && !focus) { muted(trim(in.placeholder(), avail), r.x() + pad, ty); }
+            else {
+                String before = shown.substring(0, Math.min(in.cursor(), shown.length()));
+                // Scroll horizontally so the caret stays visible.
+                int caretPx = font.getWidth(before);
+                int shift = Math.max(0, caretPx - avail + 4);
+                ctx.enableScissor(r.x() + pad, r.y(), r.right() - pad, r.bottom());
+                text(shown, r.x() + pad - shift, ty, theme.text());
+                if (focus && (now / 500) % 2 == 0) ctx.fill(r.x() + pad - shift + caretPx, ty - 1, r.x() + pad - shift + caretPx + 1, ty + 9, theme.accent());
+                ctx.disableScissor();
+                if (shown.isEmpty()) muted(trim(in.placeholder(), avail), r.x() + pad + 3, ty);
+            }
+        }
+        onClick(r, () -> focus(in));
+    }
+
+    public static int contrastOn(int bg) {
+        int r = (bg >> 16) & 0xFF, g = (bg >> 8) & 0xFF, b = bg & 0xFF;
+        return (0.299 * r + 0.587 * g + 0.114 * b) > 160 ? 0xFF101014 : 0xFFFFFFFF;
+    }
+}

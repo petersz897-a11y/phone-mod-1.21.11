@@ -1,0 +1,27 @@
+package dev.craftphone.ui;
+
+import java.util.List;
+
+public final class Themes {
+    private Themes() {}
+
+    public static final List<Theme> ALL = List.of(
+            new Theme("premium_dark", "Premium Dark", 0xFF1B2333, 0xFF0B0E14, 0xFF161B24, 0xFF202836, 0xFF1C2230, 0xFFF2F4F8, 0xFF8A93A6, 0xFF5B8CFF, 0xFFFF5C6C, 0xFF3DDC97, 0xFF0A0A0C),
+            new Theme("minimal_black", "Minimal Black", 0xFF101010, 0xFF000000, 0xFF0E0E0E, 0xFF1A1A1A, 0xFF141414, 0xFFFFFFFF, 0xFF8C8C8C, 0xFFFFFFFF, 0xFFFF4D4D, 0xFF4DD08A, 0xFF050505),
+            new Theme("cyberpunk", "Cyberpunk", 0xFF2A0F3D, 0xFF0D0716, 0xFF1A0E26, 0xFF271536, 0xFF22122F, 0xFFF8F05A, 0xFFB08ACB, 0xFFFF2E88, 0xFFFF3B3B, 0xFF2EFFC7, 0xFF0B0612),
+            new Theme("neon_blue", "Neon Blue", 0xFF08213D, 0xFF030A14, 0xFF0B1726, 0xFF112238, 0xFF0F1D30, 0xFFE6F6FF, 0xFF7FA3C2, 0xFF00C8FF, 0xFFFF5470, 0xFF27E3A4, 0xFF02060C),
+            new Theme("neon_purple", "Neon Purple", 0xFF2B1150, 0xFF0C0618, 0xFF180E2A, 0xFF24163D, 0xFF1F1236, 0xFFF3EAFF, 0xFFA693C4, 0xFFB45CFF, 0xFFFF5C8A, 0xFF5CFFB4, 0xFF08040F),
+            new Theme("emerald", "Emerald Green", 0xFF0E3B2C, 0xFF04130E, 0xFF0C1F18, 0xFF132C22, 0xFF10261D, 0xFFE9FFF5, 0xFF86AB9B, 0xFF2EE59D, 0xFFFF6B6B, 0xFF2EE59D, 0xFF030B08),
+            new Theme("red_black", "Red & Black", 0xFF3A0B0E, 0xFF0A0405, 0xFF190B0C, 0xFF261113, 0xFF1F0E10, 0xFFFFF0F0, 0xFFB48A8C, 0xFFFF3040, 0xFFFF3040, 0xFF4CD98A, 0xFF070303),
+            new Theme("modern_light", "Modern Light", 0xFFDCE6F5, 0xFFF7F9FC, 0xFFFFFFFF, 0xFFEEF2F8, 0xFFF1F4F9, 0xFF141821, 0xFF66708A, 0xFF2F6BFF, 0xFFE5394B, 0xFF1EA672, 0xFF1A1C22),
+            new Theme("minecraft", "Minecraft", 0xFF5D8C3E, 0xFF3B2A1C, 0xFF2B2B2B, 0xFF3A3A3A, 0xFF333333, 0xFFFFFFFF, 0xFFA0A0A0, 0xFF6ABE30, 0xFFD13B3B, 0xFF6ABE30, 0xFF1A1A1A),
+            new Theme("custom", "Custom", 0xFF1B2333, 0xFF0B0E14, 0xFF161B24, 0xFF202836, 0xFF1C2230, 0xFFF2F4F8, 0xFF8A93A6, 0xFFFFA733, 0xFFFF5C6C, 0xFF3DDC97, 0xFF0A0A0C));
+
+    public static Theme byId(String id) {
+        for (Theme t : ALL) if (t.id().equals(id)) return t;
+        return ALL.get(0);
+    }
+
+    /** Accent choices offered in Settings, used by the Custom theme and as an override. */
+    public static final int[] ACCENTS = {0xFF5B8CFF, 0xFF00C8FF, 0xFFB45CFF, 0xFFFF2E88, 0xFFFF3040, 0xFFFFA733, 0xFFF8E03A, 0xFF2EE59D, 0xFF6ABE30, 0xFFFFFFFF};
+}
