@@ -20,3 +20,5 @@ craftphone:
   auth-attempts-per-minute: 10
   messages-per-ten-seconds: 30
   max-group-members: 50
+  max-call-participants: 8
+  call-ring-seconds: 45

@@ -1,0 +1,187 @@
+package dev.craftphone.voice;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import dev.craftphone.net.BackendClient;
+import dev.craftphone.os.PhoneOS;
+import dev.craftphone.os.Settings;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.sound.SoundEvents;
+
+import java.util.function.BooleanSupplier;
+
+/**
+ * One call at a time. States: IDLE -> OUTGOING (ringing others) or INCOMING (ringing us) -> IN_CALL -> IDLE.
+ * The server is the authority; this class mirrors its call.* events and runs audio only while we are joined.
+ * All methods run on the client thread (events are delivered there).
+ */
+public final class CallManager {
+    public enum State { IDLE, OUTGOING, INCOMING, IN_CALL }
+
+    private final PhoneOS os;
+    private State state = State.IDLE;
+    private JsonObject call;
+    private AudioEngine engine;
+    private VoiceConnection voice;
+    private long joinedAt;
+    private long lastRing;
+    private String lastError;
+    private BooleanSupplier pushToTalkHeld = () -> false;
+    private AudioEngine.FrameSource testSource; // set by tests instead of the microphone
+
+    public CallManager(PhoneOS os) { this.os = os; }
+
+    public State state() { return state; }
+    public JsonObject call() { return call; }
+    public long callId() { return call == null ? -1 : call.get("id").getAsLong(); }
+    public long joinedAt() { return joinedAt; }
+    public String lastError() { return lastError != null ? lastError : engine != null ? engine.error() : null; }
+    public AudioEngine engine() { return engine; }
+    public boolean active() { return state != State.IDLE; }
+    public boolean audioConnected() { return voice != null && voice.ready(); }
+    public void setPushToTalk(BooleanSupplier held) { this.pushToTalkHeld = held; }
+    public void setTestSource(AudioEngine.FrameSource source) { this.testSource = source; }
+
+    public boolean muted() { return engine != null && engine.muted(); }
+
+    // ---- user actions ----
+    public void start(long conversationId) {
+        if (active()) { lastError = "You are already in a call"; return; }
+        JsonObject b = new JsonObject();
+        b.addProperty("conversationId", conversationId);
+        state = State.OUTGOING;
+        lastError = null;
+        os.backend().post("/api/v1/calls", b).whenComplete((r, e) -> {
+            if (e != null) { state = State.IDLE; lastError = BackendClient.message(e); return; }
+            update(r.getAsJsonObject());
+        });
+    }
+
+    public void accept() {
+        if (state != State.INCOMING) return;
+        os.backend().post("/api/v1/calls/" + callId() + "/join", null).whenComplete((r, e) -> {
+            if (e != null) { lastError = BackendClient.message(e); reset(); return; }
+            update(r.getAsJsonObject());
+        });
+    }
+
+    public void decline() {
+        if (state != State.INCOMING) return;
+        os.backend().post("/api/v1/calls/" + callId() + "/decline", null);
+        reset();
+    }
+
+    public void hangUp() {
+        if (!active()) return;
+        if (state != State.INCOMING) os.backend().post("/api/v1/calls/" + callId() + "/leave", null);
+        else os.backend().post("/api/v1/calls/" + callId() + "/decline", null);
+        reset();
+    }
+
+    public void toggleMute() {
+        if (engine == null) return;
+        boolean m = !engine.muted();
+        engine.setMuted(m); // stop sending at once; the server also drops our audio once it knows
+        JsonObject b = new JsonObject();
+        b.addProperty("muted", m);
+        os.backend().post("/api/v1/calls/" + callId() + "/mute", b);
+    }
+
+    /** Applies changed audio settings to a running call. */
+    public void settingsChanged() { if (engine != null) engine.setOptions(options(os.settings())); }
+
+    static AudioEngine.Options options(Settings s) {
+        return new AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, s.noiseGate, s.pushToTalk);
+    }
+
+    // ---- server events ----
+    public void onEvent(JsonObject ev) {
+        String type = ev.get("type").getAsString();
+        if (!type.startsWith("call.")) {
+            if (type.equals("ready") && call != null) refreshActive(); // reconnected: resync call state
+            return;
+        }
+        JsonObject d = ev.getAsJsonObject("data");
+        switch (type) {
+            case "call.incoming" -> {
+                if (active()) return; // busy: the caller keeps ringing until timeout; we don't interrupt this call
+                call = d;
+                state = State.INCOMING;
+                String who = d.getAsJsonObject("startedBy").get("displayName").getAsString();
+                os.notify("phone", "Incoming call", who + " is calling - press P to answer", null);
+            }
+            case "call.updated" -> { if (call != null && d.get("id").getAsLong() == callId() || state == State.OUTGOING && call == null) update(d); }
+            case "call.ended" -> {
+                if (d.get("callId").getAsLong() != callId()) return;
+                String reason = d.get("reason").getAsString();
+                if (state == State.INCOMING) {
+                    os.notify("phone", "Missed call", call.getAsJsonObject("startedBy").get("displayName").getAsString(), null);
+                }
+                lastError = switch (reason) { case "declined" -> "Call declined"; case "missed" -> "No answer"; default -> null; };
+                reset();
+            }
+            default -> { }
+        }
+    }
+
+    private void refreshActive() {
+        os.backend().get("/api/v1/calls/active").whenComplete((r, e) -> {
+            if (e != null) return;
+            for (JsonElement c : r.getAsJsonArray()) if (c.getAsJsonObject().get("id").getAsLong() == callId()) { update(c.getAsJsonObject()); return; }
+            reset(); // our call is gone
+        });
+    }
+
+    private void update(JsonObject c) {
+        call = c;
+        long me = os.backend().myId();
+        boolean joined = false;
+        for (JsonElement p : c.getAsJsonArray("participants")) if (p.getAsJsonObject().getAsJsonObject("user").get("id").getAsLong() == me) joined = true;
+        String status = c.get("status").getAsString();
+        if (status.equals("ended")) { reset(); return; }
+        if (joined && status.equals("active")) {
+            if (state != State.IN_CALL) { state = State.IN_CALL; joinedAt = System.currentTimeMillis(); }
+            startAudio();
+        } else if (joined) {
+            state = State.OUTGOING;
+            startAudio(); // connect early so audio flows the moment they answer
+        }
+    }
+
+    private void startAudio() {
+        if (engine != null) return;
+        long id = callId();
+        engine = new AudioEngine(options(os.settings()), (seq, opus, len) -> { VoiceConnection v = voice; if (v != null) v.send(seq, opus, len); }, testSource);
+        engine.setPushToTalk(pushToTalkHeld);
+        voice = new VoiceConnection(os.settings().backendUrl.replaceAll("/+$", ""), id, () -> os.backend().accessToken(),
+                (sender, seq, opus) -> { AudioEngine e = engine; if (e != null) e.receive(sender, seq, opus); });
+        voice.connect();
+        engine.start();
+    }
+
+    private void reset() {
+        if (voice != null) voice.close();
+        if (engine != null) engine.stop();
+        voice = null;
+        engine = null;
+        call = null;
+        state = State.IDLE;
+        joinedAt = 0;
+    }
+
+    /** Client tick: ringtone while ringing. */
+    public void tick() {
+        if (state != State.INCOMING && state != State.OUTGOING) return;
+        long now = System.currentTimeMillis();
+        if (now - lastRing < (state == State.INCOMING ? 1500 : 3000)) return;
+        lastRing = now;
+        if (state == State.INCOMING && os.settings().doNotDisturb) return;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        mc.getSoundManager().play(PositionedSoundInstance.ui((state == State.INCOMING ? SoundEvents.BLOCK_NOTE_BLOCK_BELL : SoundEvents.BLOCK_NOTE_BLOCK_HAT).value(), 1.0f,
+                state == State.INCOMING ? 0.9f : 0.3f));
+    }
+
+    /** Called when the game exits or the user signs out. */
+    public void shutdown() { if (active()) hangUp(); }
+}

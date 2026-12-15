@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class TwoUserFlowTest {
-    @LocalServerPort int port;
-    final HttpClient http = HttpClient.newHttpClient();
+    @LocalServerPort protected int port;
+    protected final HttpClient http = HttpClient.newHttpClient();
     final JsonMapper json = JsonMapper.builder().build();
 
     record Res(int status, JsonNode body) {}

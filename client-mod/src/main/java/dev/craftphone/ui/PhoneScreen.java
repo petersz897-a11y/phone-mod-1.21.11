@@ -30,6 +30,9 @@ public final class PhoneScreen extends Screen {
     private final Ui ui = new Ui();
     private final HomeScreen home = new HomeScreen();
     private final LockScreen lock = new LockScreen();
+    private final CallScreen callScreen = new CallScreen();
+    private boolean callHidden;
+    private dev.craftphone.voice.CallManager.State lastCallState;
     private final long openedAt = System.currentTimeMillis();
     private boolean recentsOpen, shadeOpen;
     private String shownApp; // app drawn last frame; focus is dropped whenever it changes
@@ -92,6 +95,15 @@ public final class PhoneScreen extends Screen {
             renderNavBar(new Rect(screen.x(), screen.bottom() - NAV_H, screen.w(), NAV_H));
             if (shadeOpen) renderShade(new Rect(screen.x(), screen.y() + STATUS_H, screen.w(), screen.h() - STATUS_H - NAV_H));
         }
+        var cm = os.calls();
+        if (cm.state() != lastCallState) { if (cm.state() == dev.craftphone.voice.CallManager.State.INCOMING) callHidden = false; lastCallState = cm.state(); }
+        if (cm.active() && !callHidden) {
+            ui.setClip(screen);
+            callScreen.render(ui, screen);
+            if (cm.state() != dev.craftphone.voice.CallManager.State.INCOMING && !os.locked()) {
+                ui.button(new Rect(screen.x() + 8, screen.y() + STATUS_H + 2, 40, 13), "Hide", () -> callHidden = true);
+            }
+        }
         renderStatusBar(new Rect(screen.x(), screen.y(), screen.w(), STATUS_H));
         ui.end();
         ctx.disableScissor();
@@ -107,7 +119,14 @@ public final class PhoneScreen extends Screen {
         Theme t = os.theme();
         boolean dark = os.locked() || os.currentApp() == null || recentsOpen;
         int fg = dark ? Ui.contrastOn(t.wallpaperTop()) : t.text();
-        ui.text(LocalDateTime.now().format(TIME), r.x() + 12, r.y() + 4, fg);
+        var cm = os.calls();
+        if (cm.active() && callHidden) {
+            String label = cm.state() == dev.craftphone.voice.CallManager.State.IN_CALL ? CallScreen.duration(System.currentTimeMillis() - cm.joinedAt()) : "Call";
+            Rect pill = new Rect(r.x() + 8, r.y() + 2, ui.font.getWidth(label) + 10, 10);
+            Gfx.round(ui.ctx, pill, 5, t.success());
+            ui.text(label, pill.x() + 5, pill.y() + 1, 0xFF000000);
+            ui.onClick(pill, () -> callHidden = false);
+        } else ui.text(LocalDateTime.now().format(TIME), r.x() + 12, r.y() + 4, fg);
         BackendClient.State s = os.backend().state();
         int dot = switch (s) { case ONLINE -> t.success(); case CONNECTING -> 0xFFF0B429; case OFFLINE -> t.danger(); default -> t.muted(); };
         int x = r.right() - 12;
@@ -121,7 +140,7 @@ public final class PhoneScreen extends Screen {
         }
         Gfx.circle(ui.ctx, x - 3, r.y() + 7, 2, dot);
         if (os.settings().doNotDisturb) ui.right("DND", x - 8, r.y() + 4, fg);
-        if (!os.locked()) ui.onClick(new Rect(r.x(), r.y(), r.w(), r.h()), () -> { shadeOpen = !shadeOpen; recentsOpen = false; });
+        if (!os.locked() && !(cm.active() && !callHidden)) ui.onClick(new Rect(r.x() + 50, r.y(), r.w() - 50, r.h()), () -> { shadeOpen = !shadeOpen; recentsOpen = false; });
     }
 
     private void renderNavBar(Rect r) {
@@ -242,6 +261,9 @@ public final class PhoneScreen extends Screen {
             else if (os.locked()) close();
             else back();
             return true;
+        }
+        if (os.calls().state() == dev.craftphone.voice.CallManager.State.INCOMING && !callHidden) {
+            if (input.key() == GLFW.GLFW_KEY_ENTER) { os.calls().accept(); return true; }
         }
         if (os.locked()) return lock.keyPressed(input) || closeOnToggle(input);
         TextInput in = ui.focused();

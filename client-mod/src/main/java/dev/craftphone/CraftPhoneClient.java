@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
 public final class CraftPhoneClient implements ClientModInitializer {
     public static final String MOD_ID = "craftphone";
     private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
-    private static KeyBinding toggleKey;
+    private static KeyBinding toggleKey, pushToTalkKey;
 
     public static KeyBinding toggleKey() { return toggleKey; }
 
@@ -30,10 +30,14 @@ public final class CraftPhoneClient implements ClientModInitializer {
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.toggle",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_P, category));
+        pushToTalkKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.push_to_talk",
+                InputUtil.Type.KEYSYM, InputUtil.UNKNOWN_KEY.getCode(), category)); // unbound until the player picks a key
+        PhoneOS.get().calls().setPushToTalk(() -> pushToTalkKey.isPressed());
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "toast"), new NotificationToast());
+        HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "call"), new dev.craftphone.ui.CallIndicator());
         ClientTickEvents.END_CLIENT_TICK.register(CraftPhoneClient::onEndTick);
         ClientLifecycleEvents.CLIENT_STARTED.register(c -> PhoneOS.get().backend().start());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(c -> PhoneOS.get().closeAll());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { PhoneOS.get().calls().shutdown(); PhoneOS.get().closeAll(); });
         // Don't ask GLFW for the key's name here: GLFW is not initialised yet and Minecraft treats that as fatal.
         LOG.info("[CraftPhone] Ready. Default key to open the phone: P (change it in Controls).");
     }
@@ -44,5 +48,6 @@ public final class CraftPhoneClient implements ClientModInitializer {
             if (client.currentScreen == null) client.setScreen(new PhoneScreen());
         }
         dev.craftphone.apps.ClockApp.tickTimers();
+        PhoneOS.get().calls().tick();
     }
 }

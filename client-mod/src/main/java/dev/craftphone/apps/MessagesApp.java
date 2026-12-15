@@ -313,7 +313,9 @@ public final class MessagesApp extends PhoneApp {
     private void renderChat(Ui ui, Rect a) {
         Theme t = ui.theme;
         boolean group = open.get("type").getAsString().equals("group");
-        Rect body = AppHeader.draw(ui, a, title(open), () -> { open = null; viewing = null; loadList(); }, null, null);
+        long convId = open.get("id").getAsLong();
+        Rect body = AppHeader.draw(ui, a, title(open), () -> { open = null; viewing = null; loadList(); },
+                os.calls().active() ? null : "Call", () -> os.calls().start(convId));
         int inputH = 16, extra = (replyTo != null || editing != null) ? 12 : 0;
         Rect list = new Rect(body.x(), body.y(), body.w(), body.h() - inputH - 8 - extra);
         int maxBubble = Math.round(list.w() * 0.74f);

@@ -22,4 +22,10 @@ public final class Settings {
     public List<String> appOrder = new ArrayList<>();
     public List<String> dock = new ArrayList<>(List.of("messages", "browser", "notes", "settings"));
     public boolean setupComplete = false;
+    // Calls & audio
+    public String micDevice = "";
+    public String speakerDevice = "";
+    public int callVolume = 100; // percent, 0..200
+    public boolean noiseGate = true;
+    public boolean pushToTalk = false;
 }

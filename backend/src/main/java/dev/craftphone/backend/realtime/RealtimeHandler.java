@@ -31,6 +31,7 @@ public class RealtimeHandler extends TextWebSocketHandler {
     private final UserService users;
     private final JdbcClient db;
     private final JsonMapper json;
+    private final dev.craftphone.backend.calls.CallService calls;
     private final Map<String, WebSocketSession> wrapped = new ConcurrentHashMap<>();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "ws-auth-timeout");
@@ -38,7 +39,9 @@ public class RealtimeHandler extends TextWebSocketHandler {
         return t;
     });
 
-    public RealtimeHandler(TokenService tokens, Presence presence, UserService users, JdbcClient db, JsonMapper json) {
+    public RealtimeHandler(TokenService tokens, Presence presence, UserService users, JdbcClient db, JsonMapper json,
+                           @org.springframework.context.annotation.Lazy dev.craftphone.backend.calls.CallService calls) {
+        this.calls = calls;
         this.tokens = tokens;
         this.presence = presence;
         this.users = users;
@@ -92,7 +95,7 @@ public class RealtimeHandler extends TextWebSocketHandler {
         WebSocketSession s = wrapped.remove(raw.getId());
         Object uid = raw.getAttributes().get(UID);
         if (uid != null && s != null && presence.remove((Long) uid, s)) {
-            try { broadcastPresence((Long) uid, false); }
+            try { broadcastPresence((Long) uid, false); calls.userWentOffline((Long) uid); }
             catch (RuntimeException e) { /* server shutting down: database already closed */ }
         }
     }

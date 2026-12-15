@@ -136,8 +136,17 @@ public final class BackendClient {
         return send("POST", "/api/v1/auth/refresh", b, false).thenAccept(res -> acceptTokens(res.getAsJsonObject()));
     }
 
+    /** Current access token (kept fresh by a background refresh), for the call audio socket. */
+    public String accessToken() { return accessToken; }
+
+    private volatile java.util.concurrent.ScheduledFuture<?> refreshTimer;
+
     private synchronized void acceptTokens(JsonObject res) {
         accessToken = res.get("accessToken").getAsString();
+        // Refresh two minutes before expiry so long calls and socket reconnects always have a valid token.
+        long expires = res.has("expiresIn") ? res.get("expiresIn").getAsLong() : 900;
+        if (refreshTimer != null) refreshTimer.cancel(false);
+        refreshTimer = scheduler.schedule(() -> { if (signedIn()) refresh(); }, Math.max(30, expires - 120), TimeUnit.SECONDS);
         Account a = account().get();
         a.refreshToken = res.get("refreshToken").getAsString();
         if (res.has("user")) a.user = res.getAsJsonObject("user");
@@ -146,6 +155,7 @@ public final class BackendClient {
     }
 
     public void logout() {
+        os.calls().shutdown();
         if (accessToken != null) send("POST", "/api/v1/auth/logout", null, true);
         clearAccount(null);
     }
@@ -314,6 +324,7 @@ public final class BackendClient {
 
     private void dispatch(JsonObject ev) {
         EventNotifier.handle(os, this, ev);
+        os.calls().onEvent(ev);
         for (Consumer<JsonObject> l : listeners) {
             try { l.accept(ev); } catch (Exception e) { LOG.warn("[CraftPhone] Listener failed", e); }
         }

@@ -1,0 +1,90 @@
+package dev.craftphone.ui;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import dev.craftphone.os.PhoneOS;
+import dev.craftphone.voice.AudioEngine;
+import dev.craftphone.voice.CallManager;
+
+/** Incoming-call and in-call screen. Drawn over everything (also over the lock screen, which stays locked). */
+public final class CallScreen {
+    private final PhoneOS os = PhoneOS.get();
+
+    public void render(Ui ui, Rect s) {
+        CallManager cm = os.calls();
+        JsonObject call = cm.call();
+        Theme t = ui.theme;
+        Gfx.vGradient(ui.ctx, s, Theme.mix(t.wallpaperTop(), 0xFF000000, 0.3f), 0xFF050608);
+        int fg = 0xFFFFFFFF;
+        String title = title(call);
+        ui.scaledCentered(ui.trim(title, (int) ((s.w() - 20) / 1.6f)), s.cx(), s.y() + 34, 1.6f, fg);
+        String sub = switch (cm.state()) {
+            case INCOMING -> "Incoming call";
+            case OUTGOING -> "Calling...";
+            case IN_CALL -> cm.audioConnected() ? duration(System.currentTimeMillis() - cm.joinedAt()) : "Connecting audio...";
+            default -> "";
+        };
+        ui.centered(sub, s.cx(), s.y() + 52, Theme.alpha(fg, 0xB0));
+
+        // Participants with speaking and mute indicators.
+        int y = s.y() + 72;
+        if (call != null) {
+            AudioEngine e = cm.engine();
+            long me = os.backend().myId();
+            for (JsonElement pe : call.getAsJsonArray("participants")) {
+                JsonObject p = pe.getAsJsonObject(), u = p.getAsJsonObject("user");
+                long id = u.get("id").getAsLong();
+                boolean muted = p.get("muted").getAsBoolean();
+                float level = e == null ? 0 : id == me ? (e.transmitting() ? e.micLevel() : 0) : e.speakerLevel(id);
+                Rect r = new Rect(s.x() + 14, y, s.w() - 28, 18);
+                Gfx.round(ui.ctx, r, 6, Theme.alpha(0xFFFFFFFF, 0x14));
+                Gfx.circle(ui.ctx, r.x() + 9, r.cy(), 3 + Math.round(level * 3), level > 0.05f ? t.success() : Theme.alpha(fg, 0x50));
+                ui.text(ui.trim(u.get("displayName").getAsString() + (id == me ? " (you)" : ""), r.w() - 50), r.x() + 18, r.y() + 5, fg);
+                if (muted) ui.right("muted", r.right() - 6, r.y() + 5, t.danger());
+                y += 21;
+                if (y > s.cy() + 30) break;
+            }
+        }
+        String err = cm.lastError();
+        if (err != null) ui.wrapped(err, s.x() + 14, y + 4, s.w() - 28, t.danger());
+
+        int btn = 34, bottom = s.bottom() - btn - 18;
+        if (cm.state() == CallManager.State.INCOMING) {
+            round(ui, s.cx() - btn - 16, bottom, btn, t.danger(), "X", cm::decline);
+            round(ui, s.cx() + 16, bottom, btn, t.success(), "☎", cm::accept);
+            ui.centered("Decline", s.cx() - btn / 2 - 16, bottom + btn + 4, Theme.alpha(fg, 0xB0));
+            ui.centered("Answer", s.cx() + btn / 2 + 16, bottom + btn + 4, Theme.alpha(fg, 0xB0));
+        } else {
+            boolean muted = cm.muted();
+            round(ui, s.cx() - btn - 16, bottom, btn, muted ? 0xFFFFFFFF : Theme.alpha(0xFFFFFFFF, 0x30), muted ? "Unmute" : "Mute", cm::toggleMute);
+            round(ui, s.cx() + 16, bottom, btn, t.danger(), "End", cm::hangUp);
+            if (os.settings().pushToTalk) ui.centered("Push-to-talk is on", s.cx(), bottom - 14, Theme.alpha(fg, 0x90));
+        }
+    }
+
+    private static void round(Ui ui, int x, int y, int size, int color, String label, Runnable action) {
+        Rect r = new Rect(x, y, size, size);
+        Gfx.circle(ui.ctx, r.cx(), r.cy(), size / 2, ui.hovered(r) ? Theme.mix(color, 0xFFFFFFFF, 0.2f) : color);
+        float scale = ui.font.getWidth(label) > size - 6 ? 0.75f : 1f;
+        ui.scaledCentered(label, r.cx(), r.cy() - 4, scale, Ui.contrastOn(color));
+        ui.onClick(r, action);
+    }
+
+    static String title(JsonObject call) {
+        if (call == null) return "Call";
+        long me = PhoneOS.get().backend().myId();
+        StringBuilder sb = new StringBuilder();
+        JsonObject starter = call.getAsJsonObject("startedBy");
+        if (starter != null && starter.get("id").getAsLong() != me) return starter.get("displayName").getAsString();
+        for (JsonElement pe : call.getAsJsonArray("participants")) {
+            JsonObject u = pe.getAsJsonObject().getAsJsonObject("user");
+            if (u.get("id").getAsLong() != me) sb.append(sb.isEmpty() ? "" : ", ").append(u.get("displayName").getAsString());
+        }
+        return sb.isEmpty() ? (call.get("direct").getAsBoolean() ? "Calling" : "Group call") : sb.toString();
+    }
+
+    static String duration(long ms) {
+        long s = ms / 1000;
+        return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String.format("%02d:%02d", s / 60, s % 60);
+    }
+}

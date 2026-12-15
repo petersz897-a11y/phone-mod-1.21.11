@@ -22,6 +22,7 @@ public final class SettingsApp extends PhoneApp {
             {"security", "Lock & privacy", "PIN, sleep, previews"},
             {"notifications", "Notifications", "Sound, toasts, do not disturb"},
             {"account", "Account server", "Where CraftPhone accounts live"},
+            {"audio", "Calls & audio", "Microphone, speaker, volume, push-to-talk"},
             {"general", "General", "Pause, layout, reset"},
             {"about", "About", "Version and storage"}};
     private static final int[] SLEEP = {0, 15, 30, 60, 120, 300};
@@ -57,6 +58,7 @@ public final class SettingsApp extends PhoneApp {
             case "security" -> security(ui, col);
             case "notifications" -> notifications(ui, col);
             case "account" -> account(ui, col);
+            case "audio" -> audio(ui, col);
             case "general" -> general(ui, col);
             default -> about(ui, col);
         };
@@ -165,6 +167,60 @@ public final class SettingsApp extends PhoneApp {
         return y + 20;
     }
 
+    private dev.craftphone.voice.AudioEngine micTest;
+    private java.util.List<String> mics, speakers;
+
+    private int audio(Ui ui, Rect c) {
+        Settings s = os.settings();
+        if (mics == null) { mics = dev.craftphone.voice.AudioEngine.captureDevices(); speakers = dev.craftphone.voice.AudioEngine.playbackDevices(); }
+        int y = c.y();
+        ui.button(new Rect(c.x(), y, c.w(), 16), "Mic: " + (s.micDevice.isEmpty() ? "System default" : s.micDevice), () -> { s.micDevice = next(mics, s.micDevice); audioChanged(); });
+        y += 19;
+        ui.button(new Rect(c.x(), y, c.w(), 16), "Speaker: " + (s.speakerDevice.isEmpty() ? "System default" : s.speakerDevice), () -> { s.speakerDevice = next(speakers, s.speakerDevice); audioChanged(); });
+        y += 19;
+        int third = (c.w() - 8) / 3;
+        ui.button(new Rect(c.x(), y, third, 16), "-", () -> { s.callVolume = Math.max(0, s.callVolume - 10); audioChanged(); });
+        ui.centered("Call volume " + s.callVolume + "%", c.x() + c.w() / 2, y + 4, ui.theme.text());
+        ui.button(new Rect(c.right() - third, y, third, 16), "+", () -> { s.callVolume = Math.min(200, s.callVolume + 10); audioChanged(); });
+        y += 19;
+        ui.toggle(new Rect(c.x(), y, c.w(), 18), "Noise gate", s.noiseGate, () -> { s.noiseGate = !s.noiseGate; audioChanged(); });
+        y += 21;
+        ui.toggle(new Rect(c.x(), y, c.w(), 18), "Push-to-talk", s.pushToTalk, () -> { s.pushToTalk = !s.pushToTalk; audioChanged(); });
+        y += 21;
+        if (s.pushToTalk) { y += ui.wrapped("Bind the key in Options > Controls > CraftPhone. It works while the phone is closed.", c.x(), y, c.w(), ui.theme.muted()) + 4; }
+        boolean testing = micTest != null && micTest.running();
+        ui.button(new Rect(c.x(), y, c.w(), 16), testing ? "Stop microphone test" : "Test microphone (hear yourself)", testing ? false : true, () -> {
+            if (micTest != null && micTest.running()) { micTest.stop(); micTest = null; return; }
+            if (os.calls().active()) { message = "Finish your call first."; return; }
+            dev.craftphone.voice.AudioEngine[] self = new dev.craftphone.voice.AudioEngine[1];
+            // Loopback: your encoded voice is decoded and played back locally. Nothing leaves this computer.
+            self[0] = new dev.craftphone.voice.AudioEngine(new dev.craftphone.voice.AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, false, false),
+                    (seq, opus, len) -> self[0].receive(-1, seq, java.util.Arrays.copyOf(opus, len)), null);
+            micTest = self[0];
+            micTest.start();
+        });
+        y += 19;
+        if (testing) {
+            Rect bar = new Rect(c.x(), y, c.w(), 6);
+            Gfx.round(ui.ctx, bar, 3, ui.theme.card());
+            Gfx.round(ui.ctx, bar.x(), bar.y(), Math.max(6, Math.round(bar.w() * Math.min(1f, micTest.micLevel() * 3))), 6, 3, ui.theme.success());
+            y += 10;
+            if (micTest.error() != null) y += ui.wrapped(micTest.error(), c.x(), y, c.w(), ui.theme.danger()) + 2;
+        }
+        y += ui.wrapped("Calls use Opus audio relayed by your CraftPhone server over the encrypted connection. Use headphones: there is no echo cancellation yet.", c.x(), y + 2, c.w(), ui.theme.muted());
+        return y + 6;
+    }
+
+    private static String next(java.util.List<String> options, String current) {
+        if (options.isEmpty()) return "";
+        int i = options.indexOf(current);
+        return i + 1 >= options.size() ? "" : options.get(i + 1); // "" = system default, then each device in turn
+    }
+
+    private void audioChanged() { os.saveSettings(); os.calls().settingsChanged(); if (micTest != null) { micTest.stop(); micTest = null; } }
+
+    @Override public void onClose() { if (micTest != null) { micTest.stop(); micTest = null; } }
+
     private int general(Ui ui, Rect c) {
         Settings s = os.settings();
         int y = c.y();
@@ -209,6 +265,10 @@ public final class SettingsApp extends PhoneApp {
         return y + 6;
     }
 
-    @Override public boolean back() { if (section != null) { section = null; return true; } return false; }
+    @Override public boolean back() {
+        if (micTest != null) { micTest.stop(); micTest = null; }
+        if (section != null) { section = null; return true; }
+        return false;
+    }
     @Override public boolean mouseScrolled(double x, double y, double amount) { scroll.scroll(amount); return true; }
 }

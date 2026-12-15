@@ -27,6 +27,7 @@ public final class PhoneOS {
     private final NotificationCenter notifications = new NotificationCenter();
     private final Map<String, PhoneApp> running = new LinkedHashMap<>(); // insertion order = recents order
     private final BackendClient backend;
+    private final dev.craftphone.voice.CallManager calls;
     private String current; // null = home screen
     private boolean locked = true;
     private long lastInput = System.currentTimeMillis();
@@ -35,6 +36,7 @@ public final class PhoneOS {
         this.dir = dir;
         this.settings = new JsonStore<>(dir.resolve("settings.json"), Settings.class, Settings::new);
         this.backend = new BackendClient(this);
+        this.calls = new dev.craftphone.voice.CallManager(this);
     }
 
     public static void init() {
@@ -51,6 +53,7 @@ public final class PhoneOS {
     public void saveSettings() { settings.save(); }
     public NotificationCenter notifications() { return notifications; }
     public BackendClient backend() { return backend; }
+    public dev.craftphone.voice.CallManager calls() { return calls; }
 
     public <T> JsonStore<T> store(String name, Class<T> type, Supplier<T> defaults) {
         return new JsonStore<>(dir.resolve("data").resolve(name + ".json"), type, defaults);
