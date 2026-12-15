@@ -1,0 +1,12 @@
+# Project plan
+
+| Milestone | Scope | State |
+|---|---|---|
+| M1 Foundation | Repo, Fabric 1.21.11 build, phone OS shell, UI toolkit, themes, settings | Done, tested |
+| M2 Local apps | Calculator, notes, to-do, calendar, clock, weather, browser launcher, Minecraft utilities, search | Done (some untested, see FEATURE_STATUS) |
+| M3 Backend core | Accounts, tokens, friends, blocks, chat, gifts, realtime, migrations, Docker | Done, tested (Docker not run) |
+| M4 Client <-> backend | Account, Friends, Messages, Gifts apps; live events; notifications | Done, live-tested |
+| M5 Voice | WebRTC 1:1 then group calls, TURN | Next |
+| M6 Browser engine | Embedded Chromium prototype, then media embeds | Planned |
+| M7 Platform | Server companion, marketplace/SDK, moderation tools, OAuth integrations | Planned |
+| M8 Release hardening | Credential storage, compatibility matrix, two-PC tests, legal docs | Planned |

@@ -39,15 +39,17 @@ final class HomeScreen {
         Rect clock = new Rect(area.x() + 8, area.y() + 4, area.w() - 16, 44);
         Gfx.round(ui.ctx, clock, 9, Theme.alpha(t.surface(), 0x90));
         LocalDateTime now = LocalDateTime.now();
-        ui.scaled(now.format(DateTimeFormatter.ofPattern("HH:mm")), clock.x() + 8, clock.y() + 6, 2.2f, t.text());
+        String time = now.format(DateTimeFormatter.ofPattern("HH:mm"));
+        float clockScale = Math.min(2.2f, (clock.w() - 16) / (float) ui.font.getWidth(time));
+        ui.scaled(time, clock.x() + 8, clock.y() + 6, clockScale, t.text());
         ui.muted(now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)), clock.x() + 9, clock.y() + 30);
         BackendClient b = os.backend();
-        String status = switch (b.state()) {
-            case ONLINE -> "Online"; case CONNECTING -> "Connecting"; case OFFLINE -> "Offline"; default -> "Not signed in";
-        };
-        ui.right(status, clock.right() - 8, clock.y() + 8, t.muted());
         int unread = os.notifications().unreadCount();
-        if (unread > 0) ui.right(unread + " new", clock.right() - 8, clock.y() + 20, t.accent());
+        String status = unread > 0 ? unread + " new" : switch (b.state()) {
+            case ONLINE -> "Online"; case CONNECTING -> "..."; case OFFLINE -> "Offline"; default -> "";
+        };
+        int dateW = ui.font.getWidth(now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)));
+        if (ui.font.getWidth(status) < clock.w() - dateW - 24) ui.right(status, clock.right() - 8, clock.y() + 30, unread > 0 ? t.accent() : t.muted());
 
         // Search pill opens global search.
         Rect search = new Rect(area.x() + 8, clock.bottom() + 5, area.w() - 16, 15);
@@ -69,7 +71,7 @@ final class HomeScreen {
 
         // Paged grid.
         int gridTop = search.bottom() + 8;
-        int rowH = iconSize + 16;
+        int rowH = iconSize + 13;
         int rows = Math.max(1, (dock.y() - 10 - gridTop) / rowH);
         List<String> grid = orderedGrid(s);
         int perPage = rows * COLS;
@@ -81,8 +83,11 @@ final class HomeScreen {
             int x = area.x() + 8 + (slot % COLS) * cell + (cell - iconSize) / 2;
             int y = gridTop + (slot / COLS) * rowH;
             drawLaunchable(ui, info, x, y, iconSize, true);
-            String label = ui.trim(info.name(), cell - 2);
-            ui.centered(label, x + iconSize / 2, y + iconSize + 3, fg);
+            // Labels at 3/4 size so names fit under icons on small phones.
+            String label = info.name();
+            while (label.length() > 3 && ui.font.getWidth(label) * 0.75f > cell - 2) label = label.substring(0, label.length() - 1);
+            if (!label.equals(info.name())) label = label.substring(0, label.length() - 1) + ".";
+            ui.scaledCentered(label, x + iconSize / 2, y + iconSize + 3, 0.75f, fg);
         }
         if (pages > 1) {
             int dotsY = dock.y() - 7, total = pages * 8;

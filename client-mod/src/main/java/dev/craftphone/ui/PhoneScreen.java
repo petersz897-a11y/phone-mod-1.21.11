@@ -32,6 +32,7 @@ public final class PhoneScreen extends Screen {
     private final LockScreen lock = new LockScreen();
     private final long openedAt = System.currentTimeMillis();
     private boolean recentsOpen, shadeOpen;
+    private String shownApp; // app drawn last frame; focus is dropped whenever it changes
     private Rect phone, screen;
 
     public PhoneScreen() { super(Text.literal("CraftPhone")); }
@@ -53,6 +54,7 @@ public final class PhoneScreen extends Screen {
     @Override public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         renderBackground(ctx, mouseX, mouseY, delta);
         Theme t = os.theme();
+        if (!java.util.Objects.equals(shownApp, os.currentId())) { shownApp = os.currentId(); ui.focus(null); }
         if (!os.locked() && os.settings().sleepTimeoutSec > 0 && os.idleMillis() > os.settings().sleepTimeoutSec * 1000L) {
             os.lock();
             ui.focus(null);
@@ -81,9 +83,11 @@ public final class PhoneScreen extends Screen {
             if (app == null || recentsOpen) Gfx.vGradient(ctx, screen, t.wallpaperTop(), t.wallpaperBottom());
             else Gfx.round(ctx, screen, 15, t.surface());
             ui.setClip(content);
+            ctx.enableScissor(content.x(), content.y(), content.right(), content.bottom()); // apps never draw over the bars
             if (recentsOpen) renderRecents(content);
             else if (app == null) home.render(ui, content);
             else app.render(ui, content);
+            ctx.disableScissor();
             ui.setClip(screen);
             renderNavBar(new Rect(screen.x(), screen.bottom() - NAV_H, screen.w(), NAV_H));
             if (shadeOpen) renderShade(new Rect(screen.x(), screen.y() + STATUS_H, screen.w(), screen.h() - STATUS_H - NAV_H));

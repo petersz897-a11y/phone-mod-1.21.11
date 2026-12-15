@@ -118,22 +118,24 @@ public final class WebLauncherApp extends PhoneApp {
         ui.muted("Saved", x + 2, y); y += 11;
         ui.input(new Rect(x, y, w, 15), saveInput); y += 18;
         for (String s : new ArrayList<>(store.get().saved)) {
-            if (y + 16 > body.bottom() - 30) break;
+            if (y + 16 > body.bottom() - ui.wrappedHeight(note, w) - 14) break;
             Rect r = new Rect(x, y, w, 15);
             ui.row(r, s, null, null, () -> open(savedUrl.apply(s)));
             ui.button(new Rect(r.right() - 14, r.y() + 1, 13, 13), "x", () -> { store.get().saved.remove(s); store.save(); });
             y += 17;
         }
-        if (!store.get().recent.isEmpty() && y + 26 < body.bottom() - 24) {
+        int footer = ui.wrappedHeight(note, w) + 14;
+        if (!store.get().recent.isEmpty() && y + 26 < body.bottom() - footer) {
             ui.muted("Recent searches", x + 2, y + 2); y += 13;
             for (String s : store.get().recent) {
-                if (y + 14 > body.bottom() - 24) break;
+                if (y + 14 > body.bottom() - footer) break;
                 ui.row(new Rect(x, y, w, 13), s, null, null, () -> doSearch(s));
                 y += 15;
             }
         }
-        int ny = body.bottom() - 22;
-        if (status != null) ui.muted(ui.trim(status, w), x + 2, ny);
-        ui.wrapped(note, x + 2, ny + 10, w, ui.theme.muted());
+        int noteH = ui.wrappedHeight(note, w);
+        int ny = body.bottom() - noteH - 2;
+        ui.wrapped(note, x + 2, ny, w, ui.theme.muted());
+        if (status != null) ui.text(ui.trim(status, w), x + 2, ny - 11, ui.theme.accent());
     }
 }

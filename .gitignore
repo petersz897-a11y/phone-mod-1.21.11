@@ -7,3 +7,4 @@ out/
 logs/
 .env
 *.log
+dist/*.jar

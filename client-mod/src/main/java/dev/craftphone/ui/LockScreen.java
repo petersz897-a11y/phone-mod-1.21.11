@@ -36,7 +36,9 @@ final class LockScreen {
         int fg = Ui.contrastOn(t.wallpaperTop());
         LocalDateTime now = LocalDateTime.now();
         ui.scaledCentered(now.format(DateTimeFormatter.ofPattern("HH:mm")), s.cx(), s.y() + 28, 3.4f, fg);
-        ui.centered(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)), s.cx(), s.y() + 62, Theme.alpha(fg, 0xC0));
+        String date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH));
+        if (ui.font.getWidth(date) > s.w() - 12) date = now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH));
+        ui.centered(date, s.cx(), s.y() + 62, Theme.alpha(fg, 0xC0));
 
         int y = s.y() + 80;
         List<Notification> list = os.notifications().all();

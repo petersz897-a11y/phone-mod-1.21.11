@@ -35,6 +35,9 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             pinLock(ctx);
             themes(ctx);
             inWorld(ctx);
+            String backend = System.getProperty("craftphone.testBackend");
+            if (backend != null) new LiveBackendCheck(ctx, backend, this::check, this::log).run();
+            else log("SKIP live backend checks (run with -PtestBackend=<url>)");
             log("RESULT: ALL CHECKS PASSED");
         } catch (Throwable t) {
             log("RESULT: FAILED - " + t);
@@ -163,10 +166,10 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         try { return Files.readString(p); } catch (Exception e) { return ""; }
     }
 
-    private void check(boolean ok, String what) {
+    void check(boolean ok, String what) {
         log((ok ? "PASS " : "FAIL ") + what);
         if (!ok) throw new AssertionError(what);
     }
 
-    private void log(String s) { report.add(s); System.out.println("[CraftPhone-GameTest] " + s); }
+    void log(String s) { report.add(s); System.out.println("[CraftPhone-GameTest] " + s); }
 }

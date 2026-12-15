@@ -1,0 +1,152 @@
+openapi: 3.1.0
+info:
+  title: CraftPhone API
+  version: 1.0.0
+  description: |
+    REST API of the CraftPhone backend. All paths are versioned under /api/v1. Errors always use
+    {"error":{"code":"...","message":"..."}}. Authenticated calls send "Authorization: Bearer <accessToken>".
+    Access tokens last 15 minutes; refresh tokens 30 days and rotate on every use. Timestamps are epoch milliseconds.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: object, properties: { code: { type: string }, message: { type: string } }, required: [code, message] }
+    User:
+      type: object
+      required: [id, username, displayName, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        displayName: { type: string }
+        createdAt: { type: integer, format: int64 }
+        bio: { type: string, description: Present when the profile is visible to the viewer }
+        online: { type: boolean, description: Only true for friends who are connected and not invisible }
+        status: { type: string, enum: [online, away, busy, invisible, offline] }
+        statusMessage: { type: string }
+        relationship: { type: string, enum: [self, friend, requested, incoming, blocked, none], description: Search and profile responses only }
+    Tokens:
+      type: object
+      required: [accessToken, refreshToken, expiresIn, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer, description: seconds }
+        user: { $ref: '#/components/schemas/User' }
+    Message:
+      type: object
+      required: [id, conversationId, seq, sender, body, createdAt, deleted, clientId]
+      properties:
+        id: { type: integer, format: int64 }
+        conversationId: { type: integer, format: int64 }
+        seq: { type: integer, format: int64, description: Strictly increasing per conversation; use it to order and to catch up }
+        sender: { $ref: '#/components/schemas/User' }
+        body: { type: string, maxLength: 4000 }
+        replyTo: { type: object, properties: { id: { type: integer }, body: { type: string } } }
+        createdAt: { type: integer, format: int64 }
+        editedAt: { type: [integer, 'null'], format: int64 }
+        deleted: { type: boolean }
+        clientId: { type: string, description: Client-chosen id; resending with the same clientId returns the stored message }
+    Conversation:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        type: { type: string, enum: [direct, group] }
+        name: { type: [string, 'null'] }
+        members: { type: array, items: { $ref: '#/components/schemas/User' } }
+        lastMessage: { oneOf: [ { $ref: '#/components/schemas/Message' }, { type: 'null' } ] }
+        unread: { type: integer }
+        createdAt: { type: integer, format: int64 }
+    GiftTransfer:
+      type: object
+      properties:
+        id: { type: integer }
+        giftId: { type: string }
+        giftName: { type: string }
+        from: { $ref: '#/components/schemas/User' }
+        to: { $ref: '#/components/schemas/User' }
+        message: { type: string }
+        createdAt: { type: integer }
+  responses:
+    Error: { description: Error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+paths:
+  /api/v1/auth/register:
+    post:
+      security: []
+      summary: Create an account (rate limited per IP)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [username, password],
+        properties: { username: { type: string, pattern: '^[A-Za-z0-9_]{3,20}$' }, displayName: { type: string, maxLength: 32 }, password: { type: string, minLength: 8, maxLength: 64 } } } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '400': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' } }
+  /api/v1/auth/login:
+    post:
+      security: []
+      summary: Sign in (rate limited per IP and per username)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [username, password], properties: { username: { type: string }, password: { type: string } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '401': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' } }
+  /api/v1/auth/refresh:
+    post:
+      security: []
+      summary: Rotate tokens. Reusing an already-rotated refresh token revokes that session.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [refreshToken], properties: { refreshToken: { type: string } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '401': { $ref: '#/components/responses/Error' } }
+  /api/v1/auth/logout: { post: { summary: Revoke this session, responses: { '204': { description: Done } } } }
+  /api/v1/auth/sessions: { get: { summary: List active sessions, responses: { '200': { description: OK } } } }
+  /api/v1/auth/sessions/{id}: { delete: { summary: Revoke one of your sessions, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } } }
+  /api/v1/auth/sessions/revoke-others: { post: { summary: Sign out everywhere else, responses: { '200': { description: OK } } } }
+  /api/v1/auth/password: { post: { summary: 'Change password ({currentPassword, newPassword}); revokes other sessions', responses: { '204': { description: Done }, '403': { $ref: '#/components/responses/Error' } } } }
+  /api/v1/auth/account: { delete: { summary: 'Delete the account and its data ({password})', responses: { '204': { description: Done } } } }
+  /api/v1/users/me:
+    get: { summary: Your profile, responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } } } }
+    patch: { summary: 'Update displayName, bio, status, statusMessage, profileVisibility (public|friends|private), allowRequests', responses: { '200': { description: OK } } }
+  /api/v1/users/search: { get: { summary: Search by username or display name (prefix), parameters: [ { name: q, in: query, required: true, schema: { type: string, maxLength: 32 } } ], responses: { '200': { description: OK } } } }
+  /api/v1/users/{id}: { get: { summary: A user's profile as you may see it, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Error' } } } }
+  /api/v1/friends: { get: { summary: 'Your friends [{user, since}]', responses: { '200': { description: OK } } } }
+  /api/v1/friends/{userId}: { delete: { summary: Remove a friend, parameters: [ { name: userId, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } } }
+  /api/v1/friends/requests:
+    get: { summary: '{incoming:[{id,from,createdAt}], outgoing:[{id,to,createdAt}]}', responses: { '200': { description: OK } } }
+    post: { summary: 'Send a request ({userId}); accepts theirs if they already asked you', responses: { '201': { description: Created }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } } }
+  /api/v1/friends/requests/{id}:
+    delete: { summary: Cancel your outgoing request, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } }
+  /api/v1/friends/requests/{id}/accept: { post: { summary: Accept, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: The new friend } } } }
+  /api/v1/friends/requests/{id}/reject: { post: { summary: Decline, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } } }
+  /api/v1/blocks: { get: { summary: Users you blocked, responses: { '200': { description: OK } } } }
+  /api/v1/blocks/{userId}:
+    post: { summary: Block (also removes friendship and pending requests), parameters: [ { name: userId, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } }
+    delete: { summary: Unblock, parameters: [ { name: userId, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } }
+  /api/v1/reports: { post: { summary: 'Report a user or message ({targetUserId?, messageId?, reason})', responses: { '201': { description: Stored for moderators } } } }
+  /api/v1/conversations: { get: { summary: Your conversations, newest first, responses: { '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Conversation' } } } } } } } }
+  /api/v1/conversations/direct: { post: { summary: 'Get or create the direct chat with a friend ({userId})', responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Error' } } } }
+  /api/v1/conversations/group: { post: { summary: 'Create a group ({name, memberIds}); members must be your friends', responses: { '201': { description: Created } } } }
+  /api/v1/conversations/{id}:
+    patch: { summary: 'Rename a group ({name}); admins only', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }
+  /api/v1/conversations/{id}/members:
+    post: { summary: 'Add a friend to a group ({userId}); admins only', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }
+  /api/v1/conversations/{id}/members/{userId}:
+    delete: { summary: Remove a member (admins) or leave (yourself), parameters: [ { name: id, in: path, required: true, schema: { type: integer } }, { name: userId, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } }
+  /api/v1/conversations/{id}/messages:
+    get:
+      summary: Messages in seq order. after=N for catch-up, before=N for older pages, limit <= 100.
+      parameters: [ { name: id, in: path, required: true, schema: { type: integer } }, { name: after, in: query, schema: { type: integer } }, { name: before, in: query, schema: { type: integer } }, { name: limit, in: query, schema: { type: integer, default: 50 } } ]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Message' } } } } }, '404': { $ref: '#/components/responses/Error' } }
+    post:
+      summary: 'Send ({clientId, body, replyToId?}). Idempotent per clientId. Rate limited.'
+      parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
+      responses: { '200': { description: Stored message, content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } } }, '403': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' } }
+  /api/v1/conversations/{id}/read: { post: { summary: 'Mark read up to seq ({seq})', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } } }
+  /api/v1/messages/{id}:
+    patch: { summary: 'Edit your message ({body})', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }
+    delete: { summary: Delete for everyone (sender or group admin); text is erased, a tombstone remains, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }
+  /api/v1/gifts/catalog: { get: { summary: All gift types, responses: { '200': { description: OK } } } }
+  /api/v1/gifts/inventory: { get: { summary: '{items:[{giftId,count}], nextDailyAt}', responses: { '200': { description: OK } } } }
+  /api/v1/gifts/history: { get: { summary: Sent and received gifts, responses: { '200': { description: OK } } } }
+  /api/v1/gifts/daily: { post: { summary: Claim free daily gifts (20 h cooldown), responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } } }
+  /api/v1/gifts/send:
+    post:
+      summary: 'Send one gift to a friend ({toUserId, giftId, message?, idempotencyKey}). Server-side ownership; idempotent per key.'
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/GiftTransfer' } } } }, '403': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }

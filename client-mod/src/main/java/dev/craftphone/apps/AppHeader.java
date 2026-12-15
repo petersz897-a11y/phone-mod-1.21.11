@@ -17,11 +17,11 @@ final class AppHeader {
             ui.onClick(b, back);
             x = b.right() + 2;
         }
-        ui.scaled(ui.trim(title, a.w() - 70), x, a.y() + 6, 1.25f, ui.theme.text());
-        if (action != null) {
-            int w = ui.font.getWidth(action) + 12;
-            ui.button(new Rect(a.right() - w - 6, a.y() + 4, w, 14), action, true, onAction);
-        }
+        int actionW = action == null ? 0 : ui.font.getWidth(action) + 12;
+        if (action != null) ui.button(new Rect(a.right() - actionW - 6, a.y() + 4, actionW, 14), action, true, onAction);
+        int room = a.right() - x - actionW - 10;
+        float scale = ui.font.getWidth(title) * 1.25f <= room ? 1.25f : 1f;
+        ui.scaled(ui.trim(title, (int) (room / scale)), x, a.y() + (scale > 1 ? 6 : 7), scale, ui.theme.text());
         return new Rect(a.x(), a.y() + 22, a.w(), a.h() - 22);
     }
 

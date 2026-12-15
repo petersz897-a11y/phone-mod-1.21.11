@@ -34,7 +34,8 @@ public final class CraftPhoneClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(CraftPhoneClient::onEndTick);
         ClientLifecycleEvents.CLIENT_STARTED.register(c -> PhoneOS.get().backend().start());
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> PhoneOS.get().closeAll());
-        LOG.info("[CraftPhone] Ready. Press {} to open the phone.", toggleKey.getBoundKeyLocalizedText().getString());
+        // Don't ask GLFW for the key's name here: GLFW is not initialised yet and Minecraft treats that as fatal.
+        LOG.info("[CraftPhone] Ready. Default key to open the phone: P (change it in Controls).");
     }
 
     private static void onEndTick(MinecraftClient client) {

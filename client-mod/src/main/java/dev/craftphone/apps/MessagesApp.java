@@ -60,6 +60,7 @@ public final class MessagesApp extends PhoneApp {
     private long lastTypingSent;
     private String error;
     private String pendingTarget;
+    private boolean focusCompose;
 
     @Override public void onOpen() {
         os.backend().addListener(listener);
@@ -125,6 +126,7 @@ public final class MessagesApp extends PhoneApp {
         seenIds.clear();
         replyTo = editing = menu = null;
         error = null;
+        focusCompose = true;
         os.notifications().markAppRead("messages");
         os.backend().get("/api/v1/conversations/" + viewing + "/messages?limit=60").whenComplete((r, e) -> {
             if (e != null) { error = BackendClient.message(e); return; }
@@ -368,6 +370,7 @@ public final class MessagesApp extends PhoneApp {
         }
         Rect in = new Rect(a.x() + 8, iy, a.w() - 50, inputH);
         ui.input(in, compose);
+        if (focusCompose) { ui.focus(compose); focusCompose = false; }
         ui.button(new Rect(in.right() + 4, iy, 34, inputH), "Send", true, () -> { send(); ui.focus(compose); });
         if (ui.focused() == compose && !compose.isEmpty() && now - lastTypingSent > 3000) {
             lastTypingSent = now;

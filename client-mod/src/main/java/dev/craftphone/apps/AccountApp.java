@@ -98,7 +98,7 @@ public final class AccountApp extends PhoneApp {
     private void renderSignIn(Ui ui, Rect a) {
         Rect body = AppHeader.draw(ui, a, registering ? "Create account" : "Sign in", null, null, null);
         int x = body.x() + 8, w = body.w() - 16, y = body.y();
-        y += ui.wrapped("A CraftPhone account lets you add friends and chat across servers. It is separate from your Microsoft account; never use that password here.", x, y, w, ui.theme.muted()) + 6;
+        y += ui.wrapped("Separate from your Microsoft account. Never use that password here.", x, y, w, ui.theme.muted()) + 6;
         ui.input(new Rect(x, y, w, 16), username); y += 19;
         if (registering) { ui.input(new Rect(x, y, w, 16), displayName); y += 19; }
         ui.input(new Rect(x, y, w, 16), password); y += 21;

@@ -44,6 +44,11 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
+// ./gradlew runClientGameTest -PtestBackend=http://localhost:18080 also runs the live backend checks.
+tasks.matching { it.name == 'runClientGameTest' }.configureEach {
+    if (project.hasProperty('testBackend')) jvmArgs "-Dcraftphone.testBackend=${project.property('testBackend')}"
+}
+
 tasks.register('dist', Copy) {
     dependsOn remapJar
     from(remapJar.archiveFile)
