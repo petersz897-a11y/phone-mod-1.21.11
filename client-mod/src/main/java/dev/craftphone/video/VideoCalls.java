@@ -107,7 +107,7 @@ public final class VideoCalls {
             VideoCall.Config cfg = new VideoCall.Config(callId, me, ice.getAsJsonObject(), camera,
                     synthetic, s.videoQuality, s.videoAutoQuality, s.videoCodec,
                     () -> 1000.0 / Math.max(1, mc.getCurrentFps()));
-            worker.execute(() -> {
+            daemon("CraftPhone-VideoSetup", () -> {
                 VideoCall call;
                 try {
                     call = new VideoCall(cfg, (to, kind, payload) -> mc.execute(() -> send(callId, to, kind, payload)));
@@ -117,7 +117,7 @@ public final class VideoCalls {
                     return;
                 }
                 mc.execute(() -> {
-                    if (startingFor != callId) { worker.execute(call::close); return; }
+                    if (startingFor != callId) { daemon("CraftPhone-VideoClose", call::close); return; }
                     current = call;
                     syncParticipants(os, call);
                     for (JsonObject ev : early) if (ev.get("callId").getAsLong() == callId) deliver(call, ev);
@@ -186,8 +186,10 @@ public final class VideoCalls {
         current = null;
         startingFor = -1;
         lastParticipants = Set.of();
-        if (v != null) worker.execute(v::close);
+        if (v != null) daemon("CraftPhone-VideoClose", v::close); // own thread: never queued behind a stuck camera
     }
+
+    private static void daemon(String name, Runnable r) { Thread t = new Thread(r, name); t.setDaemon(true); t.start(); }
 
     private void closeNow() {
         VideoCall v = current;

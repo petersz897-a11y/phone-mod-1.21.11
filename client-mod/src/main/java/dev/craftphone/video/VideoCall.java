@@ -32,6 +32,7 @@ import java.util.function.DoubleSupplier;
 public final class VideoCall implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
     static final long CAPTURE_STALL_NANOS = 2_500_000_000L;
+    static final int CAMERA_OPEN_TIMEOUT_S = 10;
 
     /**
      * @param camera camera descriptor or name; null with a {@code synthetic} mode sends the test pattern (automated tests
@@ -59,6 +60,7 @@ public final class VideoCall implements AutoCloseable {
     private volatile int remotes;
     private volatile String lastLog = "";
     private int tick;
+    private final Object closeLock = new Object();
 
     public VideoCall(Config cfg, VideoTransport.Signaller signaller) {
         if (!RtcSupport.available()) throw new IllegalStateException(RtcSupport.error());
@@ -77,8 +79,15 @@ public final class VideoCall implements AutoCloseable {
                 if (m.devicesChanged(present)) cameraLost(m.reason());
             });
         } catch (RuntimeException e) { LOG.debug("device change listener: {}", e.toString()); }
-        openCamera(cfg.camera(), cfg.quality());
         sampler.scheduleAtFixedRate(this::sample, 1, 1, TimeUnit.SECONDS);
+        // Opening a webcam can block inside its driver (seen with a USB camera that stopped responding): do it on its
+        // own thread so the call, voice and the other participants' video never wait for it.
+        Thread opener = new Thread(() -> openCamera(cfg.camera(), cfg.quality()), "CraftPhone-CameraOpen");
+        opener.setDaemon(true);
+        opener.start();
+        sampler.schedule(() -> {
+            if (opener.isAlive()) message = "The camera is not responding (another app may be using it, or the USB device stopped). Voice continues; replug it and pick it again.";
+        }, CAMERA_OPEN_TIMEOUT_S, TimeUnit.SECONDS);
     }
 
     static List<MeshTransport.Ice> parseIce(JsonObject ice) {
@@ -131,9 +140,12 @@ public final class VideoCall implements AutoCloseable {
                         .resolution(sel.capture().width(), sel.capture().height()).frameRate(sel.capture().fps()).build());
             }
         } catch (RuntimeException e) {
+            if (closed) return;
             cameraUnavailable("Could not open " + cameraName + ": " + e.getMessage() + " (on Windows, check Settings > Privacy > Camera)");
             return;
         }
+        if (closed) { closeTrack(); return; } // the call ended while the camera was opening
+        message = null;
         monitor = new CameraMonitor(camera);
         LocalVideo t = track;
         t.onFrame(localFeed::accept);
@@ -301,9 +313,9 @@ public final class VideoCall implements AutoCloseable {
     public String lastStatsLine() { return lastLog; }
     public long callId() { return cfg.callId(); }
 
-    @Override public synchronized void close() {
-        if (closed) return;
-        closed = true;
+    /** Not synchronized: a camera open stuck in its driver must not keep the call from closing. */
+    @Override public void close() {
+        synchronized (closeLock) { if (closed) return; closed = true; }
         sampler.shutdownNow();
         try { sampler.awaitTermination(2, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         closeTrack();
