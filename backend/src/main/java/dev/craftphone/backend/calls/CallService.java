@@ -32,6 +32,8 @@ public class CallService {
         final Set<Long> invited;
         final Set<Long> joined = new LinkedHashSet<>();
         final Set<Long> muted = new LinkedHashSet<>();
+        /** Shared secret for joined participants: lets a Minecraft server group exactly this call's players (Simple Voice Chat). */
+        final String routeKey = randomKey();
         long answeredAt;
         boolean ended;
 
@@ -164,6 +166,23 @@ public class CallService {
         if (reason != null) end(c, reason);
         else broadcast(c, "call.updated");
         if (relay != null) relay.disconnect(callId, uid);
+    }
+
+    /** The call's route key, only for users who joined it. Clients give it to a CraftPhone server companion to prove call membership. */
+    public Map<String, Object> routeKey(long uid, long callId) {
+        Call c = require(callId);
+        synchronized (c) {
+            if (c.ended || !c.joined.contains(uid)) throw ApiException.forbidden("not_in_call", "You are not in this call");
+            return Map.of("callId", c.id, "key", c.routeKey);
+        }
+    }
+
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+    static String randomKey() {
+        byte[] b = new byte[16];
+        RANDOM.nextBytes(b);
+        return java.util.HexFormat.of().formatHex(b);
     }
 
     public Map<String, Object> setMuted(long uid, long callId, boolean muted) {
