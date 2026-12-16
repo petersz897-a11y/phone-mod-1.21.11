@@ -38,6 +38,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             everyApp(ctx);
             calculatorTyping(ctx);
             notesPersist(ctx);
+            new NotesEditorCheck(ctx, this::check, this::log).run();
             pinLock(ctx);
             themes(ctx);
             inWorld(ctx);

@@ -239,10 +239,22 @@ public final class PhoneScreen extends Screen {
         os.touch();
         if (!phone.contains(click.x(), click.y())) return false;
         ui.rightClick = click.button() == 1;
+        ui.shift = click.hasShift() || Ui.shiftDown();
+        ui.doubleClick = doubled;
         ui.focus(null); // clicking anything but an input field ends typing; inputs re-focus themselves
         ui.click(click.x(), click.y());
         ui.rightClick = false;
         return true;
+    }
+
+    @Override public boolean mouseDragged(Click click, double dx, double dy) {
+        os.touch();
+        return ui.drag(click.x(), click.y()) || super.mouseDragged(click, dx, dy);
+    }
+
+    @Override public boolean mouseReleased(Click click) {
+        ui.release(click.x(), click.y());
+        return super.mouseReleased(click);
     }
 
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double h, double v) {
@@ -266,7 +278,7 @@ public final class PhoneScreen extends Screen {
             if (input.key() == GLFW.GLFW_KEY_ENTER) { os.calls().accept(); return true; }
         }
         if (os.locked()) return lock.keyPressed(input) || closeOnToggle(input);
-        TextInput in = ui.focused();
+        Ui.Focusable in = ui.focused();
         if (in != null) {
             if (in.keyPressed(input, () -> client.keyboard.getClipboard(), s -> client.keyboard.setClipboard(s))) return true;
             if (input.key() == GLFW.GLFW_KEY_TAB) { ui.focus(null); return true; }
@@ -287,7 +299,7 @@ public final class PhoneScreen extends Screen {
     @Override public boolean charTyped(CharInput input) {
         os.touch();
         if (os.locked()) return lock.charTyped(input);
-        TextInput in = ui.focused();
+        Ui.Focusable in = ui.focused();
         if (in != null) return in.charTyped(input);
         PhoneApp app = os.currentApp();
         if (app == null && !recentsOpen) return home.charTyped(input, ui);
