@@ -176,6 +176,7 @@ final class TwoClientCheck {
         java.util.Properties props = new java.util.Properties();
         props.setProperty("online-mode", "false"); // dev accounts
         props.setProperty("server-port", String.valueOf(port));
+        props.setProperty("max-players", "4"); // the test server defaults to one slot
         try (net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext ds = ctx.worldBuilder().createServer(props);
              net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection conn = ds.connect()) {
             conn.getClientWorld().waitForChunksRender();

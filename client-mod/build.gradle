@@ -92,10 +92,12 @@ if (project.hasProperty('withSvc')) {
             // Simple Voice Chat config for test clients (copied to the second client's folder by the test): microphone
             // muted (voice activation + muted), voice chat volume 0 so nothing plays aloud, onboarding done (no screen).
             // The dedicated-server test uses UDP port 24506 for voice.
-            def cfg = file("${workingDir}/config/voicechat")
-            cfg.mkdirs()
-            new File(cfg, 'voicechat-client.properties').text = 'onboarding_finished=true\nmicrophone_activation_type=VOICE\nmuted=true\nvoice_chat_volume=0.0\n'
-            new File(cfg, 'voicechat-server.properties').text = 'port=24506\n'
+            if (name == 'runClientGameTest') {
+                def cfg = file('build/run/clientGameTest/config/voicechat')
+                cfg.mkdirs() // config_version=1, or voice chat's migration resets onboarding_finished
+                new File(cfg, 'voicechat-client.properties').text = 'config_version=1\nonboarding_finished=true\nmicrophone_activation_type=VOICE\nmuted=true\nvoice_chat_volume=0.0\n'
+                new File(cfg, 'voicechat-server.properties').text = 'port=24506\n'
+            }
         }
     }
 }
