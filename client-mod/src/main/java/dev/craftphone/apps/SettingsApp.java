@@ -238,6 +238,9 @@ public final class SettingsApp extends PhoneApp {
         y += ui.wrapped("Multiplayer never pauses; the phone is drawn over the live game.", c.x(), y, c.w(), ui.theme.muted()) + 4;
         ui.button(new Rect(c.x(), y, c.w(), 18), "Reset home screen layout", () -> {
             s.appOrder = new ArrayList<>();
+            s.homeItems = new ArrayList<>();
+            s.folders = new java.util.LinkedHashMap<>();
+            s.folderNames = new java.util.LinkedHashMap<>();
             s.dock = new ArrayList<>(java.util.List.of("messages", "browser", "notes", "settings"));
             os.saveSettings();
             message = "Home screen reset.";
@@ -261,7 +264,8 @@ public final class SettingsApp extends PhoneApp {
         to.themeId = from.themeId; to.accentOverride = from.accentOverride; to.sleepTimeoutSec = from.sleepTimeoutSec;
         to.pauseInSingleplayer = from.pauseInSingleplayer; to.reducedMotion = from.reducedMotion; to.hudToasts = from.hudToasts;
         to.doNotDisturb = from.doNotDisturb; to.notificationSound = from.notificationSound; to.privatePreviews = from.privatePreviews;
-        to.phoneSize = from.phoneSize; to.appOrder = from.appOrder; to.dock = from.dock; to.homeLayout = from.homeLayout;
+        to.phoneSize = from.phoneSize; to.appOrder = from.appOrder; to.dock = from.dock;
+        to.homeItems = from.homeItems; to.folders = from.folders; to.folderNames = from.folderNames; to.homeLayout = from.homeLayout;
     }
 
     private int about(Ui ui, Rect c) {

@@ -21,6 +21,10 @@ public final class Settings {
     public String homeLayout = "grid"; // grid | list
     public List<String> appOrder = new ArrayList<>();
     public List<String> dock = new ArrayList<>(List.of("messages", "browser", "notes", "settings"));
+    // Home screen editing (ui/HomeLayout): grid order across pages (apps, "widget:clock", "folder:N"); empty = from appOrder.
+    public List<String> homeItems = new ArrayList<>();
+    public java.util.Map<String, List<String>> folders = new java.util.LinkedHashMap<>();
+    public java.util.Map<String, String> folderNames = new java.util.LinkedHashMap<>();
     public boolean setupComplete = false;
     public String wallpaper = "theme";
 
