@@ -7,7 +7,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.function.Consumer;
 
 /** Editable text buffer owned by an app. The phone routes keys to whichever input has focus. */
-public final class TextInput {
+public final class TextInput implements Ui.Focusable {
     private final StringBuilder text = new StringBuilder();
     private int cursor;
     private final int maxLength;
@@ -62,14 +62,14 @@ public final class TextInput {
         changed();
     }
 
-    public boolean charTyped(CharInput input) {
+    @Override public boolean charTyped(CharInput input) {
         if (!input.isValidChar()) return false;
         insert(input.asString());
         return true;
     }
 
     /** Returns true when the key was consumed. Clipboard access is passed in so this class stays testable. */
-    public boolean keyPressed(KeyInput input, java.util.function.Supplier<String> clipboardGet, Consumer<String> clipboardSet) {
+    @Override public boolean keyPressed(KeyInput input, java.util.function.Supplier<String> clipboardGet, Consumer<String> clipboardSet) {
         int key = input.key();
         if (input.isPaste()) { insert(clipboardGet.get()); return true; }
         if (input.isCopy()) { if (!masked) clipboardSet.accept(get()); return true; }

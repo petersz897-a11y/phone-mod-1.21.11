@@ -3,11 +3,17 @@
   "package": "dev.craftphone.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "ArmedEntityRenderStateMixin",
     "BipedEntityModelMixin",
     "GameRendererMixin",
     "GuiRendererMixin",
     "HeldItemRendererMixin",
-    "MinecraftClientMixin"
+    "MinecraftClientMixin",
+    "PushToTalkInputMixin",
+    "PushToTalkMouseMixin",
+    "SoundManagerAccessor",
+    "SoundSystemAccessor",
+    "SoundSystemMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

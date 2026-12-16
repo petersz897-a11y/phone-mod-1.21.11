@@ -21,11 +21,15 @@ public final class Settings {
     public String homeLayout = "grid"; // grid | list
     public List<String> appOrder = new ArrayList<>();
     public List<String> dock = new ArrayList<>(List.of("messages", "browser", "notes", "settings"));
+    // Home screen editing (ui/HomeLayout): grid order across pages (apps, "widget:clock", "folder:N"); empty = from appOrder.
+    public List<String> homeItems = new ArrayList<>();
+    public java.util.Map<String, List<String>> folders = new java.util.LinkedHashMap<>();
+    public java.util.Map<String, String> folderNames = new java.util.LinkedHashMap<>();
     public boolean setupComplete = false;
     public String wallpaper = "theme";
 
     // Physical phone (held in the hand)
-    public boolean heldInOffHand = false;
+    public boolean phoneInMainHand = false; // default: off hand, so the selected hotbar item stays visible and usable
     public float heldX = 0, heldY = 0, heldZ = 0, heldScale = 1f, heldTilt = 0; // position (blocks), size, rotation (degrees)
     public String phoneModel = "classic";
     public int phoneColour = 0;
@@ -51,6 +55,13 @@ public final class Settings {
     public int callVolume = 100; // percent, 0..200
     public boolean noiseGate = true;
     public boolean pushToTalk = false;
+    public String pushToTalkMode = "hold"; // hold | toggle
+    public boolean pushToTalkInOtherScreens = true; // also while inventories/menus are open (never while typing)
+    // Lower Minecraft's sounds during calls (runtime multiplier; the game's own volume options are never changed)
+    public boolean duckGameAudio = true;
+    public int duckIntensity = 100; // percent, scales every category level below
+    public int duckSpeedMs = 400; // ramp time
+    public java.util.Map<String, Integer> duckLevels = dev.craftphone.voice.DuckRamp.defaultLevels(); // category -> percent lowered
     public boolean echoCancellation = true;
     // Video calls
     public String camera = "";              // camera descriptor; "" = first camera with capture modes

@@ -43,9 +43,10 @@ final class PhoneSettingsSection {
         y = liveScreen(ui, x, y, w, s, os);
 
         ui.muted("In your hand", x, y); y += 11;
-        ui.button(new Rect(x, y, half, 15), "Main hand", !s.heldInOffHand, () -> { s.heldInOffHand = false; os.saveSettings(); });
-        ui.button(new Rect(x + half + 4, y, half, 15), "Off hand", s.heldInOffHand, () -> { s.heldInOffHand = true; os.saveSettings(); });
+        ui.button(new Rect(x, y, half, 15), "Main hand", s.phoneInMainHand, () -> { s.phoneInMainHand = true; os.saveSettings(); });
+        ui.button(new Rect(x + half + 4, y, half, 15), "Off hand", !s.phoneInMainHand, () -> { s.phoneInMainHand = false; os.saveSettings(); });
         y += 19;
+        y += ui.wrapped(s.phoneInMainHand ? "Covers the selected hotbar item while out." : "Your hotbar item stays in your main hand and works as usual.", x, y, w, ui.theme.muted()) + 3;
         y = stepper(ui, x, y, w, String.format("Size %.0f%%", s.heldScale * 100), () -> s.heldScale = Math.max(0.5f, s.heldScale - 0.05f),
                 () -> s.heldScale = Math.min(1.5f, s.heldScale + 0.05f));
         y = stepper(ui, x, y, w, "Left / right " + fmt(s.heldX), () -> s.heldX = Math.max(-0.3f, s.heldX - 0.02f), () -> s.heldX = Math.min(0.3f, s.heldX + 0.02f));
