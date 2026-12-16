@@ -11,11 +11,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** User lookups and the public JSON shape of a user. Presence respects "invisible" and is only shown to friends. */
+/**
+ * User lookups and the JSON shape of a user as one viewer may see it. Presence follows the user's show_status
+ * (everyone / friends / nobody) and never reveals "invisible"; activity and server follow show_activity and
+ * share_server. "In Minecraft" only ever comes from the user's own game reporting it, never from the connection.
+ */
 @Service
 public class UserService {
     public static final Set<String> STATUSES = Set.of("online", "away", "busy", "invisible");
-    private static final String COLS = "id, username, display_name, bio, status, status_message, profile_visibility, created_at";
+    public static final Set<String> AUDIENCES = Set.of("everyone", "friends", "nobody");
+    public static final Set<String> DISCOVERABLE = Set.of("everyone", "friends_of_friends", "nobody");
+    private static final String COLS = "id, username, display_name, bio, status, status_message, profile_visibility, created_at, "
+            + "discoverable, show_status, show_activity, share_server, show_mutuals, allow_encounters, show_held_phone, allow_requests, "
+            + "mc_uuid, mc_name, mc_verified_at";
 
     private final JdbcClient db;
     private final Presence presence;
@@ -42,7 +50,7 @@ public class UserService {
                 .params(a, b, b, a).query(Long.class).single() > 0;
     }
 
-    /** The full profile for its owner. */
+    /** The full profile for its owner, including privacy settings. */
     public Map<String, Object> self(long id) {
         Map<String, Object> r = row(id);
         Map<String, Object> m = base(r);
@@ -51,6 +59,56 @@ public class UserService {
         m.put("statusMessage", r.get("status_message"));
         m.put("profileVisibility", r.get("profile_visibility"));
         m.put("online", presence.isConnected(id));
+        putMinecraft(m, r);
+        Map<String, Object> privacy = new LinkedHashMap<>();
+        privacy.put("discoverable", r.get("discoverable"));
+        privacy.put("showStatus", r.get("show_status"));
+        privacy.put("showActivity", r.get("show_activity"));
+        privacy.put("shareServer", r.get("share_server"));
+        privacy.put("showMutuals", r.get("show_mutuals"));
+        privacy.put("allowEncounters", r.get("allow_encounters"));
+        privacy.put("showHeldPhone", r.get("show_held_phone"));
+        privacy.put("allowRequests", r.get("allow_requests"));
+        m.put("privacy", privacy);
+        return m;
+    }
+
+    private static void putMinecraft(Map<String, Object> m, Map<String, Object> r) {
+        boolean verified = r.get("mc_verified_at") != null && r.get("mc_uuid") != null;
+        m.put("minecraftVerified", verified);
+        if (verified) {
+            m.put("minecraftName", r.get("mc_name"));
+            m.put("minecraftUuid", r.get("mc_uuid"));
+        }
+    }
+
+    private static boolean allows(String audience, boolean friend) {
+        return audience.equals("everyone") || (audience.equals("friends") && friend);
+    }
+
+    /** Online state, status and activity of user r as viewer may see them. */
+    private void putPresence(Map<String, Object> m, long viewer, Map<String, Object> r, boolean friend) {
+        long id = ((Number) r.get("id")).longValue();
+        String status = (String) r.get("status");
+        boolean online = allows((String) r.get("show_status"), friend) && presence.isConnected(id) && !status.equals("invisible");
+        m.put("online", online);
+        m.put("status", online ? status : "offline");
+        if (!online) return;
+        m.put("statusMessage", r.get("status_message"));
+        Presence.Activity a = presence.activity(id);
+        if (Boolean.TRUE.equals(r.get("show_activity"))) {
+            m.put("inMinecraft", a.inMinecraft());
+            m.put("usingCraftPhone", a.phoneOpen());
+        }
+        if (a.server() != null && allows((String) r.get("share_server"), friend)) m.put("server", a.server());
+    }
+
+    /** Only the presence part of a view, for live "presence" events. */
+    public Map<String, Object> presenceView(long viewer, long id) {
+        Map<String, Object> r = row(id);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("userId", id);
+        putPresence(m, viewer, r, areFriends(viewer, id));
         return m;
     }
 
@@ -65,16 +123,13 @@ public class UserService {
         if (id == viewer) return self(id);
         boolean friend = areFriends(viewer, id);
         String vis = (String) r.get("profile_visibility");
-        if (vis.equals("public") || (vis.equals("friends") && friend)) m.put("bio", r.get("bio"));
-        if (friend) {
-            String status = (String) r.get("status");
-            boolean online = presence.isConnected(id) && !status.equals("invisible");
-            m.put("online", online);
-            m.put("status", online ? status : "offline");
-            m.put("statusMessage", r.get("status_message"));
-        } else {
-            m.put("online", false);
+        boolean profile = vis.equals("public") || (vis.equals("friends") && friend);
+        if (profile) {
+            m.put("bio", r.get("bio"));
+            putMinecraft(m, r);
         }
+        putPresence(m, viewer, r, friend);
+        if (Boolean.TRUE.equals(r.get("show_mutuals"))) m.put("mutualFriends", mutualCount(viewer, id));
         return m;
     }
 
@@ -96,15 +151,51 @@ public class UserService {
         return m;
     }
 
+    /** Search by CraftPhone username, display name or verified Minecraft name, honouring each user's "discoverable". */
     public List<Map<String, Object>> search(long viewer, String q) {
         String like = q.toLowerCase().replace("\\", "").replace("%", "").replace("_", "\\_") + "%";
-        return db.sql("SELECT " + COLS + " FROM users WHERE (username_lower LIKE ? ESCAPE '\\' OR LOWER(display_name) LIKE ? ESCAPE '\\') "
-                        + "AND id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?) ORDER BY username_lower LIMIT 20")
-                .params(like, like, viewer).query().listOfRows().stream().map(r -> {
-                    Map<String, Object> m = view(viewer, r);
-                    m.put("relationship", relationship(viewer, ((Number) r.get("id")).longValue()));
-                    return m;
-                }).toList();
+        return db.sql("SELECT " + COLS + " FROM users WHERE (username_lower LIKE ? ESCAPE '\\' OR LOWER(display_name) LIKE ? ESCAPE '\\' "
+                        + "OR (mc_verified_at IS NOT NULL AND LOWER(mc_name) LIKE ? ESCAPE '\\')) "
+                        + "AND id <> ? ORDER BY username_lower LIMIT 60")
+                .params(like, like, like, viewer).query().listOfRows().stream()
+                .filter(r -> canDiscover(viewer, r))
+                .limit(20).map(r -> card(viewer, r)).toList();
+    }
+
+    public List<Map<String, Object>> rows(Collection<Long> ids) {
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Long id : ids) db.sql("SELECT " + COLS + " FROM users WHERE id = ?").param(id).query().listOfRows().stream().findFirst().ifPresent(out::add);
+        return out;
+    }
+
+    /** A user as shown in lists: view plus relationship. */
+    public Map<String, Object> card(long viewer, Map<String, Object> r) {
+        Map<String, Object> m = view(viewer, r);
+        m.put("relationship", relationship(viewer, ((Number) r.get("id")).longValue()));
+        return m;
+    }
+
+    /** Whether viewer may find user r in search, suggestions and online lists. Friends can always find each other. */
+    public boolean canDiscover(long viewer, Map<String, Object> r) {
+        long id = ((Number) r.get("id")).longValue();
+        if (id == viewer || blockedEitherWay(viewer, id)) return false;
+        if (areFriends(viewer, id)) return true;
+        return switch ((String) r.get("discoverable")) {
+            case "everyone" -> true;
+            case "friends_of_friends" -> mutualCount(viewer, id) > 0;
+            default -> false;
+        };
+    }
+
+    public long mutualCount(long a, long b) {
+        if (a == b) return 0;
+        return db.sql("SELECT COUNT(*) FROM friendships f1 JOIN friendships f2 ON f2.friend_id = f1.friend_id WHERE f1.user_id = ? AND f2.user_id = ?")
+                .params(a, b).query(Long.class).single();
+    }
+
+    public List<Long> mutualIds(long a, long b) {
+        return db.sql("SELECT f1.friend_id FROM friendships f1 JOIN friendships f2 ON f2.friend_id = f1.friend_id WHERE f1.user_id = ? AND f2.user_id = ? ORDER BY f1.friend_id")
+                .params(a, b).query(Long.class).list();
     }
 
     public String relationship(long me, long other) {

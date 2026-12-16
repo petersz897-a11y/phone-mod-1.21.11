@@ -9,6 +9,10 @@ public record Theme(String id, String name, int wallpaperTop, int wallpaperBotto
                 danger, success, body);
     }
 
+    public Theme withWallpaper(int top, int bottom) {
+        return new Theme(id, name, top, bottom, surface, surfaceHover, card, text, muted, accent, danger, success, body);
+    }
+
     public static int alpha(int color, int a) { return (color & 0x00FFFFFF) | (a << 24); }
 
     /** Mixes two ARGB colours; t=0 gives a, t=1 gives b. */

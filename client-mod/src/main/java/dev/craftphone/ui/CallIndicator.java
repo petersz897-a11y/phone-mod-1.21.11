@@ -21,7 +21,7 @@ public final class CallIndicator implements HudElement {
         var font = mc.textRenderer;
         AudioEngine e = cm.engine();
         String text = switch (cm.state()) {
-            case INCOMING -> "Incoming call - press P";
+            case INCOMING -> "Incoming call - press " + dev.craftphone.CraftPhoneClient.toggleKey().getBoundKeyLocalizedText().getString();
             case OUTGOING -> "Calling...";
             default -> "Call " + CallScreen.duration(System.currentTimeMillis() - cm.joinedAt())
                     + (e == null ? "" : cm.muted() ? "  MIC MUTED" : os.settings().pushToTalk ? (e.transmitting() ? "  TALKING" : "  PTT") : "  MIC ON");

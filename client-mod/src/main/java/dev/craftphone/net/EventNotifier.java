@@ -25,6 +25,8 @@ final class EventNotifier {
                     d.getAsJsonObject("from").get("displayName").getAsString() + " wants to be friends", null);
             case "friend.accepted" -> os.notify("friends", "Friend added",
                     d.getAsJsonObject("user").get("displayName").getAsString() + " accepted your request", null);
+            case "friend.rejected" -> os.notify("friends", "Friend request declined",
+                    d.getAsJsonObject("user").get("displayName").getAsString() + " declined your request", null);
             case "gift.received" -> os.notify("gifts", "You received a gift",
                     d.getAsJsonObject("from").get("displayName").getAsString() + " sent you " + d.get("giftName").getAsString(), null);
             default -> { }

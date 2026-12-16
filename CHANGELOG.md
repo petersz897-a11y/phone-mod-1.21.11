@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 - 2026-12-16
+- Physical phone: a 3D phone in your hand in first and third person, with a live screen (lock, home, apps, calls, always-on clock, notification glow) and animations for taking out, opening, closing, putting away, unlocking and screen off.
+- Keys: H take out / put away, M open, G interact, Left Alt mouse mode, Close (unbound); right-click opens the held phone (left-click optional); Phone button on the pause menu; on-screen prompt. Default open key changed from P (vanilla Social Interactions) to M.
+- Safety: death, disconnect and world changes store the phone; dimension change, water, gliding and sleeping put it away (setting); switching hotbar slot puts a main-hand phone away.
+- Cosmetics: 4 models, 10 colours, 6 cases, 8 wallpapers, brightness, size, position, tilt, animation speed, sounds.
+- Optional server companion (same jar on a server): `craftphone:phone` item with recipe, and other players see who holds a phone.
+- Discover app: search by username, display name or verified Minecraft name; suggestions; online / in game / on phone; recently met. Profiles show CraftPhone status and Minecraft activity separately, mutual friends, and every friend action.
+- Privacy & status settings; Minecraft account linking verified by Mojang; notices when a request is declined.
+- Backend: discovery endpoints, presence privacy, activity frames, Minecraft link and nearby (mutual sighting), migration V3.
+
 ## 0.3.0 - 2026-12-16
 - Echo cancellation for calls on speakers (pure Java, on by default, toggle in Settings > Calls & audio): frequency-domain adaptive filter (170 ms of room echo), foreground/background filters for double talk, automatic sound-card delay alignment up to 0.5 s, residual echo suppression. Adds 5 ms of latency.
 

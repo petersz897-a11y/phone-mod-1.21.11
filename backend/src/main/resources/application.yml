@@ -22,3 +22,5 @@ craftphone:
   max-group-members: 50
   max-call-participants: 8
   call-ring-seconds: 45
+  # Mojang's session server, used only to confirm Minecraft account links (hasJoined).
+  mojang-session-url: ${CRAFTPHONE_MOJANG_SESSION_URL:https://sessionserver.mojang.com}

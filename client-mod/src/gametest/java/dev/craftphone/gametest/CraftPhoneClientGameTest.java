@@ -27,6 +27,12 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext ctx) {
+        if ("B".equals(System.getProperty("craftphone.role"))) { // second client of the two-client test
+            try { new ClientB(ctx, this::check, this::log).run(); log("RESULT: ALL CHECKS PASSED"); }
+            catch (Throwable t) { log("RESULT: FAILED - " + t); throw t; }
+            finally { try { Files.write(FabricLoader.getInstance().getGameDir().resolve("craftphone-gametest.txt"), report); } catch (Exception ignored) {} }
+            return;
+        }
         try {
             titleScreenPhone(ctx);
             everyApp(ctx);
@@ -36,7 +42,12 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             themes(ctx);
             inWorld(ctx);
             String backend = System.getProperty("craftphone.testBackend");
-            if (backend != null) new LiveBackendCheck(ctx, backend, this::check, this::log).run();
+            if (backend != null) {
+                new LiveBackendCheck(ctx, backend, this::check, this::log).run();
+                try { new TwoClientCheck(ctx, backend, this::check, this::log).run(); }
+                catch (RuntimeException | Error e) { throw e; }
+                catch (Exception e) { throw new RuntimeException(e); }
+            }
             else log("SKIP live backend checks (run with -PtestBackend=<url>)");
             log("RESULT: ALL CHECKS PASSED");
         } catch (Throwable t) {
@@ -142,7 +153,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             sp.getClientWorld().waitForChunksRender();
             ctx.waitTicks(20);
             ctx.getInput().pressKey(CraftPhoneClient.toggleKey());
-            ctx.waitTicks(10);
+            ctx.waitTicks(20); // takes the phone out of the pocket, then opens it
             check(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen), "P opens the phone in a world");
             ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
             ctx.waitTicks(15);
@@ -159,6 +170,8 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(5);
             ctx.takeScreenshot("craftphone-10-in-game-toast");
             check(ctx.computeOnClient(c -> PhoneOS.get().notifications().unreadCount() > 0), "notification posted while phone closed");
+            ctx.waitTicks(20);
+            new PhysicalPhoneCheck(ctx, sp, this::check, this::log).run();
         }
     }
 

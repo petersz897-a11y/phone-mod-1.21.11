@@ -91,20 +91,27 @@ public class SocialController {
     @PostMapping("/friends/requests/{id}/reject")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reject(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id) {
-        if (db.sql("DELETE FROM friend_requests WHERE id = ? AND to_id = ?").params(id, uid).update() == 0) throw ApiException.notFound("Request");
+        Long from = db.sql("SELECT from_id FROM friend_requests WHERE id = ? AND to_id = ?").params(id, uid).query(Long.class).optional()
+                .orElseThrow(() -> ApiException.notFound("Request"));
+        db.sql("DELETE FROM friend_requests WHERE id = ?").param(id).update();
+        presence.send(from, "friend.rejected", Map.of("requestId", id, "user", users.summary(uid)));
     }
 
     @DeleteMapping("/friends/requests/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id) {
-        if (db.sql("DELETE FROM friend_requests WHERE id = ? AND from_id = ?").params(id, uid).update() == 0) throw ApiException.notFound("Request");
+        Long to = db.sql("SELECT to_id FROM friend_requests WHERE id = ? AND from_id = ?").params(id, uid).query(Long.class).optional()
+                .orElseThrow(() -> ApiException.notFound("Request"));
+        db.sql("DELETE FROM friend_requests WHERE id = ?").param(id).update();
+        presence.send(to, "friend.cancelled", Map.of("requestId", id));
     }
 
     @DeleteMapping("/friends/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
     public void unfriend(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long userId) {
-        db.sql("DELETE FROM friendships WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)").params(uid, userId, userId, uid).update();
+        if (db.sql("DELETE FROM friendships WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)").params(uid, userId, userId, uid).update() > 0)
+            presence.send(userId, "friend.removed", Map.of("userId", uid));
     }
 
     @GetMapping("/blocks")

@@ -39,7 +39,14 @@ public final class Ui {
         this.clip = clip;
         this.now = System.currentTimeMillis();
         pending.clear();
+        lastButtons = drawnButtons;
+        drawnButtons = new java.util.HashMap<>();
     }
+
+    // Where each button label was drawn in the previous frame (GUI coordinates), for client game tests to click.
+    private static java.util.Map<String, Rect> lastButtons = java.util.Map.of(), drawnButtons = new java.util.HashMap<>();
+
+    public static Rect lastButton(String label) { return lastButtons.get(label); }
 
     /** Publishes this frame's hit regions for the next click. */
     public void end() {
@@ -133,7 +140,7 @@ public final class Ui {
         Gfx.round(ctx, r, Math.min(6, r.h() / 2), bg);
         int fg = primary ? contrastOn(theme.accent()) : theme.text();
         centered(trim(label, r.w() - 6), r.cx(), r.cy() - 4, fg);
-        if (action != null) onClick(r, action);
+        if (action != null) { onClick(r, action); drawnButtons.put(label, r); }
         return hot;
     }
 

@@ -27,7 +27,7 @@ public final class FriendsApp extends PhoneApp {
     private final Consumer<JsonObject> listener = this::onEvent;
     private int tab;
     private JsonArray incoming = new JsonArray(), outgoing = new JsonArray(), results = new JsonArray(), blocked = new JsonArray();
-    private JsonObject profile; // user being viewed
+    private final ProfileSheet profile = new ProfileSheet();
     private String message;
     private boolean loading;
 
@@ -40,7 +40,7 @@ public final class FriendsApp extends PhoneApp {
 
     private void onEvent(JsonObject ev) {
         String t = ev.get("type").getAsString();
-        if (t.startsWith("friend.") || t.equals("presence")) reload();
+        if (t.startsWith("friend.") || t.equals("presence")) { reload(); if (profile.open()) profile.refresh(); }
     }
 
     static void loadFriends(Runnable after) {
@@ -87,7 +87,7 @@ public final class FriendsApp extends PhoneApp {
             ui.button(new Rect(body.x() + 20, body.bottom() - 30, body.w() - 40, 16), "Open Account", true, () -> os.open("profile"));
             return;
         }
-        if (profile != null) { renderProfile(ui, a); return; }
+        if (profile.open()) { profile.render(ui, a); return; }
         Rect body = AppHeader.draw(ui, a, "Friends", null, null, null);
         String[] tabs = {"Friends", "Requests" + (incoming.isEmpty() ? "" : " (" + incoming.size() + ")"), "Find"};
         int tw = (body.w() - 16) / 3;
@@ -117,7 +117,7 @@ public final class FriendsApp extends PhoneApp {
         for (JsonElement f : sorted) {
             JsonObject u = f.getAsJsonObject().getAsJsonObject("user");
             Rect r = new Rect(list.x() + 8, y, list.w() - 16, 26);
-            ui.row(r, "    " + AccountApp.str(u, "displayName"), "    " + presence(u), null, () -> profile = u);
+            ui.row(r, "    " + AccountApp.str(u, "displayName"), "    " + presence(u), null, () -> profile.show(u));
             Gfx.circle(ui.ctx, r.x() + 9, r.cy(), 3, online(f) ? ui.theme.success() : ui.theme.muted());
             y += 29;
         }
@@ -130,11 +130,9 @@ public final class FriendsApp extends PhoneApp {
     }
 
     private static String presence(JsonObject u) {
-        boolean on = u.has("online") && u.get("online").getAsBoolean();
-        String status = AccountApp.str(u, "status");
         String msg = AccountApp.str(u, "statusMessage");
-        String s = !on ? "Offline" : status.equals("away") ? "Away" : status.equals("busy") ? "Busy" : "Online";
-        return msg.isEmpty() ? s : s + " - " + msg;
+        String s = PresenceText.brief(u);
+        return msg.isEmpty() || s.startsWith("Offline") ? s : s + " - " + msg;
     }
 
     private void renderRequests(Ui ui, Rect list) {
@@ -172,7 +170,7 @@ public final class FriendsApp extends PhoneApp {
             JsonObject u = e.getAsJsonObject();
             String rel = AccountApp.str(u, "relationship");
             Rect r = new Rect(rl.x() + 8, y, rl.w() - 16, 26);
-            ui.row(r, AccountApp.str(u, "displayName"), "@" + AccountApp.str(u, "username"), null, () -> profile = u);
+            ui.row(r, AccountApp.str(u, "displayName"), "@" + AccountApp.str(u, "username"), null, () -> profile.show(u));
             if (rel.equals("none")) ui.button(new Rect(r.right() - 34, r.y() + 6, 30, 13), "Add", true, () -> sendRequest(u.get("id").getAsLong()));
             else ui.right(rel.equals("friend") ? "Friend" : rel.equals("self") ? "You" : rel.equals("blocked") ? "Blocked" : "Pending", r.right() - 6, r.y() + 9, ui.theme.muted());
             y += 29;
@@ -180,50 +178,16 @@ public final class FriendsApp extends PhoneApp {
         scroll.measure(results.size() * 29, rl.h());
     }
 
-    private void renderProfile(Ui ui, Rect a) {
-        JsonObject u = profile;
-        long id = u.get("id").getAsLong();
-        Rect body = AppHeader.draw(ui, a, AccountApp.str(u, "displayName"), () -> profile = null, null, null);
-        int x = body.x() + 8, w = body.w() - 16, y = body.y();
-        ui.muted("@" + AccountApp.str(u, "username"), x, y); y += 11;
-        ui.text(ui.trim(presence(u), w), x, y, ui.theme.text()); y += 12;
-        if (!AccountApp.str(u, "bio").isEmpty()) y += ui.wrapped(AccountApp.str(u, "bio"), x, y, w, ui.theme.muted()) + 4;
-        boolean friend = CACHE.stream().anyMatch(f -> f.getAsJsonObject().getAsJsonObject("user").get("id").getAsLong() == id);
-        boolean isBlocked = false;
-        for (JsonElement b : blocked) if (b.getAsJsonObject().get("id").getAsLong() == id) isBlocked = true;
-        y += 4;
-        if (friend) {
-            ui.button(new Rect(x, y, w, 16), "Message", true, () -> { profile = null; os.open("messages", "user:" + id); }); y += 19;
-            ui.button(new Rect(x, y, w, 16), "Send a gift", () -> { profile = null; os.open("gifts", "user:" + id); }); y += 19;
-            ui.button(new Rect(x, y, w, 16), "Remove friend", () -> { act(os.backend().delete("/api/v1/friends/" + id), "Removed."); profile = null; }); y += 19;
-        } else if (id != os.backend().myId() && !isBlocked) {
-            ui.button(new Rect(x, y, w, 16), "Add friend", true, () -> sendRequest(id)); y += 19;
-        }
-        if (id != os.backend().myId()) {
-            boolean bl = isBlocked;
-            ui.button(new Rect(x, y, w, 16), bl ? "Unblock" : "Block", () -> {
-                act(bl ? os.backend().delete("/api/v1/blocks/" + id) : os.backend().post("/api/v1/blocks/" + id, null), bl ? "Unblocked." : "Blocked.");
-                profile = null;
-            });
-            y += 19;
-            ui.button(new Rect(x, y, w, 16), "Report", () -> {
-                JsonObject b = new JsonObject();
-                b.addProperty("targetUserId", id);
-                b.addProperty("reason", "Reported from profile");
-                act(os.backend().post("/api/v1/reports", b), "Report sent to moderators.");
-            });
-            y += 19;
-        }
-        if (message != null) ui.wrapped(message, x, y + 4, w, ui.theme.accent());
-    }
-
     @Override public void openTarget(String target) {
         for (JsonElement f : CACHE) {
             JsonObject u = f.getAsJsonObject().getAsJsonObject("user");
-            if (u.get("id").getAsString().equals(target)) profile = u;
+            if (u.get("id").getAsString().equals(target)) profile.show(u);
         }
     }
 
-    @Override public boolean back() { if (profile != null) { profile = null; return true; } return false; }
-    @Override public boolean mouseScrolled(double x, double y, double amount) { scroll.scroll(amount); return true; }
+    @Override public boolean back() { if (profile.open()) { profile.close(); return true; } return false; }
+    @Override public boolean mouseScrolled(double x, double y, double amount) {
+        if (profile.open()) profile.scroll(amount); else scroll.scroll(amount);
+        return true;
+    }
 }

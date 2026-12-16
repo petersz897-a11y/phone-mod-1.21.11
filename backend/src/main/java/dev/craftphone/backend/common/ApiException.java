@@ -19,4 +19,5 @@ public class ApiException extends RuntimeException {
     public static ApiException forbidden(String code, String msg) { return new ApiException(403, code, msg); }
     public static ApiException notFound(String what) { return new ApiException(404, "not_found", what + " not found"); }
     public static ApiException conflict(String code, String msg) { return new ApiException(409, code, msg); }
+    public static ApiException unavailable(String msg) { return new ApiException(503, "unavailable", msg); }
 }

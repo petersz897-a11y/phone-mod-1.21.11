@@ -3,17 +3,27 @@
   "id": "craftphone",
   "version": "${version}",
   "name": "CraftPhone OS",
-  "description": "A smartphone operating system inside Minecraft: lock screen, home screen, apps, themes, notifications, and an optional account backend for friends and messaging.",
-  "authors": ["CraftPhone contributors"],
+  "description": "A smartphone operating system inside Minecraft: a phone you hold in your hand, lock screen, home screen, apps, themes, notifications, friends across servers and voice calls. Client-side; also works as an optional server companion (phone item, held-phone relay).",
+  "authors": [
+    "CraftPhone contributors"
+  ],
   "license": "MIT",
-  "environment": "client",
+  "environment": "*",
   "entrypoints": {
-    "client": ["dev.craftphone.CraftPhoneClient"]
+    "main": [
+      "dev.craftphone.companion.CraftPhoneCommon"
+    ],
+    "client": [
+      "dev.craftphone.CraftPhoneClient"
+    ]
   },
   "depends": {
     "fabricloader": ">=0.17.0",
     "minecraft": "~1.21.11",
     "java": ">=21",
     "fabric-api": "*"
-  }
+  },
+  "mixins": [
+    "craftphone.mixins.json"
+  ]
 }

@@ -88,6 +88,10 @@ public final class AccountApp extends PhoneApp {
             }
             y += 20;
         }
+        boolean mc = me.has("minecraftVerified") && me.get("minecraftVerified").getAsBoolean();
+        ui.muted(ui.trim(mc ? "Minecraft: " + str(me, "minecraftName") + " \u2714" : "Minecraft account not linked", w), x, y); y += 12;
+        ui.button(new Rect(x, y, w, 15), "Discover players", () -> os.open("discover")); y += 18;
+        ui.button(new Rect(x, y, w, 15), "Privacy & Minecraft link", () -> os.open("settings", "privacy")); y += 18;
         ui.button(new Rect(x, y, w, 15), "Friends", () -> os.open("friends")); y += 18;
         ui.button(new Rect(x, y, w, 15), "Server: " + os.settings().backendUrl, () -> os.open("settings", "account")); y += 18;
         ui.button(new Rect(x, y, w, 15), "Sign out", () -> { b.logout(); message = "Signed out."; });

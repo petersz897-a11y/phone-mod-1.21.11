@@ -61,7 +61,9 @@ public final class PhoneOS {
 
     public Theme theme() {
         Theme t = Themes.byId(settings().themeId);
-        return settings().accentOverride != 0 ? t.withAccent(settings().accentOverride) : t;
+        if (settings().accentOverride != 0) t = t.withAccent(settings().accentOverride);
+        var wp = dev.craftphone.hold.PhoneCosmetics.wallpaper(settings().wallpaper);
+        return wp.id().equals("theme") ? t : t.withWallpaper(wp.top(), wp.bottom());
     }
 
     // ---- lock ----

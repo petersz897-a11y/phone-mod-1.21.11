@@ -158,3 +158,12 @@ paths:
     post:
       summary: 'Send one gift to a friend ({toUserId, giftId, message?, idempotencyKey}). Server-side ownership; idempotent per key.'
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/GiftTransfer' } } } }, '403': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/v1/discover/search: { get: { summary: 'Find players by username, display name or verified Minecraft name (q, filter=all|online|minecraft|craftphone); honours each user''s "discoverable" and blocks', responses: { '200': { description: 'Users with relationship and mutualFriends' } } } }
+  /api/v1/discover/suggested: { get: { summary: 'Friends of friends (reason "mutual"), players met in Minecraft ("met"), newcomers ("new")', responses: { '200': { description: OK } } } }
+  /api/v1/discover/online: { get: { summary: 'Online players you may see and find (filter=online|minecraft|craftphone)', responses: { '200': { description: OK } } } }
+  /api/v1/discover/encounters: { get: { summary: 'Players you really shared a Minecraft server with in the last 7 days (both linked, both allow it)', responses: { '200': { description: OK } } } }
+  /api/v1/users/{id}/mutuals: { get: { summary: 'Friends you have in common, if the user shows mutual friends', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } } }
+  /api/v1/minecraft/link/start: { post: { summary: 'Start linking: returns a one-off {serverId} for the game to announce to Mojang (joinServer)', responses: { '200': { description: OK } } } }
+  /api/v1/minecraft/link/verify: { post: { summary: 'Finish linking ({serverId, username}): the backend asks Mojang hasJoined; only a confirmed answer links', responses: { '200': { description: Own profile }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } } } }
+  /api/v1/minecraft/link: { delete: { summary: Unlink the Minecraft account, responses: { '204': { description: Done } } } }
+  /api/v1/minecraft/nearby: { post: { summary: 'Report the Minecraft UUIDs you see ({players:[...]} up to 200). Returns {linked, players:{uuid: holdingPhone}} only for linked players who also see you (mutual sighting) and allow it; records "recently met"', responses: { '200': { description: OK } } } }

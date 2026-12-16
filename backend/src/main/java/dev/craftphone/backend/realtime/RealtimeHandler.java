@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * /ws protocol: the first frame must be {"type":"auth","token":"<access token>"} within 10 seconds; the token
- * stays out of URLs and logs. Then the server sends {"type":"ready"} and pushes events. Client frames: typing, ping.
+ * stays out of URLs and logs. Then the server sends {"type":"ready"} and pushes events. Client frames: typing, ping,
+ * activity ({"inMinecraft":bool,"phoneOpen":bool,"server":"host"|null,"holdingPhone":bool}).
  */
 @Component
 public class RealtimeHandler extends TextWebSocketHandler {
@@ -86,6 +87,14 @@ public class RealtimeHandler extends TextWebSocketHandler {
                 for (Long m : members) if (m != uid) presence.send(m, "typing", Map.of("conversationId", conv, "userId", uid));
             }
             case "ping" -> send(wrapped.get(raw.getId()), Map.of("type", "pong"));
+            case "activity" -> {
+                String server = ev.path("server").asString("").strip();
+                if (server.isEmpty() || server.length() > 64 || !server.matches("[A-Za-z0-9._:\\- ]+")) server = null;
+                boolean inGame = ev.path("inMinecraft").asBoolean(false);
+                var a = new Presence.Activity(inGame, ev.path("phoneOpen").asBoolean(false), inGame ? server : null,
+                        inGame && ev.path("holdingPhone").asBoolean(false));
+                if (presence.setActivity(uid, a)) broadcastPresence(uid, true);
+            }
             default -> { }
         }
     }
@@ -100,11 +109,9 @@ public class RealtimeHandler extends TextWebSocketHandler {
         }
     }
 
-    /** Tells friends about a change, unless the user is invisible. */
+    /** Tells friends about a change, showing each of them only what the user's privacy settings allow. */
     public void broadcastPresence(long uid, boolean online) {
-        String status = db.sql("SELECT status FROM users WHERE id = ?").param(uid).query(String.class).optional().orElse("online");
-        boolean visible = online && !status.equals("invisible");
-        presence.sendAll(users.friendIds(uid), "presence", Map.of("userId", uid, "online", visible, "status", visible ? status : "offline"));
+        for (Long friend : users.friendIds(uid)) presence.send(friend, "presence", users.presenceView(friend, uid));
     }
 
     private void send(WebSocketSession s, Object payload) {

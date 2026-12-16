@@ -1,0 +1,169 @@
+package dev.craftphone.gametest;
+
+import com.google.gson.JsonObject;
+import dev.craftphone.apps.DiscoverApp;
+import dev.craftphone.hold.HeldPhoneController;
+import dev.craftphone.hold.HeldPhones;
+import dev.craftphone.os.PhoneOS;
+import dev.craftphone.voice.CallManager;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.server.integrated.IntegratedServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.world.GameMode;
+import org.lwjgl.glfw.GLFW;
+
+import java.net.ServerSocket;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+/**
+ * Two real Minecraft clients with CraftPhone, each in its own world (two different servers; A's has the companion,
+ * B's has not): they find each other through Discover, become friends, see each other's status, chat, call, and
+ * then B joins A's world, where A sees B holding the phone through the companion.
+ */
+final class TwoClientCheck {
+    private final ClientGameTestContext ctx;
+    private final String base;
+    private final BiConsumer<Boolean, String> check;
+    private final Consumer<String> log;
+
+    TwoClientCheck(ClientGameTestContext ctx, String base, BiConsumer<Boolean, String> check, Consumer<String> log) {
+        this.ctx = ctx; this.base = base; this.check = check; this.log = log;
+    }
+
+    private DiscoverApp discover() { return (DiscoverApp) PhoneOS.get().currentApp(); }
+
+    void run() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 6);
+        String aName = "pa_" + suffix, bName = "pb_" + suffix;
+        Path gameDir = FabricLoader.getInstance().getGameDir();
+        Path syncDir = gameDir.resolveSibling("twoclient-" + suffix);
+        Files.createDirectories(syncDir);
+        TwoClients.Sync sync = new TwoClients.Sync(syncDir);
+        Process b = TwoClients.launchClientB(gameDir.resolveSibling("clientGameTestB"), syncDir, base, bName);
+        log.accept("launched client B (log: " + syncDir.resolve("client-b.log") + ")");
+        try {
+            TwoClients.register(ctx, base, aName, "Alex");
+            check.accept(ctx.computeOnClient(c -> PhoneOS.get().backend().signedIn()), "A registered a CraftPhone account");
+            TwoClients.patchMe(ctx, "{\"showStatus\":\"everyone\",\"shareServer\":\"friends\"}");
+            ctx.runOnClient(c -> {
+                PhoneOS.get().settings().shareServerAddress = true;
+                PhoneOS.get().settings().callVolume = 0;
+                PhoneOS.get().calls().setTestSource(frame -> { java.util.Arrays.fill(frame, (short) 0); return true; });
+            });
+            long aId = ctx.computeOnClient(c -> PhoneOS.get().backend().myId());
+            try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+                sp.getClientWorld().waitForChunksRender();
+                check.accept(ctx.computeOnClient(c -> HeldPhoneController.get().companionPresent()), "A's world runs WITH the server companion");
+                String bIdText = sync.await(ctx, "b-ready", 4000);
+                check.accept(bIdText != null, "client B started, registered and is in its own world");
+                long bId = Long.parseLong(bIdText.strip());
+
+                // Discover B from a different server, through the CraftPhone backend.
+                TwoClients.openPhone(ctx, "discover", null);
+                ctx.runOnClient(c -> discover().search(bName));
+                check.accept(TwoClients.waitFor(ctx, () -> discover().shows(bId), 200), "A finds B by username in Discover");
+                ctx.runOnClient(c -> discover().search("Blake"));
+                check.accept(TwoClients.waitFor(ctx, () -> discover().shows(bId), 200), "A finds B by display name");
+                ctx.takeScreenshot("craftphone-two-a-01-discover");
+                JsonObject v = TwoClients.view(ctx, bId);
+                check.accept(v.has("online") && v.get("online").getAsBoolean(), "A sees B online (B shows status to everyone)");
+                check.accept(v.has("inMinecraft") && v.get("inMinecraft").getAsBoolean(), "A sees B is in Minecraft, on another server");
+                check.accept(!v.has("server"), "B's server is hidden from A while they are not friends");
+
+                // Profile -> Add friend button.
+                ctx.runOnClient(c -> discover().openTarget("user:" + bId));
+                ctx.waitTicks(20);
+                ctx.takeScreenshot("craftphone-two-a-02-profile");
+                check.accept(TwoClients.click(ctx, "Add friend"), "A taps Add friend on B's profile");
+                sync.put("a-ready", String.valueOf(aId));
+                check.accept(sync.await(ctx, "b-accepted", 3000) != null, "B accepted");
+                check.accept(TwoClients.waitFor(ctx, () -> TwoClients.hasNotification("accepted your request"), 400), "A notified that B accepted");
+                v = TwoClients.view(ctx, bId);
+                check.accept("friend".equals(v.get("relationship").getAsString()), "A and B are friends");
+                check.accept("Singleplayer".equals(v.has("server") ? v.get("server").getAsString() : ""), "as a friend, A now sees where B plays");
+                ctx.runOnClient(c -> PhoneOS.get().open("discover", "user:" + bId));
+                ctx.waitTicks(20);
+                ctx.takeScreenshot("craftphone-two-a-03-friend-profile");
+
+                // Chat across servers.
+                TwoClients.openPhone(ctx, "messages", "user:" + bId);
+                ctx.waitTicks(30);
+                ctx.getInput().typeChars("Hi from server A");
+                ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
+                check.accept(sync.await(ctx, "b-replied", 3000) != null, "B received the message and replied");
+                check.accept(replyArrived(bId), "A received B's reply (shown in the open chat)");
+                ctx.takeScreenshot("craftphone-two-a-04-chat");
+
+                // Call B.
+                ctx.runOnClient(c -> PhoneOS.get().backend().post("/api/v1/conversations/direct", body("userId", bId))
+                        .thenAccept(r -> PhoneOS.get().calls().start(r.getAsJsonObject().get("id").getAsLong())));
+                check.accept(sync.await(ctx, "b-in-call", 1500) != null, "B answered A's call");
+                check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL, 200), "A is in the call with B");
+                ctx.waitTicks(40);
+                ctx.runOnClient(c -> PhoneOS.get().calls().hangUp());
+                check.accept(TwoClients.waitFor(ctx, () -> !PhoneOS.get().calls().active(), 100), "A hung up");
+                ctx.setScreen(() -> null);
+
+                // Status changes are seen by friends.
+                TwoClients.patchMe(ctx, "{\"status\":\"busy\"}");
+                ctx.waitTicks(10);
+
+                // Same server: open A's world to LAN, B joins (companion installed here).
+                int port;
+                try (ServerSocket s = new ServerSocket(0)) { port = s.getLocalPort(); }
+                boolean opened = sp.getServer().computeOnServer(s -> {
+                    s.setOnlineMode(false); // test world only: B is an offline dev account
+                    return ((IntegratedServer) s).openToLan(GameMode.SURVIVAL, false, port);
+                });
+                check.accept(opened, "A's world is open to LAN on port " + port);
+                sync.put("a-lan", String.valueOf(port));
+                check.accept(sync.await(ctx, "b-joined", 3000) != null, "B joined A's world and took its phone out");
+                UUID bUuid = sp.getServer().computeOnServer(s -> {
+                    for (ServerPlayerEntity p : s.getPlayerManager().getPlayerList()) if (p.getGameProfile().name().equals("PhoneB")) return p.getUuid();
+                    return null;
+                });
+                check.accept(bUuid != null, "B is a player on A's server");
+                check.accept(TwoClients.waitFor(ctx, () -> HeldPhones.get(bUuid) != null, 200), "A's client knows B holds a phone (companion relay)");
+                // Put B in front of A, facing A, and look.
+                sp.getServer().runOnServer(s -> {
+                    ServerPlayerEntity a = null, bp = null;
+                    for (ServerPlayerEntity p : s.getPlayerManager().getPlayerList()) { if (p.getUuid().equals(bUuid)) bp = p; else a = p; }
+                    a.teleport(s.getOverworld(), a.getX(), a.getY(), a.getZ(), java.util.Set.of(), 0, 0, false);
+                    bp.teleport(s.getOverworld(), a.getX(), a.getY(), a.getZ() + 2.5, java.util.Set.of(), 180, 0, false);
+                });
+                ctx.waitTicks(40);
+                ctx.takeScreenshot("craftphone-two-a-05-sees-b-holding-phone");
+                sync.put("a-done", "1");
+                String bResult = sync.await(ctx, "b-result", 1200);
+                check.accept(bResult != null && bResult.startsWith("PASS"), "client B's own checks: " + bResult);
+            }
+        } finally {
+            if (!b.waitFor(90, TimeUnit.SECONDS)) b.destroy();
+            ctx.runOnClient(c -> { PhoneOS.get().calls().setTestSource(null); PhoneOS.get().backend().logout(); });
+            ctx.setScreen(() -> null);
+        }
+        log.accept("two-client checks done");
+    }
+
+    /** The chat with B is open on A's phone, so the reply shows there instead of as a notification: read the conversation. */
+    private boolean replyArrived(long bId) {
+        for (int i = 0; i < 60; i++) {
+            String[] text = {null};
+            ctx.runOnClient(c -> PhoneOS.get().backend().post("/api/v1/conversations/direct", body("userId", bId))
+                    .thenCompose(r -> PhoneOS.get().backend().get("/api/v1/conversations/" + r.getAsJsonObject().get("id").getAsLong() + "/messages"))
+                    .thenAccept(r -> text[0] = r.toString()));
+            ctx.waitTicks(10);
+            if (text[0] != null && text[0].contains("Hi back from server B")) return true;
+        }
+        return false;
+    }
+
+    private static JsonObject body(String k, long v) { JsonObject o = new JsonObject(); o.addProperty(k, v); return o; }
+}

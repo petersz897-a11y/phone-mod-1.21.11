@@ -71,7 +71,7 @@ public final class CallScreen {
         ui.onClick(r, action);
     }
 
-    static String title(JsonObject call) {
+    public static String title(JsonObject call) {
         if (call == null) return "Call";
         long me = PhoneOS.get().backend().myId();
         StringBuilder sb = new StringBuilder();

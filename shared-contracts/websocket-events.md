@@ -30,6 +30,10 @@ All events: `{"type": "...", "data": {...}}`.
 | `call.ended` | `{callId, conversationId, reason}` | reason: ended, missed, declined, cancelled |
 | `pong` | - | reply to ping |
 
+### Discovery and presence (0.4.0)
+- `presence` data is now exactly what the receiving friend may see: `{userId, online, status, statusMessage?, inMinecraft?, usingCraftPhone?, server?}`. Missing fields mean hidden. `inMinecraft` comes only from the user's own game (`activity` frame), never from being connected.
+- `friend.rejected` `{requestId, user}` to the sender when a request is declined; `friend.cancelled` `{requestId}` to the recipient when the sender withdraws it; `friend.removed` `{userId}` to the other side of an unfriend.
+
 ## Client -> server frames
 | type | fields | effect |
 |---|---|---|
@@ -38,6 +42,8 @@ All events: `{"type": "...", "data": {...}}`.
 | `ping` | - | server answers `pong` |
 
 Frames over 4 KB close the connection (1009).
+
+- `{"type":"activity","inMinecraft":bool,"phoneOpen":bool,"server":"host"|absent,"holdingPhone":bool}`: what the game is doing. Sent on change and every 30 s. `server` is only sent if the player chose to share it (and the backend still applies `shareServer`).
 
 ## Call audio: `/voice`
 First frame (text): `{"type":"auth","token":"<access token>","callId":N}`; you must have joined the call. Server answers `{"type":"ready"}`.

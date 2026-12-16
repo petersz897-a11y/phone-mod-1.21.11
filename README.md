@@ -2,7 +2,9 @@
 
 A smartphone operating system inside Minecraft Java Edition **1.21.11** (Fabric, Java 21), with its own account backend for friends, messaging and gifts.
 
-Press **P** in game to open the phone (rebind under Options > Controls > CraftPhone).
+In game: **H** takes the phone out (or puts it away), **right-click** or **G** opens it, **M** opens it straight from your pocket, **Esc** closes. The pause menu also has a **Phone** button. Rebind under Options > Controls > CraftPhone.
+
+Friends work across servers: open **Discover** to find people by CraftPhone name or linked Minecraft name. Installing the same jar on a server is optional and adds a craftable `craftphone:phone` item and lets players see each other's phones.
 
 | Folder | What it is |
 |---|---|

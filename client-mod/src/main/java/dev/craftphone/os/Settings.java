@@ -22,6 +22,23 @@ public final class Settings {
     public List<String> appOrder = new ArrayList<>();
     public List<String> dock = new ArrayList<>(List.of("messages", "browser", "notes", "settings"));
     public boolean setupComplete = false;
+    public String wallpaper = "theme";
+
+    // Physical phone (held in the hand)
+    public boolean heldInOffHand = false;
+    public float heldX = 0, heldY = 0, heldZ = 0, heldScale = 1f, heldTilt = 0; // position (blocks), size, rotation (degrees)
+    public String phoneModel = "classic";
+    public int phoneColour = 0;
+    public String phoneCase = "none";
+    public int screenBrightness = 100; // percent
+    public boolean alwaysOnDisplay = false;
+    public float animationSpeed = 1f;
+    public String openMethod = "both"; // both | keyboard | mouse
+    public boolean showOpenPrompt = true;
+    public boolean leftClickOpens = false;
+    public boolean autoPutAway = true;
+    public boolean phoneSounds = true;
+    public boolean shareServerAddress = false; // never sent to the backend unless enabled
     // Calls & audio
     public String micDevice = "";
     public String speakerDevice = "";

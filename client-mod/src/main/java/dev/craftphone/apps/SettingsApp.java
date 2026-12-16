@@ -23,6 +23,8 @@ public final class SettingsApp extends PhoneApp {
             {"notifications", "Notifications", "Sound, toasts, do not disturb"},
             {"account", "Account server", "Where CraftPhone accounts live"},
             {"audio", "Calls & audio", "Microphone, speaker, volume, push-to-talk"},
+            {"phone", "Physical phone", "Model, colour, case, position, opening"},
+            {"privacy", "Privacy & status", "Who finds you, status, Minecraft link"},
             {"general", "General", "Pause, layout, reset"},
             {"about", "About", "Version and storage"}};
     private static final int[] SLEEP = {0, 15, 30, 60, 120, 300};
@@ -49,7 +51,7 @@ public final class SettingsApp extends PhoneApp {
         if (section == null) { renderIndex(ui, a); return; }
         String title = "Settings";
         for (String[] s : SECTIONS) if (s[0].equals(section)) title = s[1];
-        Rect body = AppHeader.draw(ui, a, title, () -> section = null, null, null);
+        Rect body = AppHeader.draw(ui, a, title, () -> { section = null; scroll.toTop(); }, null, null);
         ui.setClip(body);
         int y = body.y() - scroll.offset();
         Rect col = new Rect(body.x() + 8, y, body.w() - 16, 0);
@@ -59,6 +61,8 @@ public final class SettingsApp extends PhoneApp {
             case "notifications" -> notifications(ui, col);
             case "account" -> account(ui, col);
             case "audio" -> audio(ui, col);
+            case "phone" -> PhoneSettingsSection.render(ui, col);
+            case "privacy" -> PrivacySection.render(ui, col, m -> message = m);
             case "general" -> general(ui, col);
             default -> about(ui, col);
         };
@@ -69,11 +73,14 @@ public final class SettingsApp extends PhoneApp {
 
     private void renderIndex(Ui ui, Rect a) {
         Rect body = AppHeader.draw(ui, a, "Settings", null, null, null);
-        int y = body.y();
+        ui.setClip(body);
+        int y = body.y() - scroll.offset();
         for (String[] s : SECTIONS) {
             ui.row(new Rect(body.x() + 8, y, body.w() - 16, 28), s[1], s[2], ">", () -> open(s[0]));
             y += 31;
         }
+        scroll.measure(SECTIONS.length * 31, body.h());
+        ui.setClip(a);
     }
 
     private int appearance(Ui ui, Rect c) {
@@ -269,7 +276,7 @@ public final class SettingsApp extends PhoneApp {
 
     @Override public boolean back() {
         if (micTest != null) { micTest.stop(); micTest = null; }
-        if (section != null) { section = null; return true; }
+        if (section != null) { section = null; scroll.toTop(); return true; }
         return false;
     }
     @Override public boolean mouseScrolled(double x, double y, double amount) { scroll.scroll(amount); return true; }

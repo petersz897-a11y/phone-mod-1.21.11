@@ -15,6 +15,7 @@ public final class AppRegistry {
         add(new AppInfo("messages", "Messages", "✉", 0xFF34C759, Category.COMMUNICATION, "Account", MessagesApp::new));
         add(new AppInfo("phone", "Phone", "\u260E", 0xFF30D158, Category.COMMUNICATION, "Account", PhoneCallApp::new));
         add(new AppInfo("friends", "Friends", "☺", 0xFF0A84FF, Category.COMMUNICATION, "Account", FriendsApp::new));
+        add(new AppInfo("discover", "Discover", "\u2316", 0xFF64D2FF, Category.COMMUNICATION, "Account", DiscoverApp::new));
         add(new AppInfo("profile", "Account", "@", 0xFF5E5CE6, Category.COMMUNICATION, null, AccountApp::new));
         add(new AppInfo("gifts", "Gifts", "★", 0xFFFF375F, Category.COMMUNICATION, "Account", GiftsApp::new));
         add(new AppInfo("browser", "Browser", "◎", 0xFF0A84FF, Category.SYSTEM, "Internet", BrowserApp::new));

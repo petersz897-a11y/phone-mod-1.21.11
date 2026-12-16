@@ -109,7 +109,7 @@ public final class CallManager {
                 call = d;
                 state = State.INCOMING;
                 String who = d.getAsJsonObject("startedBy").get("displayName").getAsString();
-                os.notify("phone", "Incoming call", who + " is calling - press P to answer", null);
+                os.notify("phone", "Incoming call", who + " is calling - open your phone to answer", null);
             }
             case "call.updated" -> { if (call != null && d.get("id").getAsLong() == callId() || state == State.OUTGOING && call == null) update(d); }
             case "call.ended" -> {

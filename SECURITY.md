@@ -11,6 +11,10 @@
 - **Local data**: settings, notes, waypoints, bookmarks in `config/craftphone/`. PIN stored as PBKDF2-SHA256 (120k iterations, random salt).
 - **Calls**: the audio socket requires a valid access token and an answered call; muted users' audio is dropped by the server; packets are size- and rate-limited; nothing is recorded or stored. Microphone use is shown by a red dot in the in-game indicator.
 - **Links**: only `http(s)` and an allow-listed `discord:` scheme can be opened; typed text can't launch local files or programs.
+- **Minecraft linking**: the backend hands out a one-off random server id (2-minute expiry); the game announces it to Mojang's session server using its own login, exactly like joining a server; the backend then asks Mojang `hasJoined`. CraftPhone never receives a password, Microsoft token or Minecraft access token, and stores only the confirmed UUID and name. Typed-in names are never shown as verified. A newer proof moves the link.
+- **Discovery and presence**: every list (search, suggestions, online, recently met) applies blocks and each user's `discoverable` setting; status, activity and server follow `show_status`, `show_activity` and `share_server`; "invisible" always looks offline. "In Minecraft" only comes from the user's own client. The server address is not even sent unless the user shares it.
+- **Nearby / recently met**: answers only for linked players who both report seeing each other within 2 minutes, so UUID probing reveals nothing; both sides can opt out (`allow_encounters`, `show_held_phone`).
+- **Server companion**: relays only a held/screen-on flag per player, to players on the same server.
 
 ## Known gaps (fix before a public launch)
 - The refresh token is stored in a JSON file (`config/craftphone/data/account.json`) readable by the Windows user account. Planned: Windows Credential Manager.
@@ -21,6 +25,6 @@
 - Privacy policy, terms and a jurisdiction-specific legal review are required before public release.
 
 ## Privacy by design
-No telemetry. Nothing is uploaded unless the user sends it: coordinates, screenshots and server lists stay local. Presence is visible only to friends and hidden by the "invisible" status. Profile bio visibility: public, friends or private.
+No telemetry. Nothing is uploaded unless the user sends it: coordinates, screenshots and server lists stay local. Presence is visible only to friends by default (configurable: everyone / friends / nobody) and hidden by the "invisible" status. Your Minecraft server is shared with nobody by default. Profile bio visibility: public, friends or private.
 
 Report vulnerabilities privately to the project owner; do not open public issues for them.

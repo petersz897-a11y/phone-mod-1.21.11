@@ -46,3 +46,9 @@ Back up with `deployment/backup.ps1` and store dumps encrypted. Read SECURITY.md
 cd client-mod; .\gradlew.bat build dist     # mod jar -> dist\
 cd ..\backend; .\gradlew.bat bootJar        # backend jar -> backend\build\libs\
 ```
+
+## Optional server companion
+Copy the same `CraftPhone-*.jar` and Fabric API into a Fabric 1.21.11 server's `mods` folder. Players then get a craftable `craftphone:phone` item (iron, glass pane, redstone, copper) and see who is holding a phone. Without it, everything else (friends, discovery, messages, notifications, calls) still works through the CraftPhone backend, on any server. Not checked yet: whether players without the mod can still join once the server registers the phone item (Fabric's registry sync may refuse them). Until that is tested, only add it to servers where everyone uses CraftPhone.
+
+## Minecraft account linking
+The backend asks Mojang's session server to confirm links (`CRAFTPHONE_MOJANG_SESSION_URL`, default `https://sessionserver.mojang.com`). The backend needs outbound HTTPS to it; nothing else about Minecraft accounts is stored besides the confirmed UUID and name.

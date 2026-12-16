@@ -279,7 +279,8 @@ public final class PhoneScreen extends Screen {
     }
 
     private boolean closeOnToggle(KeyInput input) {
-        if (CraftPhoneClient.toggleKey().matchesKey(input)) { close(); return true; }
+        var ctl = dev.craftphone.hold.HeldPhoneController.get();
+        if (CraftPhoneClient.toggleKey().matchesKey(input) || ctl.closeKey().matchesKey(input) || ctl.mouseModeKey().matchesKey(input)) { close(); return true; }
         return true;
     }
 

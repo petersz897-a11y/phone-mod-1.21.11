@@ -1,6 +1,12 @@
 # Known issues and limits
 
 - Echo cancellation is verified only in simulated rooms, not on real speakers yet. It removes the call's own sound, not Minecraft's game sounds or other apps (they are not its reference), so on speakers the other side can hear your game. Headphones remain best. If the speaker and mic threads drift apart (heavy lag spikes), it re-aligns within ~3 s, leaking some echo meanwhile.
+- Physical phone: the hand position was tuned at one window size (854x480); it can be adjusted in Settings > Physical phone. Tested with vanilla rendering only (no Sodium/Iris), and not alongside other mods that change first-person hands.
+- Other players see your phone only if the server runs the CraftPhone companion, or if both of you linked a Minecraft account (then through the CraftPhone server). The linked-account path is tested in backend tests only: live testing needs two real Microsoft accounts.
+- Minecraft account linking needs the game signed in to a real Microsoft account; dev/offline accounts can't link. Not tried live yet.
+- The companion was tested in singleplayer and on a LAN-opened world, not on a dedicated server (that requires accepting the Minecraft server EULA).
+- Discover on very small windows shows tabs in two rows and opens profiles for actions instead of inline Add buttons.
+- Existing installs keep their saved "Open phone" key (P) until changed; new installs default to M.
 - Push-to-talk only works while the phone screen is closed (Minecraft only reports held keys during gameplay).
 - Minecraft's own sounds are not lowered during calls; use Call volume in Settings > Calls & audio.
 - Calls are relayed through your CraftPhone server (not peer-to-peer): audio is encrypted in transit with TLS but the server could technically read it. Not end-to-end encrypted.
