@@ -46,7 +46,7 @@ final class TwoClientCheck {
         Path syncDir = gameDir.resolveSibling("twoclient-" + suffix);
         Files.createDirectories(syncDir);
         TwoClients.Sync sync = new TwoClients.Sync(syncDir);
-        Process b = TwoClients.launchClientB(gameDir.resolveSibling("clientGameTestB"), syncDir, base, bName);
+        Process b = TwoClients.launchClientB(gameDir.resolveSibling("clientGameTestB-" + suffix), syncDir, base, bName);
         log.accept("launched client B (log: " + syncDir.resolve("client-b.log") + ")");
         try {
             TwoClients.register(ctx, base, aName, "Alex");

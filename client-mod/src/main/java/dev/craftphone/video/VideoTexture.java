@@ -57,9 +57,20 @@ public final class VideoTexture {
     }
 
     /** Draws the picture covering {@code r} (cropped to keep its aspect ratio), optionally mirrored. */
-    public void draw(DrawContext ctx, Rect r, boolean mirror) {
+    public void draw(DrawContext ctx, Rect r, boolean mirror) { draw(ctx, r, mirror, false); }
+
+    /**
+     * Like {@link #draw(DrawContext, Rect, boolean)}; with {@code fitWhenVeryDifferent} a picture whose shape differs a
+     * lot from the tile (landscape video in a portrait phone) is shown whole with bars instead of mostly cropped away.
+     */
+    public void draw(DrawContext ctx, Rect r, boolean mirror, boolean fitWhenVeryDifferent) {
         if (texture == null || r.w() <= 0 || r.h() <= 0) return;
         float ta = (float) width / height, ra = (float) r.w() / r.h();
+        if (fitWhenVeryDifferent && Math.max(ta / ra, ra / ta) > 1.4f) {
+            int w = ta > ra ? r.w() : Math.round(r.h() * ta), h = ta > ra ? Math.round(r.w() / ta) : r.h();
+            r = new Rect(r.x() + (r.w() - w) / 2, r.y() + (r.h() - h) / 2, w, h);
+            ra = ta;
+        }
         float u0 = 0, u1 = 1, v0 = 0, v1 = 1;
         if (ta > ra) { float k = ra / ta; u0 = (1 - k) / 2; u1 = 1 - u0; } else { float k = ta / ra; v0 = (1 - k) / 2; v1 = 1 - v0; }
         if (mirror) { float t = u0; u0 = u1; u1 = t; }

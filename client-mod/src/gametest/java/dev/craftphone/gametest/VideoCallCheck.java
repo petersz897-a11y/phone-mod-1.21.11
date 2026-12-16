@@ -190,8 +190,12 @@ final class VideoCallCheck {
         sync.put("a-cam-on", "1");
         check.accept(sync.await(ctx, "b-saw-cam-on", 600) != null, "B gets A's video again after camera on");
 
-        // Minimise: phone closed, keep playing.
+        // Minimise: phone closed and put away, keep playing (the overlay shows the call).
         ctx.setScreen(() -> null);
+        var held = dev.craftphone.hold.HeldPhoneController.get();
+        ctx.waitTicks(10);
+        if (ctx.computeOnClient(c -> held.hold().state() != dev.craftphone.hold.PhoneHold.State.STORED)) ctx.getInput().pressKey(held.holdKey());
+        TwoClients.waitFor(ctx, () -> held.hold().state() == dev.craftphone.hold.PhoneHold.State.STORED, 60);
         ctx.waitTicks(20);
         check.accept(patternLive(bId, "B (phone closed)"), "with the phone closed, A still receives B's live video");
         double fpsMinimised = averageFps(3);

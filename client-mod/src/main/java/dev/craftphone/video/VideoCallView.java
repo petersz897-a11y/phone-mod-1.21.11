@@ -29,6 +29,8 @@ public final class VideoCallView {
     private static Long pinned;
     private static int panel = -1; // -1 closed, 0 people, 1 quality, 2 stats, 3 view
     private static volatile Rect lastVideoRect;
+    private static final int STATUS_H = 14, HIDE_W = 52; // the phone's status bar and its "Hide" call button
+    private static boolean fullView, mainTile;
 
     private VideoCallView() {}
 
@@ -52,8 +54,9 @@ public final class VideoCallView {
         if (pinned != null && others.stream().noneMatch(p -> p.id() == pinned)) pinned = null;
 
         ctxFill(ui, s, 0xFF050608);
-        int controlsH = fullScreen ? 40 : 34;
-        Rect area = new Rect(s.x(), s.y(), s.w(), s.h() - controlsH);
+        fullView = fullScreen;
+        int controlsH = fullScreen ? 40 : 34, top = fullScreen ? 0 : STATUS_H; // leave the phone's status bar visible
+        Rect area = new Rect(s.x(), s.y() + top, s.w(), s.h() - controlsH - top);
         Set<VideoFeed> shown = new HashSet<>();
         Map<Long, VideoTransport.LinkStats> stats = v == null ? Map.of() : v.stats();
 
@@ -73,7 +76,8 @@ public final class VideoCallView {
             lastVideoRect = new Rect(area.x(), area.y() + 16, area.w(), area.h() - 16);
         } else {
             Person main = others.stream().filter(p -> pinned != null && p.id() == pinned).findFirst().orElse(others.get(0));
-            remoteTile(ui, area, main, v, stats, cm, shown);
+            mainTile = true;
+            try { remoteTile(ui, area, main, v, stats, cm, shown); } finally { mainTile = false; }
             lastVideoRect = area;
             int sw = Math.max(36, area.w() / 4), sh = sw * 9 / 16, x = area.x() + 4;
             for (Person p : others) if (p != main) {
@@ -98,6 +102,7 @@ public final class VideoCallView {
         }
         if (panel >= 0) panel(ui, area, v, stats, others, me, cm, fullScreen);
         controls(ui, new Rect(s.x(), area.bottom(), s.w(), controlsH), cm, v, fullScreen);
+        if (!fullScreen) ui.ctx.fill(s.x(), s.y(), s.right(), s.y() + top, 0xFF000000); // status bar background
     }
 
     private static void ctxFill(Ui ui, Rect r, int c) { ui.ctx.fill(r.x(), r.y(), r.right(), r.bottom(), c); }
@@ -128,7 +133,7 @@ public final class VideoCallView {
             shown.add(f);
             request(f, r);
             VideoTexture t = VideoTexture.of(f);
-            if (t.update(f)) t.draw(ui.ctx, r, false);
+            if (t.update(f)) t.draw(ui.ctx, r, false, mainTile);
             if (st.state().equals("disconnected") || st.state().equals("failed")) overlay(ui, r, "Reconnecting...");
             else if (f.stalled()) overlay(ui, r, "Video paused"); // never pass an old picture off as live
         }
@@ -173,7 +178,8 @@ public final class VideoCallView {
     private static void topBar(Ui ui, Rect area, CallManager cm, VideoCall v, Map<Long, VideoTransport.LinkStats> stats, List<Person> others, long me) {
         ui.ctx.fill(area.x(), area.y(), area.right(), area.y() + 24, 0x80000000);
         String dur = cm.state() == CallManager.State.IN_CALL ? duration(System.currentTimeMillis() - cm.joinedAt()) : "";
-        ui.text(ui.trim(title(cm.call(), me), area.w() - 50), area.x() + 4, area.y() + 3, 0xFFFFFFFF);
+        int tx = fullView ? area.x() + 4 : area.x() + HIDE_W; // clear of the phone's "Hide" button
+        ui.text(ui.trim(title(cm.call(), me), area.right() - tx - 40), tx, area.y() + 3, 0xFFFFFFFF);
         ui.right(dur, area.right() - 4, area.y() + 3, 0xFFFFFFFF);
         VideoTransport.LinkStats worst = null;
         for (VideoTransport.LinkStats st : stats.values()) if (worst == null || score(st) < score(worst)) worst = st;
