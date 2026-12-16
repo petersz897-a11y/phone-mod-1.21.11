@@ -187,7 +187,7 @@ final class LiveScreenCheck {
         check.accept(state() == PhoneHold.State.HELD, "Escape: field, editor, app, then back into the hand");
 
         // Third person: only what the privacy setting allows.
-        ctx.runOnClient(c -> { PhoneOS.get().open("weather"); PhoneOS.get().touch(); PhoneOS.get().settings().thirdPersonScreen = "public"; c.options.setPerspective(Perspective.THIRD_PERSON_BACK); });
+        ctx.runOnClient(c -> { PhoneOS.get().open("weather"); PhoneOS.get().touch(); PhoneOS.get().settings().thirdPersonScreen = "public"; c.options.setPerspective(Perspective.THIRD_PERSON_FRONT); });
         ctx.waitTicks(6);
         check.accept(ctx.computeOnClient(c -> LiveScreen.shown() == PhoneDisplay.View.LIVE), "third person, public content, Weather: the live texture is shown");
         ctx.takeScreenshot("craftphone-37-third-person-public");
