@@ -183,6 +183,16 @@ final class VideoCallCheck {
         log.accept(String.format("Minecraft FPS on A: %.0f idle in world, %.0f in video call with phone open, %.0f in video call minimised (HUD on)", fpsIdle, fpsPhoneOpen, fpsMinimised));
         log.accept("A video stats line: " + ctx.computeOnClient(c -> VideoCalls.get().current().lastStatsLine()));
 
+        // Phone in hand: the held 3D phone's live screen shows the video call too.
+        var hold = dev.craftphone.hold.HeldPhoneController.get();
+        if (ctx.computeOnClient(c -> hold.hold().state() == dev.craftphone.hold.PhoneHold.State.STORED)) ctx.getInput().pressKey(hold.holdKey());
+        check.accept(TwoClients.waitFor(ctx, () -> hold.hold().state() == dev.craftphone.hold.PhoneHold.State.HELD, 60), "A holds the phone in hand during the video call");
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("craftphone-two-a-11b-held-phone-video");
+        check.accept(patternLive(bId, "B (phone held)"), "video keeps flowing while the phone is held");
+        ctx.getInput().pressKey(hold.holdKey());
+        TwoClients.waitFor(ctx, () -> hold.hold().state() == dev.craftphone.hold.PhoneHold.State.STORED, 60);
+
         // Full-screen view.
         ctx.setScreen(FullScreenVideo::new);
         ctx.waitTicks(20);

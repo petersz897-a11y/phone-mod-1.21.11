@@ -27,6 +27,8 @@ public final class VideoHud implements HudElement {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.currentScreen instanceof PhoneScreen || mc.currentScreen instanceof FullScreenVideo || mc.options.hudHidden) return;
         Settings s = os.settings();
+        // The held phone's live screen already shows the call (video included) when the phone is in hand.
+        boolean onHeldPhone = s.liveScreen && dev.craftphone.hold.HeldPhoneController.get().hold().visible();
         float hang = VideoKeys.hangUpProgress();
         CallManager cm = os.calls();
         int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
@@ -37,7 +39,7 @@ public final class VideoHud implements HudElement {
             ctx.fill(x + 2, y + 11, x + 2 + Math.round((w - 4) * hang), y + 13, 0xFFFF453A);
             ctx.drawText(mc.textRenderer, t, x + 6, y + 2, 0xFFFFFFFF, false);
         }
-        if (!s.videoHud) return;
+        if (!s.videoHud || onHeldPhone) return;
         VideoCall v = VideoCalls.get().current();
         long me = os.backend().myId();
         long mainId = -1;
