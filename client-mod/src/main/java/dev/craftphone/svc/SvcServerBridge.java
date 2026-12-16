@@ -174,6 +174,27 @@ public final class SvcServerBridge implements VoiceGroups {
         return c == null || c.getGroup() == null ? null : c.getGroup().getName();
     }
 
+    public static boolean isEligible(UUID player) { SvcServerBridge b = current; return b != null && b.eligible(player); }
+
+    /** Server drops this player's microphone packets (CraftPhone mute in a call group). */
+    public static boolean mutedOnServer(UUID player) { SvcServerBridge b = current; return b != null && b.muted.contains(player) && b.memberOf.containsKey(player); }
+
+    /** Tests: put a player into a new ordinary group, as if they had joined one themselves. */
+    public static boolean testJoinGroup(UUID player, String name) {
+        SvcServerBridge b = current;
+        VoicechatConnection c = b == null ? null : b.api.getConnectionOf(player);
+        if (c == null) return false;
+        c.setGroup(b.api.groupBuilder().setName(name).setType(Group.Type.NORMAL).build());
+        return true;
+    }
+
+    /** Tests: take a player out of their group. */
+    public static void testLeaveGroup(UUID player) {
+        SvcServerBridge b = current;
+        VoicechatConnection c = b == null ? null : b.api.getConnectionOf(player);
+        if (c != null) c.setGroup(null);
+    }
+
     private static String typeName(Group.Type t) {
         return t == Group.Type.ISOLATED ? "ISOLATED" : t == Group.Type.OPEN ? "OPEN" : t == Group.Type.NORMAL ? "NORMAL" : "?";
     }

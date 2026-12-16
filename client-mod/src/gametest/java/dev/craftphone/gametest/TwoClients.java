@@ -115,6 +115,13 @@ final class TwoClients {
         cmd.add("-Dcraftphone.testBackend=" + backend);
         cmd.add("-Dcraftphone.bname=" + bName);
         cmd.add("-Dcraftphone.companion.disabled=true"); // B's own world runs without the server companion
+        if (Boolean.getBoolean("craftphone.skipVideo")) cmd.add("-Dcraftphone.skipVideo=true");
+        // Simple Voice Chat (when loaded): same client config as A (mic muted, volume 0, onboarding done), see build.gradle.
+        Path svcConfig = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("config/voicechat/voicechat-client.properties");
+        if (Files.exists(svcConfig)) {
+            Files.createDirectories(runDir.resolve("config/voicechat"));
+            Files.copy(svcConfig, runDir.resolve("config/voicechat/voicechat-client.properties"), StandardCopyOption.REPLACE_EXISTING);
+        }
         Path argFile = sync.resolve("b-classpath.args");
         Files.writeString(argFile, "-cp \"" + System.getProperty("java.class.path").replace('\\', '/') + "\"");
         cmd.add("@" + argFile.toAbsolutePath());
