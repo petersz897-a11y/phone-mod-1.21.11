@@ -34,7 +34,8 @@ public final class VideoCall implements AutoCloseable {
     static final long CAPTURE_STALL_NANOS = 2_500_000_000L;
 
     /**
-     * @param camera camera descriptor or name; null uses the synthetic test pattern (tests only) at {@code synthetic} mode
+     * @param camera camera descriptor or name; null with a {@code synthetic} mode sends the test pattern (automated tests
+     *               only); null without one sends no video (receive only)
      * @param quality profile id such as "HD@30"; the best offered choice at or below it is used
      */
     public record Config(long callId, long myId, JsonObject ice, String camera, CameraMode synthetic, String quality, boolean auto,
@@ -100,6 +101,7 @@ public final class VideoCall implements AutoCloseable {
         message = null;
         List<CameraMode> modes;
         VideoDevice device = null;
+        if (camera == null && cfg.synthetic() == null) { cameraUnavailable("No camera selected"); return; }
         if (camera == null) {
             modes = List.of(cfg.synthetic());
             cameraName = "Test pattern (synthetic)";
@@ -292,6 +294,8 @@ public final class VideoCall implements AutoCloseable {
     public QualityController.Decision decision() { return decision; }
     public boolean auto() { QualityController q = quality; return q != null && q.auto(); }
     public String codec() { return codec; }
+    /** The quality the user picked (top of the adaptive ladder). */
+    public String selectedQuality() { return currentQuality(); }
     public String lastStatsLine() { return lastLog; }
     public long callId() { return cfg.callId(); }
 

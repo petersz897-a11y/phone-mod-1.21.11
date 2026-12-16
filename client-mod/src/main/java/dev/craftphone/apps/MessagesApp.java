@@ -315,7 +315,8 @@ public final class MessagesApp extends PhoneApp {
         boolean group = open.get("type").getAsString().equals("group");
         long convId = open.get("id").getAsLong();
         Rect body = AppHeader.draw(ui, a, title(open), () -> { open = null; viewing = null; loadList(); },
-                os.calls().active() ? null : "Call", () -> os.calls().start(convId));
+                os.calls().active() ? null : "Call", () -> os.calls().start(convId),
+                os.calls().active() ? null : "Video", () -> os.calls().start(convId, true));
         int inputH = 16, extra = (replyTo != null || editing != null) ? 12 : 0;
         Rect list = new Rect(body.x(), body.y(), body.w(), body.h() - inputH - 8 - extra);
         int maxBubble = Math.round(list.w() * 0.74f);
