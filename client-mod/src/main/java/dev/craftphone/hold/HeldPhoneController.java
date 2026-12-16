@@ -56,6 +56,8 @@ public final class HeldPhoneController {
     private float wake, lastWake, unlock = 1, glow;
     private boolean lastLocked = true;
     private int lastUnread;
+    private long notifiedAt; // a new notification lights the held screen up briefly
+    private static final long NOTIFICATION_WAKE_MS = 4000;
     private ScreenPainter.Snapshot snapshot;
     private String sentCompanion = "", sentActivity = "";
     private long lastActivityAt, lastNearbyAt;
@@ -199,7 +201,8 @@ public final class HeldPhoneController {
         PhoneOS os = PhoneOS.get();
         return switch (hold.state()) {
             case STORED, PUTTING_AWAY -> false;
-            case HELD -> os.calls().active() || os.idleMillis() < Math.max(5, settings().sleepTimeoutSec) * 1000L;
+            case HELD -> os.calls().active() || os.idleMillis() < Math.max(5, settings().sleepTimeoutSec) * 1000L
+                    || System.currentTimeMillis() - notifiedAt < NOTIFICATION_WAKE_MS;
             default -> true;
         };
     }
@@ -213,7 +216,7 @@ public final class HeldPhoneController {
         lastLocked = os.locked();
         unlock = Math.min(1, unlock + (settings().reducedMotion ? 1 : 0.15f));
         int unread = os.notifications().unreadCount();
-        if (unread > lastUnread) glow = 1;
+        if (unread > lastUnread) { glow = 1; notifiedAt = System.currentTimeMillis(); }
         lastUnread = unread;
         glow = Math.max(0, glow - 0.02f);
         snapshot = buildSnapshot(os);
@@ -256,7 +259,8 @@ public final class HeldPhoneController {
 
     // ---- telling others ----
     private void reportCompanion() {
-        boolean held = hold.visible(), screen = wake > 0.5f || (settings().alwaysOnDisplay && held);
+        boolean held = hold.visible(), screen = (wake > 0.5f || (settings().alwaysOnDisplay && held))
+                && !settings().thirdPersonScreen.equals("blank"); // others see what your third-person privacy setting allows
         String key = held + "/" + screen;
         if (key.equals(sentCompanion) || !companionPresent()) return;
         sentCompanion = key;

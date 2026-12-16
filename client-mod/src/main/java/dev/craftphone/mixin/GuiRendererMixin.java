@@ -1,0 +1,43 @@
+package dev.craftphone.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.craftphone.render.LiveScreen;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.Framebuffer;
+import net.minecraft.client.gui.render.GuiRenderer;
+import net.minecraft.client.util.Window;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+/**
+ * Points the live screen's own GuiRenderer at its off-screen framebuffer: output target, projection size and scissor
+ * scale. GuiRenderer reads all three from the main window; for every other instance (vanilla's) nothing changes.
+ */
+@Mixin(GuiRenderer.class)
+abstract class GuiRendererMixin {
+    @WrapOperation(method = "renderPreparedDraws", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MinecraftClient;getFramebuffer()Lnet/minecraft/client/gl/Framebuffer;"))
+    private Framebuffer craftphone$target(MinecraftClient client, Operation<Framebuffer> original) {
+        Framebuffer fb = LiveScreen.targetFor(this);
+        return fb != null ? fb : original.call(client);
+    }
+
+    @WrapOperation(method = "renderPreparedDraws", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/Window;getFramebufferWidth()I"))
+    private int craftphone$width(Window window, Operation<Integer> original) {
+        int k = LiveScreen.scaleFor(this);
+        return k > 0 ? LiveScreen.W * k : original.call(window);
+    }
+
+    @WrapOperation(method = {"renderPreparedDraws", "enableScissor"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/Window;getFramebufferHeight()I"))
+    private int craftphone$height(Window window, Operation<Integer> original) {
+        int k = LiveScreen.scaleFor(this);
+        return k > 0 ? LiveScreen.H * k : original.call(window);
+    }
+
+    @WrapOperation(method = {"renderPreparedDraws", "enableScissor", "getWindowScaleFactor", "prepareSpecialElements"},
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/Window;getScaleFactor()I"))
+    private int craftphone$scale(Window window, Operation<Integer> original) {
+        int k = LiveScreen.scaleFor(this);
+        return k > 0 ? k : original.call(window);
+    }
+}

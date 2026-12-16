@@ -53,7 +53,8 @@ public final class HeldPhoneRenderer {
             case CLOSING -> 1 - p;
             default -> 0;
         };
-        if (h.state() == PhoneHold.State.OPEN || raise <= 0.001f) return; // the on-screen phone has taken over / in the pocket
+        boolean raised = LiveScreen.raised(); // open = the phone held up in front of the camera, showing the live screen
+        if ((h.state() == PhoneHold.State.OPEN && !raised) || raise <= 0.001f) return; // the flat 2D phone took over / in the pocket
         float f = arm == Arm.RIGHT ? 1 : -1;
         if (drawArm && open < 0.6f) {
             m.push();
@@ -63,22 +64,53 @@ public final class HeldPhoneRenderer {
             m.pop();
         }
         m.push();
-        float x = lerp(open, f * 0.27f + s.heldX, 0), y = lerp(open, -0.16f + s.heldY, -0.12f) - (1 - raise) * 0.75f, z = lerp(open, -0.6f + s.heldZ, -0.45f);
+        // Raised: centred, filling most of the view height (the hand is drawn with a fixed 70 degree field of view).
+        float openY = raised ? 0 : -0.12f, openZ = -0.45f;
+        float x = lerp(open, f * 0.27f + s.heldX, 0), y = lerp(open, -0.16f + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -0.6f + s.heldZ, openZ);
         m.translate(x, y, z);
         float rest = 1 - open;
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * -16 * rest));
         m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((-10 + s.heldTilt) * rest));
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(f * -5 * rest));
-        float scale = 0.85f * Math.max(0.5f, Math.min(1.5f, s.heldScale)) * (1 + 0.25f * open);
+        float handScale = 0.85f * Math.max(0.5f, Math.min(1.5f, s.heldScale));
+        float scale = raised ? lerp(open, handScale, RAISED_HEIGHT / PhoneCosmetics.model(s.phoneModel).height()) : handScale * (1 + 0.25f * open);
         m.scale(scale, scale, scale);
-        drawPhone(m, q, light, s, HeldPhoneController.get().snapshot());
+        drawOwnPhone(m, q, light, true);
         m.pop();
     }
 
-    /** The local player's phone with their cosmetics and live screen. */
-    public static void drawPhone(MatrixStack m, OrderedRenderCommandQueue q, int light, Settings s, ScreenPainter.Snapshot snap) {
-        draw(m, q, light, PhoneCosmetics.model(s.phoneModel), PhoneCosmetics.colour(s.phoneColour).argb(),
-                PhoneCosmetics.phoneCase(s.phoneCase).pattern(), snap);
+    /** Phone height (blocks, at 0.45 in front of the eye) when raised: about 88% of the view height. */
+    private static final float RAISED_HEIGHT = 0.555f;
+
+    /**
+     * The local player's phone. Its screen shows the live texture (the real interface) when available: everything in
+     * first person, and in third person only what the privacy setting allows. Otherwise the simple painter: screen off,
+     * always-on clock, waking up, the privacy-safe preview, or the live screen turned off.
+     */
+    public static void drawOwnPhone(MatrixStack m, OrderedRenderCommandQueue q, int light, boolean firstPerson) {
+        Settings s = PhoneOS.get().settings();
+        PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
+        ScreenPainter.Snapshot snap = HeldPhoneController.get().snapshot();
+        LiveScreenPolicy.Content content = LiveScreen.content(firstPerson);
+        boolean awake = snap != null && snap.mode() != ScreenPainter.Mode.OFF && snap.mode() != ScreenPainter.Mode.ALWAYS_ON;
+        boolean texture = awake && content != null && LiveScreen.holds(content);
+        if (snap != null && content == LiveScreenPolicy.Content.OFF) snap = ScreenPainter.withMode(snap, ScreenPainter.Mode.OFF);
+        else if (snap != null && content == LiveScreenPolicy.Content.PREVIEW) snap = ScreenPainter.privacySafe(snap);
+        draw(m, q, light, model, PhoneCosmetics.colour(s.phoneColour).argb(), PhoneCosmetics.phoneCase(s.phoneCase).pattern(), texture ? null : snap);
+        float sw = model.width() - 2 * model.bezel(), sh = model.height() - 3 * model.bezel();
+        float u = Math.min(sw / LiveScreen.W, sh / LiveScreen.H), hw = LiveScreen.W * u / 2, hh = LiveScreen.H * u / 2, z = model.depth() / 2 + 0.0008f;
+        if (texture) {
+            int g = Math.round(255 * Math.max(0, Math.min(1, snap.wake() * snap.brightness())));
+            int c = 0xFF000000 | g << 16 | g << 8 | g;
+            // Text layer: unlit (the screen glows), writes depth and is not in the translucent pass, so it never hides behind the bezel.
+            q.submitCustom(m, RenderLayers.text(LiveScreen.TEXTURE), (e, vc) -> {
+                vc.vertex(e, -hw, -hh, z).color(c).texture(0, 0).light(FULL_BRIGHT);
+                vc.vertex(e, hw, -hh, z).color(c).texture(1, 0).light(FULL_BRIGHT);
+                vc.vertex(e, hw, hh, z).color(c).texture(1, 1).light(FULL_BRIGHT);
+                vc.vertex(e, -hw, hh, z).color(c).texture(0, 1).light(FULL_BRIGHT);
+            });
+        }
+        if (firstPerson) LiveScreen.recordQuad(m.peek().getPositionMatrix(), -hw, -hh, hw, hh, z);
     }
 
     /** A generic phone for other players: we don't know their cosmetics or screen, only whether it is on. */
