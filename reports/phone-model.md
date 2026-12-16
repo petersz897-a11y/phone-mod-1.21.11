@@ -114,3 +114,25 @@ Best screenshots (`client-mod/build/run/clientGameTest/screenshots/`):
 - The punch-hole and rounded display corners cover a few pixels of the interface. The status bar's centre and
   corners are empty, so nothing important is hidden.
 - In third person the phone is small: about 60–80 px tall in an 854×480 window at 1.6 blocks.
+
+## Full check (merged with main 038f537, video calls; all on this machine, 2026-12-17)
+| Suite | Result |
+|---|---|
+| Client unit tests (`./gradlew test`) | 48 tests, 0 failures, 1 skipped (opt-in real-camera test) |
+| Backend tests (`./gradlew test`) | 17 tests, 0 failures |
+| Client game test (`./gradlew runClientGameTest`) | 91 PASS, 0 FAIL, `RESULT: ALL CHECKS PASSED` (live backend part skipped) |
+| Live variant (backend `bootJar` on H2, port 18108, `-PtestBackend=http://localhost:18108`) | client A 157 PASS, 0 FAIL, `RESULT: ALL CHECKS PASSED`; client B 31 PASS, 0 FAIL, all passed |
+
+In the live variant, the real-camera phase reports BLOCKED (not verified). This is expected: the webcams are held at
+OS level and were not touched. The synthetic 1:1 and group video calls passed.
+
+**Fixed along the way, not caused by the model work:** `WebRtcLoopbackTest` (from the video-calls merge) failed once.
+The cause was a lost offer, not load:
+- A signal from a participant we had not synced yet was dropped by `MeshTransport.onSignal`.
+- The impolite side then waited for an answer to an offer the polite side never saw. The library reports this as
+  "Both peers sent an offer at once, and both are impolite".
+- The link stayed stuck until the 15 s watchdog restarted it, just past the test's 15 s wait.
+
+Fix: such signals are now held for up to 10 s (at most 64 per sender) and replayed when the participant is synced.
+The same race can happen in real calls, when a joiner's offer overtakes the participant update. After the fix, three
+reruns of the test passed with no glare errors, and so did the full suite.
