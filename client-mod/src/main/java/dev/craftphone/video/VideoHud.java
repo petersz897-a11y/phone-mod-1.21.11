@@ -72,9 +72,9 @@ public final class VideoHud implements HudElement {
         VideoTransport.LinkStats st = v == null || mainId < 0 ? null : v.stats().get(mainId);
         int dot = st == null ? 0xFF8E8E93 : VideoCallView.score(st) >= 2 ? 0xFF30D158 : VideoCallView.score(st) == 1 ? 0xFFFFD60A : 0xFFFF453A;
         Gfx.circle(ctx, r.x() + 4, r.bottom() + 6, 2, dot);
-        String line = mc.textRenderer.trimToWidth(name + (muted ? " (muted)" : ""), w - 60);
-        ctx.drawText(mc.textRenderer, line, r.x() + 9, r.bottom() + 2, muted ? 0xFFFF8A80 : 0xFFFFFFFF, false);
         String mine = (cm.muted() ? "MIC OFF" : "MIC") + " " + (v != null && v.cameraOn() ? "CAM" : "CAM OFF");
+        String line = mc.textRenderer.trimToWidth(name + (muted ? " (muted)" : ""), w - 14 - mc.textRenderer.getWidth(mine));
+        ctx.drawText(mc.textRenderer, line, r.x() + 9, r.bottom() + 2, muted ? 0xFFFF8A80 : 0xFFFFFFFF, false);
         ctx.drawText(mc.textRenderer, mine, r.right() - mc.textRenderer.getWidth(mine) - 2, r.bottom() + 2, cm.muted() ? 0xFFFF8A80 : 0xFFB0B8C4, false);
     }
 }
