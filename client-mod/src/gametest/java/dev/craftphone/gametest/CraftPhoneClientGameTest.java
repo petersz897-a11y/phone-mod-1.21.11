@@ -34,6 +34,15 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             return;
         }
         try {
+            if ("model".equals(System.getProperty("craftphone.gametestOnly"))) { // quick iteration on the 3D model only
+                try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+                    sp.getClientWorld().waitForChunksRender();
+                    ctx.waitTicks(20);
+                    new PhoneModelCheck(ctx, this::check, this::log).run();
+                }
+                log("RESULT: ALL CHECKS PASSED (model checks only)");
+                return;
+            }
             titleScreenPhone(ctx);
             everyApp(ctx);
             calculatorTyping(ctx);
@@ -173,6 +182,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(20);
             new PhysicalPhoneCheck(ctx, sp, this::check, this::log).run();
             new LiveScreenCheck(ctx, this::check, this::log).run();
+            new PhoneModelCheck(ctx, this::check, this::log).run();
         }
     }
 

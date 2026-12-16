@@ -50,6 +50,8 @@ java {
 
 // ./gradlew runClientGameTest -PtestBackend=http://localhost:18080 also runs the live backend checks.
 tasks.matching { it.name == 'runClientGameTest' }.configureEach {
+    // -PgametestOnly=model runs only the 3D phone model checks (quick visual iteration).
+    if (project.hasProperty('gametestOnly')) jvmArgs "-Dcraftphone.gametestOnly=${project.property('gametestOnly')}"
     if (project.hasProperty('testBackend')) {
         jvmArgs "-Dcraftphone.testBackend=${project.property('testBackend')}"
         // The two-client test connects a second game over the network, which Fabric's test packet synchronizer can't follow.
