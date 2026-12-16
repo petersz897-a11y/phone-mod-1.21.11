@@ -1,77 +1,102 @@
 package dev.craftphone.video;
 
-import dev.onvoid.webrtc.client.*;
-import dev.onvoid.webrtc.media.FourCC;
-import dev.onvoid.webrtc.media.video.NativeI420Buffer;
-import dev.onvoid.webrtc.media.video.VideoBufferConverter;
-import dev.onvoid.webrtc.media.video.VideoFrame;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
-import java.nio.ByteBuffer;
-import java.time.Duration;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Experiment: two in-process peers, synthetic pattern, real WebRTC encode/decode. */
+/**
+ * Real WebRTC (encode, DTLS-SRTP, decode) between three in-process VideoCalls in a mesh, signalling through an
+ * in-memory relay that, like the backend, only passes signals between current participants. Synthetic pattern.
+ */
 class WebRtcLoopbackTest {
+    final Map<Long, VideoCall> calls = new HashMap<>();
+    final ScheduledExecutorService relay = Executors.newSingleThreadScheduledExecutor();
+
+    VideoCall join(long id, String quality) {
+        VideoCall.Config cfg = new VideoCall.Config(1, id, JsonParser.parseString("{\"iceServers\":[]}").getAsJsonObject(), null,
+                new CameraMode(1280, 720, 30), quality, true, "auto", () -> 8.0);
+        VideoCall c = new VideoCall(cfg, (to, kind, payload) -> {
+            String copy = payload.toString();
+            relay.execute(() -> { VideoCall dst = calls.get(to); if (dst != null && calls.containsKey(id)) dst.onSignal(id, kind, JsonParser.parseString(copy).getAsJsonObject()); });
+        });
+        calls.put(id, c);
+        return c;
+    }
+
+    static boolean waitFor(BooleanSupplier cond, long ms) throws InterruptedException {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) { if (cond.getAsBoolean()) return true; Thread.sleep(50); }
+        return cond.getAsBoolean();
+    }
+
+    static int webrtcThreads() {
+        int n = 0;
+        for (Thread t : Thread.getAllStackTraces().keySet()) if (t.isAlive() && (t.getName().startsWith("webrtc-client") || t.getName().startsWith("CraftPhone-Video") || t.getName().startsWith("CraftPhone-TestPattern"))) n++;
+        return n;
+    }
+
     @Test
-    void loopback() throws Exception {
-        try (WebRtc rtc = WebRtc.builder().audio(AudioMode.HEADLESS).hardwareVideoCodecs(true).build()) {
-            SignalingPair pair = Signaling.loopback();
-            Peer a = rtc.createPeer(PeerOptions.builder().name("a").signaling(pair.first()).polite(false).build());
-            Peer b = rtc.createPeer(PeerOptions.builder().name("b").signaling(pair.second()).polite(true).build());
-            AtomicInteger frames = new AtomicInteger(), last = new AtomicInteger(-1);
-            AtomicReference<String> size = new AtomicReference<>();
-            b.onTrack(t -> t.asVideo().onFrame(FrameDelivery.LATEST, f -> {
-                int w = f.buffer.getWidth(), h = f.buffer.getHeight();
-                ByteBuffer rgba = ByteBuffer.allocateDirect(w * h * 4);
-                try { VideoBufferConverter.convertFromI420(f.buffer, rgba, FourCC.ABGR); } catch (Exception e) { throw new RuntimeException(e); }
-                last.set(TestPattern.decodeRgba(rgba, w, h));
-                size.set(w + "x" + h);
-                frames.incrementAndGet();
-            }));
-            CustomVideo src = rtc.media().customVideo("pattern");
-            a.addTrack(src);
-            long t0 = System.nanoTime();
-            a.whenConnected().get(10, TimeUnit.SECONDS);
-            String sw = a.withNative(pc -> {
-                pc.setBitrate(300_000, 2_500_000, 6_000_000);
-                StringBuilder sb = new StringBuilder();
-                for (var t : pc.getTransceivers()) {
-                    var s = t.getSender();
-                    var p = s.getParameters();
-                    sb.append(p.codecs);
-                    for (var c : p.codecs) if (c.codecName.equalsIgnoreCase(System.getProperty("codec", "AV1"))) {
-                        var cap = new dev.onvoid.webrtc.RTCRtpCodecCapability(dev.onvoid.webrtc.media.MediaType.VIDEO, c.codecName, c.clockRate, null, c.parameters);
-                        for (var e : p.encodings) e.codec = cap;
-                        p.degradationPreference = dev.onvoid.webrtc.RTCDegradationPreference.MAINTAIN_RESOLUTION;
-                        s.setParameters(p);
-                        sb.append(" -> set ").append(c);
-                        break;
-                    }
-                    s.dispose(); t.getReceiver().dispose(); t.dispose();
-                }
-                return sb.toString();
-            }).get(5, TimeUnit.SECONDS);
-            System.out.println("codecs " + sw);
-            for (int i = 0; i < 150; i++) {
-                NativeI420Buffer buf = NativeI420Buffer.allocate(1280, 720);
-                TestPattern.fillI420(buf.getDataY(), buf.getStrideY(), buf.getDataU(), buf.getStrideU(), buf.getDataV(), buf.getStrideV(), 1280, 720, i);
-                VideoFrame f = new VideoFrame(buf, System.nanoTime());
-                src.push(f);
-                f.release();
-                Thread.sleep(33);
-            }
-            PeerStats sa = a.stats().get(5, TimeUnit.SECONDS), sb = b.stats().get(5, TimeUnit.SECONDS);
-            System.out.println("frames=" + frames + " last=" + last + " size=" + size + " out=" + sa.outboundVideo() + " in=" + sb.inboundVideo()
-                    + " rtt=" + sa.roundTripTime() + " bitrate=" + sa.outgoingBitrate());
-            sa.report().getStats().values().stream().filter(s -> s.getType().toString().contains("OUTBOUND")).forEach(s -> System.out.println(s.getAttributes()));
-            sa.report().getStats().values().stream().filter(s -> s.getType().toString().contains("PAIR")).forEach(s -> System.out.println(s.getAttributes()));
-            assertTrue(frames.get() > 50);
-            assertTrue(last.get() > 100);
+    void threeWayMeshSendsLivePatternAndReleasesEverything() throws Exception {
+        VideoFeed.decodeTestPattern = true;
+        int threadsBefore = webrtcThreads();
+        VideoCall a = join(1, "HD@30"), b = join(2, "HD@30"), c = join(3, "HD@30");
+        a.syncParticipants(Set.of(2L, 3L));
+        b.syncParticipants(Set.of(1L, 3L));
+        c.syncParticipants(Set.of(1L, 2L));
+        for (VideoCall me : calls.values()) for (long other : calls.keySet()) {
+            if (other == me.callId() || calls.get(other) == me) continue;
+            VideoFeed f = me.feeds().get(other);
+            assertNotNull(f);
+            assertTrue(waitFor(() -> f.frames() > 30 && f.patternCounter() >= 0, 15_000), "frames arrive from " + other);
+            int first = f.patternCounter();
+            Thread.sleep(700);
+            assertTrue(f.patternCounter() > first, "the counter advances (live, not a frozen frame): " + first + " -> " + f.patternCounter());
         }
+        Thread.sleep(6000); // let bandwidth estimation and stats settle
+        VideoTransport.LinkStats ab = a.stats().get(2L);
+        System.out.println("A->B " + ab);
+        System.out.println(a.lastStatsLine());
+        assertNotNull(ab.sendCodec(), "codec negotiated");
+        assertTrue(ab.sendWidth() > 0 && ab.recvWidth() > 0, "send and receive resolution reported");
+        assertTrue(ab.sendFps() > 10, "frame rate reported");
+        assertEquals(3, calls.size());
+        assertEquals("HD 1280x720@30", a.decision().choice().label(), "2 remotes allow 720p30 from a 720p30 source");
+
+        // Camera off on A: B stops getting A's frames and learns the camera is off.
+        a.setCamera(false);
+        VideoFeed bFromA = b.feeds().get(1L);
+        assertTrue(waitFor(() -> bFromA.stalled() && !b.remoteCamera(1), 5000), "B sees A's camera off and no frames");
+        long framesAtOff = bFromA.frames();
+        Thread.sleep(1500);
+        assertEquals(framesAtOff, bFromA.frames(), "nothing is sent while the camera is off");
+        a.setCamera(true);
+        assertTrue(waitFor(() -> bFromA.live() && b.remoteCamera(1), 8000), "video resumes after camera on");
+
+        // C leaves: A and B drop their links to C; A<->B keeps going.
+        calls.remove(3L).close();
+        a.syncParticipants(Set.of(2L));
+        b.syncParticipants(Set.of(1L));
+        assertFalse(a.feeds().containsKey(3L));
+        long before = b.feeds().get(1L).frames();
+        Thread.sleep(1000);
+        assertTrue(b.feeds().get(1L).frames() > before, "A->B still flowing after C left");
+
+        // Camera disconnect (simulated by closing the capture track underneath): video stops with a message.
+        a.simulateCameraDisconnect();
+        assertTrue(waitFor(() -> a.message() != null && !a.cameraOn(), 5000), "camera loss detected: " + a.message());
+
+        for (VideoCall v : calls.values()) v.close();
+        calls.clear();
+        relay.shutdownNow();
+        assertTrue(waitFor(() -> webrtcThreads() <= threadsBefore, 5000), "WebRTC and video threads released, left: " + webrtcThreads());
     }
 }
