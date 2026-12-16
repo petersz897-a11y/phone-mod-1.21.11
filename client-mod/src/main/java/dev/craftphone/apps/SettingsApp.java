@@ -185,6 +185,8 @@ public final class SettingsApp extends PhoneApp {
         y += 19;
         ui.toggle(new Rect(c.x(), y, c.w(), 18), "Noise gate", s.noiseGate, () -> { s.noiseGate = !s.noiseGate; audioChanged(); });
         y += 21;
+        ui.toggle(new Rect(c.x(), y, c.w(), 18), "Echo cancellation", s.echoCancellation, () -> { s.echoCancellation = !s.echoCancellation; audioChanged(); });
+        y += 21;
         ui.toggle(new Rect(c.x(), y, c.w(), 18), "Push-to-talk", s.pushToTalk, () -> { s.pushToTalk = !s.pushToTalk; audioChanged(); });
         y += 21;
         if (s.pushToTalk) { y += ui.wrapped("Bind the key in Options > Controls > CraftPhone. It works while the phone is closed.", c.x(), y, c.w(), ui.theme.muted()) + 4; }
@@ -194,7 +196,7 @@ public final class SettingsApp extends PhoneApp {
             if (os.calls().active()) { message = "Finish your call first."; return; }
             dev.craftphone.voice.AudioEngine[] self = new dev.craftphone.voice.AudioEngine[1];
             // Loopback: your encoded voice is decoded and played back locally. Nothing leaves this computer.
-            self[0] = new dev.craftphone.voice.AudioEngine(new dev.craftphone.voice.AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, false, false),
+            self[0] = new dev.craftphone.voice.AudioEngine(new dev.craftphone.voice.AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, false, false, false),
                     (seq, opus, len) -> self[0].receive(-1, seq, java.util.Arrays.copyOf(opus, len)), null);
             micTest = self[0];
             micTest.start();
@@ -207,7 +209,7 @@ public final class SettingsApp extends PhoneApp {
             y += 10;
             if (micTest.error() != null) y += ui.wrapped(micTest.error(), c.x(), y, c.w(), ui.theme.danger()) + 2;
         }
-        y += ui.wrapped("Calls use Opus audio relayed by your CraftPhone server over the encrypted connection. Use headphones: there is no echo cancellation yet.", c.x(), y + 2, c.w(), ui.theme.muted());
+        y += ui.wrapped("Calls use Opus audio relayed by your CraftPhone server over the encrypted connection. Echo cancellation removes the call's own sound from your mic; Minecraft's sounds can still leak through, so headphones are best.", c.x(), y + 2, c.w(), ui.theme.muted());
         return y + 6;
     }
 

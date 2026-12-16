@@ -1,6 +1,6 @@
 # Known issues and limits
 
-- Voice calls have no echo cancellation: use headphones or the other person may hear themselves.
+- Echo cancellation is verified only in simulated rooms, not on real speakers yet. It removes the call's own sound, not Minecraft's game sounds or other apps (they are not its reference), so on speakers the other side can hear your game. Headphones remain best. If the speaker and mic threads drift apart (heavy lag spikes), it re-aligns within ~3 s, leaking some echo meanwhile.
 - Push-to-talk only works while the phone screen is closed (Minecraft only reports held keys during gameplay).
 - Minecraft's own sounds are not lowered during calls; use Call volume in Settings > Calls & audio.
 - Calls are relayed through your CraftPhone server (not peer-to-peer): audio is encrypted in transit with TLS but the server could technically read it. Not end-to-end encrypted.

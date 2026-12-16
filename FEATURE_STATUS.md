@@ -58,7 +58,8 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 ## Not built yet
 | Feature | Status | Why / what it needs |
 |---|---|---|
-| Echo cancellation, automatic gain control | Planned | Pure-Java audio has no AEC; use headphones. Next step: WebRTC's audio processing module (webrtc-java) in a helper process. |
+| Echo cancellation | Implemented, tested in simulation | Pure-Java adaptive filter with delay alignment and residual suppression; 40+ dB echo reduction in simulated rooms, local voice kept during double talk. Not yet tried by a person on real speakers. Cannot remove Minecraft's own sounds. |
+| Automatic gain control | Planned | |
 | Video calls | Planned | |
 | Minecraft audio ducking during calls | Planned | |
 | Embedded browser (JCEF / off-screen Chromium) | Planned | Needs a prototype for native packaging and off-screen rendering into a GUI texture. |

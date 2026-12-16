@@ -92,7 +92,7 @@ public final class CallManager {
     public void settingsChanged() { if (engine != null) engine.setOptions(options(os.settings())); }
 
     static AudioEngine.Options options(Settings s) {
-        return new AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, s.noiseGate, s.pushToTalk);
+        return new AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, s.noiseGate, s.pushToTalk, s.echoCancellation);
     }
 
     // ---- server events ----

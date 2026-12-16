@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0 - 2026-12-16
+- Echo cancellation for calls on speakers (pure Java, on by default, toggle in Settings > Calls & audio): frequency-domain adaptive filter (170 ms of room echo), foreground/background filters for double talk, automatic sound-card delay alignment up to 0.5 s, residual echo suppression. Adds 5 ms of latency.
+
 ## 0.2.0 - 2026-12-16
 - Voice calls: Phone app (recents, contacts), Call button in chats, incoming/in-call screen (also over the lock screen), in-game call and microphone indicator, mute, push-to-talk key, group calls up to 8.
 - Audio: Opus at 24 kbps with in-band error correction, jitter buffer with packet-loss concealment, adaptive noise gate, mic/speaker selection, call volume, microphone loopback test.

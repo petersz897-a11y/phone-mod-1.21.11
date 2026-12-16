@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 
 /**
- * Microphone capture -> noise gate -> Opus encode -> sender, and receiver -> per-speaker jitter buffer -> Opus decode
+ * Microphone capture -> echo canceller -> noise gate -> Opus encode -> sender, and receiver -> per-speaker jitter buffer -> Opus decode
  * -> mix -> speakers. 48 kHz mono, 20 ms frames. Runs on two daemon threads, never on Minecraft's render thread.
  * All audio lines are closed in stop().
  */
@@ -36,7 +36,7 @@ public final class AudioEngine {
 
     public interface PacketSink { void send(int seq, byte[] opus, int len); }
 
-    public record Options(String micDevice, String speakerDevice, float volume, boolean noiseGate, boolean pushToTalk) {}
+    public record Options(String micDevice, String speakerDevice, float volume, boolean noiseGate, boolean pushToTalk, boolean echoCancellation) {}
 
     private static final class Speaker {
         final JitterBuffer buffer = new JitterBuffer();
@@ -58,6 +58,7 @@ public final class AudioEngine {
     private TargetDataLine mic;
     private SourceDataLine out;
     private Thread captureThread, playbackThread;
+    private EchoCanceller aec;
 
     public AudioEngine(Options options, PacketSink sink, FrameSource testSource) {
         this.options = options;
@@ -89,6 +90,7 @@ public final class AudioEngine {
         if (running) return;
         running = true;
         error = null;
+        aec = new EchoCanceller();
         try {
             out = (SourceDataLine) AudioSystem.getMixer(find(options.speakerDevice())).getLine(new DataLine.Info(SourceDataLine.class, FORMAT));
             out.open(FORMAT, FRAME_BYTES * 4);
@@ -190,6 +192,7 @@ public final class AudioEngine {
                 got = n == FRAME_BYTES;
             } else { sleepFrame(); continue; }
             if (!got) continue;
+            aec.process(pcm, options.echoCancellation()); // always runs, so it stays converged if switched back on
             float rms = rms(pcm);
             micLevel = micLevel * 0.7f + Math.min(1f, rms * 4f) * 0.3f;
             boolean open = !options.noiseGate() || gate.open(rms);
@@ -209,7 +212,7 @@ public final class AudioEngine {
 
     // ---- playback ----
     private void playbackLoop() {
-        short[] frame = new short[FRAME];
+        short[] frame = new short[FRAME], played = new short[FRAME];
         int[] mix = new int[FRAME];
         byte[] bytes = new byte[FRAME_BYTES];
         long nextFrameAt = System.nanoTime();
@@ -234,9 +237,11 @@ public final class AudioEngine {
             }
             for (int i = 0; i < FRAME; i++) {
                 int v = Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, Math.round(mix[i] * vol)));
+                played[i] = (short) v;
                 bytes[2 * i] = (byte) v;
                 bytes[2 * i + 1] = (byte) (v >> 8);
             }
+            aec.playback(played); // the echo canceller's reference: exactly what the speakers get
             if (out != null && out.isOpen()) {
                 out.write(bytes, 0, FRAME_BYTES); // blocks: the sound card paces this loop
             } else {

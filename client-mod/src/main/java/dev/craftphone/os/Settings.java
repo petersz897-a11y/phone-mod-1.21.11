@@ -28,4 +28,5 @@ public final class Settings {
     public int callVolume = 100; // percent, 0..200
     public boolean noiseGate = true;
     public boolean pushToTalk = false;
+    public boolean echoCancellation = true;
 }

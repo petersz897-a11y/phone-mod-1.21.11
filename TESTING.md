@@ -2,7 +2,7 @@
 
 | Suite | Command | Result (2026-12-16) |
 |---|---|---|
-| Client unit tests (calculator, PIN hashing, links, text input, notifications, jitter buffer, Opus round trip, noise gate) | `cd client-mod; .\gradlew.bat test` | 13/13 pass |
+| Client unit tests (calculator, PIN hashing, links, text input, notifications, jitter buffer, Opus round trip, noise gate, echo canceller in 7 simulated-room scenarios + FFT) | `cd client-mod; .\gradlew.bat test` | 21/21 pass |
 | Client game test: real Minecraft 1.21.11 window, real keyboard input | `cd client-mod; .\gradlew.bat runClientGameTest` | 34/34 checks pass |
 | Client game test + live backend (chat and a real call) | start backend on 18080, then `.\gradlew.bat runClientGameTest -PtestBackend=http://localhost:18080` | 51/51 checks pass |
 | Backend two-user flow on H2 | `cd backend; .\gradlew.bat test` | 2/2 pass |

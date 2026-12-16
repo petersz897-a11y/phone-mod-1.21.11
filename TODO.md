@@ -1,6 +1,6 @@
 # TODO (in order)
 
-1. Echo cancellation and gain control for calls (WebRTC audio processing module, ideally in a helper process); Minecraft audio ducking.
+1. Real-speaker check of echo cancellation; automatic gain control; Minecraft audio ducking during calls.
 2. Two-client game test: run two Minecraft clients with separate run dirs against one backend.
 3. Embedded browser prototype (JCEF/MCEF-style off-screen rendering) in a separate process; keep the system-browser fallback.
 4. Windows Credential Manager for the refresh token.
