@@ -121,5 +121,21 @@ class VideoLogicTest {
             }
         }
         assertEquals(-1, TestPattern.decodeRgba(ByteBuffer.allocate(64 * 36 * 4), 64, 36), "no pattern in a black frame");
+        // Scaled down to the size of a tile on screen (as the renderer requests), the counter still reads.
+        int w = 1280, h = 720, cw = 640, ch = 360;
+        ByteBuffer y = ByteBuffer.allocate(w * h), u = ByteBuffer.allocate(cw * ch), v = ByteBuffer.allocate(cw * ch);
+        TestPattern.fillI420(y, w, u, cw, v, cw, w, h, 31337);
+        for (int[] t : new int[][]{{300, 168}, {427, 240}, {854, 480}, {146, 82}, {1920, 1080}}) {
+            ByteBuffer rgba = ByteBuffer.allocate(t[0] * t[1] * 4);
+            for (int ty = 0; ty < t[1]; ty++) for (int tx = 0; tx < t[0]; tx++) {
+                int sum = 0, n = 0; // box filter like libyuv's scaler
+                for (int sy = ty * h / t[1]; sy < Math.max(ty * h / t[1] + 1, (ty + 1) * h / t[1]); sy++)
+                    for (int sx = tx * w / t[0]; sx < Math.max(tx * w / t[0] + 1, (tx + 1) * w / t[0]); sx++) { sum += y.get(sy * w + sx) & 0xFF; n++; }
+                byte l = (byte) (sum / n);
+                int o = (ty * t[0] + tx) * 4;
+                rgba.put(o, l).put(o + 1, l).put(o + 2, l).put(o + 3, (byte) 255);
+            }
+            assertEquals(31337, TestPattern.decodeRgba(rgba, t[0], t[1]), "scaled to " + t[0] + "x" + t[1]);
+        }
     }
 }

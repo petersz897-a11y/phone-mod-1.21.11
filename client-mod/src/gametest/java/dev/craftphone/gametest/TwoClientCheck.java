@@ -111,6 +111,9 @@ final class TwoClientCheck {
                 check.accept(TwoClients.waitFor(ctx, () -> !PhoneOS.get().calls().active(), 100), "A hung up");
                 ctx.setScreen(() -> null);
 
+                // Video calls: synthetic pattern, group of three, then the real webcams.
+                new VideoCallCheck(ctx, sync, check, log).runA(bId, base);
+
                 // Status changes are seen by friends.
                 TwoClients.patchMe(ctx, "{\"status\":\"busy\"}");
                 ctx.waitTicks(10);

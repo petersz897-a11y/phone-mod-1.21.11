@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * Buffers move between the two threads through the slot and a free list, so each is owned by one thread at a time.
  */
 public final class VideoFeed {
-    /** Test runs set this to read the synthetic pattern's frame counter from received frames. */
+    /** Test runs set this to read the synthetic pattern's frame counter, and a content fingerprint, from received frames. */
     public static volatile boolean decodeTestPattern;
     public static final long STALL_NANOS = 1_000_000_000L;
 
@@ -26,7 +26,8 @@ public final class VideoFeed {
     private final ConcurrentLinkedQueue<ByteBuffer> free = new ConcurrentLinkedQueue<>();
     private volatile int maxWidth = 1280, maxHeight = 720;
     private volatile long frames, lastFrameNanos, seq;
-    private volatile int sourceWidth, sourceHeight, patternCounter = -1;
+    private volatile int sourceWidth, sourceHeight, patternCounter = -1, lastHash;
+    private volatile long contentChanges;
     private final long[] times = new long[32];
     private int timeIdx;
 
@@ -45,7 +46,12 @@ public final class VideoFeed {
             ByteBuffer out = take(tw * th * 4);
             VideoBufferConverter.convertFromI420(scaled != null ? scaled : src, out, FourCC.ABGR); // ABGR in libyuv = R,G,B,A bytes
             long now = System.nanoTime();
-            if (decodeTestPattern) patternCounter = TestPattern.decodeRgba(out, tw, th);
+            if (decodeTestPattern) {
+                patternCounter = TestPattern.decodeRgba(out, tw, th);
+                int hash = fingerprint(out, tw, th);
+                if (hash != lastHash) contentChanges++;
+                lastHash = hash;
+            }
             synchronized (times) { times[timeIdx++ % times.length] = now; }
             sourceWidth = src.getWidth();
             sourceHeight = src.getHeight();
@@ -75,6 +81,14 @@ public final class VideoFeed {
     public int sourceWidth() { return sourceWidth; }
     public int sourceHeight() { return sourceHeight; }
     public int patternCounter() { return patternCounter; }
+    /** Test probe: how many received frames differed from the previous one (a live camera's picture keeps changing). */
+    public long contentChanges() { return contentChanges; }
+
+    private static int fingerprint(ByteBuffer rgba, int w, int h) {
+        int hash = 1;
+        for (int i = 0; i < 64; i++) hash = hash * 31 + rgba.getInt((((i * 7919) % h) * w + (i * 104729) % w) * 4);
+        return hash;
+    }
 
     /** True once frames have arrived but none for a second: show "video paused", never the old picture as live. */
     public boolean stalled() { return frames > 0 && System.nanoTime() - lastFrameNanos > STALL_NANOS; }

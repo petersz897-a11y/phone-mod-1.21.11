@@ -88,6 +88,7 @@ final class ClientB {
             sync.put("b-in-call", "1");
             check.accept(TwoClients.waitFor(ctx, () -> !PhoneOS.get().calls().active(), 1200), "call ended for B when A hung up");
             ctx.setScreen(() -> null);
+            new VideoCallCheck(ctx, sync, check, log).runB(aId);
 
             String port = sync.await(ctx, "a-lan", 3000);
             check.accept(port != null, "A opened its world to LAN");
