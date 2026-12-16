@@ -24,3 +24,11 @@ craftphone:
   call-ring-seconds: 45
   # Mojang's session server, used only to confirm Minecraft account links (hasJoined).
   mojang-session-url: ${CRAFTPHONE_MOJANG_SESSION_URL:https://sessionserver.mojang.com}
+  # Video calls: WebRTC media goes peer-to-peer (mesh); this backend only relays signalling. See reports/video-calls.md.
+  video:
+    max-participants: ${CRAFTPHONE_VIDEO_MAX_PARTICIPANTS:4}
+    stun-urls: ${CRAFTPHONE_STUN_URLS:stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478}
+    # Optional TURN relay (coturn with use-auth-secret / static-auth-secret). Empty = STUN only.
+    turn-urls: ${CRAFTPHONE_TURN_URLS:}
+    turn-secret: ${CRAFTPHONE_TURN_SECRET:}
+    turn-ttl-seconds: ${CRAFTPHONE_TURN_TTL_SECONDS:21600}
