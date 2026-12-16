@@ -133,9 +133,10 @@ final class LiveScreenCheck {
         ctx.waitTicks(3);
         NativeImage after = texture("craftphone-33-texture-lock-notified");
         ctx.takeScreenshot("craftphone-33-live-lock-notified");
-        double card = diff(before, after, 8, 80, LiveScreen.W - 8, 106), bottom = diff(before, after, 0, 300, LiveScreen.W, 340);
-        check.accept(card > 0.3, String.format("notification card appears on the 3D phone's lock screen (%.0f%% of its area changed)", card * 100));
-        check.accept(bottom < 0.05, String.format("the rest of the lock screen stays the same (%.1f%% changed)", bottom * 100));
+        // The card is a dark translucent panel on a dark wallpaper: its text is what changes clearly.
+        double card = diff(before, after, 8, 80, LiveScreen.W - 8, 106), empty = diff(before, after, 0, 150, LiveScreen.W, 330);
+        check.accept(card > 0.05, String.format("notification card appears on the 3D phone's lock screen (%.1f%% of its pixels changed)", card * 100));
+        check.accept(empty < 0.01, String.format("the empty part of the lock screen stays the same (%.2f%% changed)", empty * 100));
 
         // Interaction on the raised phone: same display, real mouse.
         ctx.runOnClient(c -> { PhoneOS.get().unlock(null); PhoneOS.get().goHome(); PhoneOS.get().notifications().clear(); });
@@ -163,13 +164,30 @@ final class LiveScreenCheck {
         ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
         ctx.waitTicks(2);
         check.accept("calculator".equals(ctx.computeOnClient(c -> PhoneOS.get().currentId())), "a click beside the phone is ignored");
-        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
-        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        // Notes: click "+ New" on the 3D screen and type a note.
+        ctx.runOnClient(c -> PhoneOS.get().open("notes"));
+        ctx.waitTicks(3);
+        Rect add = ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen("+ New"));
+        check.accept(add != null, "Notes' + New button located on the 3D screen: " + add);
+        ctx.getInput().setCursorPos((add.cx() + 0.5) * scale, (add.cy() + 0.5) * scale);
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        ctx.getInput().typeChars("Typed on the 3D phone");
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("craftphone-36b-raised-notes-typed");
+        texture("craftphone-36b-texture-notes-typed");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE); // leave the text field
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE); // close the editor: saves
+        ctx.waitTicks(2);
+        check.accept(ctx.computeOnClient(c -> NotesApp.store().get().notes.stream().anyMatch(n -> n.text.equals("Typed on the 3D phone"))),
+                "note typed on the raised phone was saved");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE); // notes -> home
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE); // home -> back into the hand
         waitFor(() -> state() == PhoneHold.State.HELD, 20);
-        check.accept(state() == PhoneHold.State.HELD, "Escape twice: app, then back into the hand");
+        check.accept(state() == PhoneHold.State.HELD, "Escape: field, editor, app, then back into the hand");
 
         // Third person: only what the privacy setting allows.
-        ctx.runOnClient(c -> { PhoneOS.get().open("weather"); PhoneOS.get().touch(); PhoneOS.get().settings().thirdPersonScreen = "public"; c.options.setPerspective(Perspective.THIRD_PERSON_FRONT); });
+        ctx.runOnClient(c -> { PhoneOS.get().open("weather"); PhoneOS.get().touch(); PhoneOS.get().settings().thirdPersonScreen = "public"; c.options.setPerspective(Perspective.THIRD_PERSON_BACK); });
         ctx.waitTicks(6);
         check.accept(ctx.computeOnClient(c -> LiveScreen.shown() == PhoneDisplay.View.LIVE), "third person, public content, Weather: the live texture is shown");
         ctx.takeScreenshot("craftphone-37-third-person-public");
@@ -190,7 +208,10 @@ final class LiveScreenCheck {
         waitFor(() -> state() == PhoneHold.State.STORED, 20);
         ctx.waitTicks(50);
         check.accept(ctx.computeOnClient(c -> LiveScreen.target() == null), "put away: live screen texture released");
-        ctx.runOnClient(c -> { NotesApp.store().get().notes.removeIf(x -> x.id.equals("live-screen-note")); NotesApp.store().saveNow(); });
+        ctx.runOnClient(c -> {
+            NotesApp.store().get().notes.removeIf(x -> x.id.equals("live-screen-note") || x.text.equals("Typed on the 3D phone"));
+            NotesApp.store().saveNow();
+        });
         log.accept("live screen checks done");
     }
 

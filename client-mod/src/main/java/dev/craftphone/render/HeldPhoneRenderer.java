@@ -64,8 +64,8 @@ public final class HeldPhoneRenderer {
             m.pop();
         }
         m.push();
-        // Raised: centred, filling most of the view height (the hand is drawn with a fixed 70 degree field of view).
-        float openY = raised ? 0 : -0.12f, openZ = -0.45f;
+        // Raised: from near the top of the view down to just above the hotbar (the hand is drawn with a fixed 70 degree field of view).
+        float openY = raised ? RAISED_Y : -0.12f, openZ = -0.45f;
         float x = lerp(open, f * 0.27f + s.heldX, 0), y = lerp(open, -0.16f + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -0.6f + s.heldZ, openZ);
         m.translate(x, y, z);
         float rest = 1 - open;
@@ -79,8 +79,8 @@ public final class HeldPhoneRenderer {
         m.pop();
     }
 
-    /** Phone height (blocks, at 0.45 in front of the eye) when raised: about 88% of the view height. */
-    private static final float RAISED_HEIGHT = 0.555f;
+    /** Raised phone at 0.45 in front of the eye (view height there: 0.63): 78% of the view, centre 8% above the middle. */
+    private static final float RAISED_HEIGHT = 0.49f, RAISED_Y = 0.05f;
 
     /**
      * The local player's phone. Its screen shows the live texture (the real interface) when available: everything in
