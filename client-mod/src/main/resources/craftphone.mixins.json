@@ -5,6 +5,8 @@
   "client": [
     "ArmedEntityRenderStateMixin",
     "BipedEntityModelMixin",
+    "GameRendererMixin",
+    "GuiRendererMixin",
     "HeldItemRendererMixin",
     "MinecraftClientMixin"
   ],

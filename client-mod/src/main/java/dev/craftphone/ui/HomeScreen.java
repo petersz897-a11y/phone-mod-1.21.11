@@ -323,6 +323,7 @@ public final class HomeScreen {
 
     // ---------------------------------------------------------------- pointer handling
     private void register(Ui ui, String id, String source, Rect r) {
+        if (!HomeLayout.CLOCK.equals(id) && !HomeLayout.isFolder(id)) ui.mark("app:" + id, r);
         ui.onClick(r, () -> { if (ui.rightClick) { menuFor = id; selected = id; } }); // right-click menu (left clicks go to the pointer)
         ui.onPointer(r, new Ui.Pointer() {
             @Override public void press(double x, double y) {

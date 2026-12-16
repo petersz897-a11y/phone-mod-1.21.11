@@ -4,6 +4,7 @@ import dev.craftphone.hold.HeldPhoneController;
 import dev.craftphone.hold.PhoneCosmetics;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
+import dev.craftphone.render.LiveScreenPolicy;
 import dev.craftphone.ui.Gfx;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.Ui;
@@ -38,6 +39,8 @@ final class PhoneSettingsSection {
                 () -> s.screenBrightness = Math.min(100, s.screenBrightness + 10));
         ui.toggle(new Rect(x, y, w, 18), "Always-on display", s.alwaysOnDisplay, () -> { s.alwaysOnDisplay = !s.alwaysOnDisplay; os.saveSettings(); });
         y += 23;
+
+        y = liveScreen(ui, x, y, w, s, os);
 
         ui.muted("In your hand", x, y); y += 11;
         ui.button(new Rect(x, y, half, 15), "Main hand", s.phoneInMainHand, () -> { s.phoneInMainHand = true; os.saveSettings(); });
@@ -78,6 +81,33 @@ final class PhoneSettingsSection {
                 ? "This server runs the CraftPhone companion: the phone item works and other players see your phone."
                 : "No CraftPhone companion on this server: your phone is client-side. Players with CraftPhone and a linked Minecraft account still see it in your hand.";
         y += ui.wrapped(companion, x, y, w, ui.theme.muted()) + 4;
+        return y;
+    }
+
+    /** Live screen: the real interface on the 3D phone, its cost, and what third person shows. */
+    private static int liveScreen(Ui ui, int x, int y, int w, Settings s, PhoneOS os) {
+        ui.muted("Live screen", x, y); y += 11;
+        ui.toggle(new Rect(x, y, w, 18), "Real interface on the 3D phone", s.liveScreen, () -> { s.liveScreen = !s.liveScreen; os.saveSettings(); });
+        y += 21;
+        if (s.liveScreen) {
+            int k = LiveScreenPolicy.scale(s.liveScreenQuality);
+            ui.button(new Rect(x, y, w, 16), "Resolution: " + LiveScreenPolicy.QUALITIES.get(Math.max(0, Math.min(2, s.liveScreenQuality)))
+                    + " (" + LiveScreenPolicy.W * k + "x" + LiveScreenPolicy.H * k + ")", () -> { s.liveScreenQuality = (s.liveScreenQuality + 1) % 3; os.saveSettings(); });
+            y += 19;
+            ui.button(new Rect(x, y, w, 16), "Refresh rate: " + s.liveScreenFps + " per second", () -> {
+                int i = LiveScreenPolicy.RATES.indexOf(s.liveScreenFps);
+                s.liveScreenFps = LiveScreenPolicy.RATES.get((i + 1) % LiveScreenPolicy.RATES.size());
+                os.saveSettings();
+            });
+            y += 19;
+            ui.toggle(new Rect(x, y, w, 18), "Performance mode", s.liveScreenAdaptive, () -> { s.liveScreenAdaptive = !s.liveScreenAdaptive; os.saveSettings(); });
+            y += 21;
+            y += ui.wrapped("Lowers the refresh rate while the game runs slowly. Calls always refresh every frame.", x, y, w, ui.theme.muted()) + 3;
+        }
+        LiveScreenPolicy.Privacy privacy = LiveScreenPolicy.Privacy.of(s.thirdPersonScreen);
+        ui.button(new Rect(x, y, w, 16), "Third person shows: " + privacy.label, () -> { s.thirdPersonScreen = privacy.next().id; os.saveSettings(); });
+        y += 19;
+        y += ui.wrapped("Your F5 view and what other players are told about your screen. They never receive its picture.", x, y, w, ui.theme.muted()) + 4;
         return y;
     }
 

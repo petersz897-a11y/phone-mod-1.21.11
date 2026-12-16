@@ -1,0 +1,308 @@
+package dev.craftphone.render;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import dev.craftphone.CraftPhoneClient;
+import dev.craftphone.hold.HeldPhoneController;
+import dev.craftphone.os.PhoneOS;
+import dev.craftphone.os.Settings;
+import dev.craftphone.ui.PhoneDisplay;
+import dev.craftphone.ui.PhoneScreen;
+import dev.craftphone.ui.Rect;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.Framebuffer;
+import net.minecraft.client.gl.SimpleFramebuffer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.render.GuiRenderer;
+import net.minecraft.client.gui.render.state.GuiRenderState;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.command.OrderedRenderCommandQueueImpl;
+import net.minecraft.client.render.command.RenderDispatcher;
+import net.minecraft.client.render.fog.FogRenderer;
+import net.minecraft.client.texture.AbstractTexture;
+import net.minecraft.client.util.BufferAllocator;
+import net.minecraft.client.util.Window;
+import net.minecraft.resource.ResourceType;
+import net.minecraft.resource.SynchronousResourceReloader;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.GameMode;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.List;
+
+/**
+ * The 3D phone's live screen: the real {@link PhoneDisplay} rendered into an off-screen texture that the held phone's
+ * screen quad samples.
+ *
+ * <p>How it fits the 1.21.11 pipeline: GUI drawing only records into a {@link GuiRenderState}; a {@link GuiRenderer}
+ * later turns that into draws on the main framebuffer. We own a second pair. After the frame's own GUI pass
+ * ({@code GameRenderer.render} TAIL) we draw the display into our state and execute it with our renderer, whose
+ * output framebuffer, projection size and scissor scale are redirected to our {@link SimpleFramebuffer} by
+ * {@code GuiRendererMixin} (only while {@link #rendering}, only for our instance). The texture is therefore written
+ * strictly between frames: the main GUI pass is untouched, no pass reads the texture while it is written (no tearing),
+ * and the next frame's hand pass samples a complete picture. Our pass never draws a phone, and the phone renderer
+ * refuses the texture while {@link #isRendering()} (no recursion).
+ *
+ * <p>Interaction: the hand pass records where the screen quad lands in the window ({@link #recordQuad}); an open
+ * {@link PhoneScreen} maps the mouse through that projective quad onto the same display instance.
+ */
+public final class LiveScreen {
+    private LiveScreen() {}
+
+    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    public static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/live_screen");
+    public static final int W = LiveScreenPolicy.W, H = LiveScreenPolicy.H;
+    private static final int RELEASE_AFTER_TICKS = 40; // put away for 2 s: free the GPU memory
+    private static final float HAND_FOV = 70f;         // GameRenderer draws the hand with a fixed 70 degree projection
+
+    private static SimpleFramebuffer target;
+    private static GuiRenderer renderer;
+    private static GuiRenderState state;
+    private static BufferAllocator allocator;
+    private static RenderDispatcher dispatcher;
+    private static int scale;
+    private static boolean rendering, dirty = true, failed;
+    private static PhoneDisplay.View shown; // what the texture holds now; null = nothing valid
+    private static long lastRefresh;
+    private static int idleTicks;
+    private static final PhoneDisplay presentation = new PhoneDisplay(false); // privacy views (third person); never interactive
+
+    // where the screen quad was drawn, in window GUI coordinates
+    private static ScreenQuad quad;
+    private static long frame, quadFrame = -100;
+
+    // measurements
+    private static long frameStart, lastFrameEnd;
+    private static double frameMsEma = 16;
+    private static long statFrames, statRenderNanos, statRefreshes, statRefreshNanos;
+
+    public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(LiveScreen::tick);
+        // The raised phone is the interface: no crosshair over its screen.
+        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, old -> (ctx, counter) -> { if (!physical()) old.render(ctx, counter); });
+        ResourceLoader.get(ResourceType.CLIENT_RESOURCES).registerReloader(Identifier.of(CraftPhoneClient.MOD_ID, "live_screen"),
+                (SynchronousResourceReloader) manager -> release());
+    }
+
+    private static Settings settings() { return PhoneOS.get().settings(); }
+
+    // ---- what to show ----
+    /** Content for the own phone's screen quad this frame, or null when the live screen is off (old painter). */
+    public static LiveScreenPolicy.Content content(boolean firstPerson) {
+        if (!settings().liveScreen) return null;
+        if (firstPerson) return LiveScreenPolicy.Content.LIVE;
+        PhoneOS os = PhoneOS.get();
+        return LiveScreenPolicy.thirdPerson(LiveScreenPolicy.Privacy.of(settings().thirdPersonScreen), os.locked(), os.currentId(), os.calls().active());
+    }
+
+    private static PhoneDisplay.View view(LiveScreenPolicy.Content c) {
+        return c == null ? null : switch (c) {
+            case LIVE -> PhoneDisplay.View.LIVE;
+            case LOCK -> PhoneDisplay.View.LOCK;
+            case HOME -> PhoneDisplay.View.HOME;
+            default -> null;
+        };
+    }
+
+    /** Whether the texture currently holds this content and may be drawn. */
+    public static boolean holds(LiveScreenPolicy.Content c) {
+        PhoneDisplay.View v = view(c);
+        return v != null && v == shown && target != null && !rendering;
+    }
+
+    public static boolean isRendering() { return rendering; }
+
+    /** The held phone is raised in front of the camera when open (instead of handing over to the flat 2D phone). */
+    public static boolean raised() { return settings().liveScreen; }
+
+    /** True when the open phone is used through the 3D phone: first person, hand visible, screen quad seen just now. */
+    public static boolean physical() {
+        MinecraftClient c = MinecraftClient.getInstance();
+        if (!settings().liveScreen || c.world == null || c.player == null || c.options.hudHidden || !c.options.getPerspective().isFirstPerson()) return false;
+        if (c.interactionManager != null && c.interactionManager.getCurrentGameMode() == GameMode.SPECTATOR) return false;
+        return HeldPhoneController.get().hold().visible() && quad != null && frame - quadFrame <= 2;
+    }
+
+    public static void markDirty() { dirty = true; }
+
+    // ---- projection and mouse mapping ----
+    /**
+     * Called by the first-person phone renderer with the pose of the phone and the screen quad's corners (phone space,
+     * y up). The hand is drawn with a fixed 70 degree perspective and the model-view set by GameRenderer.renderHand.
+     */
+    public static void recordQuad(Matrix4f pose, float x0, float y0, float x1, float y1, float z) {
+        Window w = MinecraftClient.getInstance().getWindow();
+        Matrix4f mvp = new Matrix4f().perspective((float) Math.toRadians(HAND_FOV), (float) w.getFramebufferWidth() / w.getFramebufferHeight(), 0.05f, 100f)
+                .mul(RenderSystem.getModelViewMatrix()).mul(pose);
+        double[] p = new double[8];
+        float[][] corners = {{x0, y1}, {x1, y1}, {x1, y0}, {x0, y0}}; // display TL, TR, BR, BL
+        for (int i = 0; i < 4; i++) {
+            Vector4f v = new Vector4f(corners[i][0], corners[i][1], z, 1).mul(mvp);
+            if (v.w <= 1e-6f) return; // behind the camera
+            p[i * 2] = (v.x / v.w * 0.5 + 0.5) * w.getScaledWidth();
+            p[i * 2 + 1] = (0.5 - v.y / v.w * 0.5) * w.getScaledHeight();
+        }
+        quad = new ScreenQuad(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
+        quadFrame = frame;
+    }
+
+    /** Window GUI point to display coordinates, or null when it is not on the 3D screen. */
+    public static double[] toDisplay(double x, double y) {
+        if (quad == null) return null;
+        double[] uv = quad.toUnit(x, y);
+        if (uv == null || uv[0] < 0 || uv[0] > 1 || uv[1] < 0 || uv[1] > 1) return null;
+        return new double[]{uv[0] * W, uv[1] * H};
+    }
+
+    /** Display rectangle to its bounding box in window GUI coordinates. */
+    public static Rect toWindow(Rect r) {
+        if (quad == null) return r;
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (double[] c : new double[][]{{r.x(), r.y()}, {r.right(), r.y()}, {r.right(), r.bottom()}, {r.x(), r.bottom()}}) {
+            double[] p = quad.toWindow(c[0] / W, c[1] / H);
+            minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+        }
+        return new Rect((int) Math.round(minX), (int) Math.round(minY), (int) Math.round(maxX - minX), (int) Math.round(maxY - minY));
+    }
+
+    // ---- per frame (GameRendererMixin) ----
+    public static void beginFrame() { frameStart = System.nanoTime(); }
+
+    public static void endFrame(FogRenderer fog) {
+        long now = System.nanoTime();
+        statFrames++;
+        statRenderNanos += now - frameStart;
+        if (lastFrameEnd != 0) frameMsEma += ((now - lastFrameEnd) / 1e6 - frameMsEma) * 0.1;
+        lastFrameEnd = now;
+        frame++;
+        PhoneDisplay.View v = wanted();
+        if (v == null) return;
+        Settings s = settings();
+        long interval = LiveScreenPolicy.intervalNanos(s.liveScreenFps, s.liveScreenAdaptive, frameMsEma, PhoneOS.get().calls().active());
+        if (!dirty && v == shown && now - lastRefresh < interval && LiveScreenPolicy.scale(s.liveScreenQuality) == scale) return;
+        refresh(v, fog);
+        lastRefresh = now;
+        statRefreshes++;
+        statRefreshNanos += System.nanoTime() - now;
+    }
+
+    /** The view the texture should hold for the next frame, or null when no refresh is needed. */
+    private static PhoneDisplay.View wanted() {
+        MinecraftClient c = MinecraftClient.getInstance();
+        HeldPhoneController ctl = HeldPhoneController.get();
+        if (!settings().liveScreen || c.world == null || c.player == null || !ctl.hold().visible() || failed) return null;
+        if (ctl.wake(1) <= 0.01f) return null; // asleep: the painter shows black or the always-on clock
+        PhoneDisplay.View v = view(content(c.options.getPerspective().isFirstPerson()));
+        // The flat 2D phone is showing the live display: it owns its hit regions this frame.
+        if (v == PhoneDisplay.View.LIVE && c.currentScreen instanceof PhoneScreen && !physical()) return null;
+        return v;
+    }
+
+    private static void refresh(PhoneDisplay.View v, FogRenderer fog) {
+        MinecraftClient c = MinecraftClient.getInstance();
+        ensure(c);
+        int mx = -1, my = -1;
+        if (v == PhoneDisplay.View.LIVE && c.currentScreen instanceof PhoneScreen && physical()) {
+            double[] p = toDisplay(c.mouse.getScaledX(c.getWindow()), c.mouse.getScaledY(c.getWindow()));
+            if (p != null) { mx = (int) p[0]; my = (int) p[1]; }
+        }
+        PhoneDisplay display = v == PhoneDisplay.View.LIVE ? PhoneDisplay.live() : presentation;
+        rendering = true;
+        try {
+            state.clear();
+            DrawContext ctx = new DrawContext(c, state, mx, my);
+            display.render(ctx, new Rect(0, 0, W, H), mx, my, v);
+            RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorAttachment(), 0xFF000000);
+            renderer.render(fog.getFogBuffer(FogRenderer.FogType.NONE));
+            renderer.incrementFrame();
+            shown = v;
+            dirty = false;
+        } catch (RuntimeException e) {
+            // Never take the game down for the phone's screen: fall back to the simple painter.
+            LOG.error("[CraftPhone] Live screen failed; using the simple screen until the phone is put away", e);
+            failed = true;
+            shown = null;
+            state.clear();
+        } finally {
+            rendering = false;
+        }
+    }
+
+    private static void ensure(MinecraftClient c) {
+        int k = LiveScreenPolicy.scale(settings().liveScreenQuality);
+        if (target != null && k == scale) return;
+        release();
+        scale = k;
+        target = new SimpleFramebuffer("CraftPhone live screen", W * k, H * k, false);
+        state = new GuiRenderState();
+        allocator = new BufferAllocator(1536);
+        VertexConsumerProvider.Immediate immediate = VertexConsumerProvider.immediate(allocator);
+        OrderedRenderCommandQueueImpl queue = new OrderedRenderCommandQueueImpl();
+        dispatcher = new RenderDispatcher(queue, c.getBlockRenderManager(), immediate, c.getAtlasManager(),
+                c.getBufferBuilders().getOutlineVertexConsumers(), c.getBufferBuilders().getEffectVertexConsumers(), c.textRenderer);
+        renderer = new GuiRenderer(state, immediate, queue, dispatcher, List.of());
+        c.getTextureManager().registerTexture(TEXTURE, new LiveTexture(target));
+        shown = null;
+    }
+
+    /** Frees the texture and renderer (put away, live screen turned off, resource reload). Calls are unaffected. */
+    public static void release() {
+        if (target == null) return;
+        MinecraftClient.getInstance().getTextureManager().destroyTexture(TEXTURE);
+        renderer.close();
+        dispatcher.close();
+        allocator.close();
+        target.delete();
+        target = null;
+        renderer = null;
+        dispatcher = null;
+        allocator = null;
+        state = null;
+        shown = null;
+        dirty = true;
+    }
+
+    private static void tick(MinecraftClient c) {
+        boolean inUse = settings().liveScreen && c.world != null && HeldPhoneController.get().hold().visible();
+        if (inUse) { idleTicks = 0; return; }
+        failed = false; // try again next time the phone is taken out
+        if (target != null && ++idleTicks > RELEASE_AFTER_TICKS) release();
+    }
+
+    // ---- GuiRendererMixin: redirects only our renderer, only during our pass ----
+    public static Framebuffer targetFor(Object guiRenderer) { return rendering && guiRenderer == renderer ? target : null; }
+
+    /** Texture pixels per GUI unit for our renderer during our pass, else 0 (leave vanilla alone). */
+    public static int scaleFor(Object guiRenderer) { return rendering && guiRenderer == renderer ? scale : 0; }
+
+    // ---- test and diagnostics access ----
+    public static Framebuffer target() { return target; }
+    public static PhoneDisplay.View shown() { return shown; }
+    public static double frameMsEma() { return frameMsEma; }
+
+    /** Frames, average GameRenderer.render CPU ms (without the refresh), refreshes, average refresh ms. */
+    public static double[] stats() {
+        return new double[]{statFrames, statFrames == 0 ? 0 : statRenderNanos / 1e6 / statFrames,
+                statRefreshes, statRefreshes == 0 ? 0 : statRefreshNanos / 1e6 / statRefreshes};
+    }
+
+    public static void resetStats() { statFrames = statRenderNanos = statRefreshes = statRefreshNanos = 0; }
+
+    /** The framebuffer's colour texture under {@link #TEXTURE}, so render layers can sample it. Owned by the framebuffer. */
+    private static final class LiveTexture extends AbstractTexture {
+        LiveTexture(SimpleFramebuffer fb) {
+            glTexture = fb.getColorAttachment();
+            glTextureView = fb.getColorAttachmentView();
+            sampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR);
+        }
+
+        @Override public void close() { glTexture = null; glTextureView = null; } // the framebuffer frees them
+    }
+}

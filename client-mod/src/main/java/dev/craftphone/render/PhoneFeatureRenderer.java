@@ -60,7 +60,7 @@ public final class PhoneFeatureRenderer extends FeatureRenderer<PlayerEntityRend
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180));
         m.translate(0, 0.09f, 0);
         m.scale(THIRD_PERSON_SCALE, THIRD_PERSON_SCALE, THIRD_PERSON_SCALE);
-        if (h.local()) HeldPhoneRenderer.drawPhone(m, q, light, PhoneOS.get().settings(), HeldPhoneController.get().snapshot());
+        if (h.local()) HeldPhoneRenderer.drawOwnPhone(m, q, light, false);
         else HeldPhoneRenderer.drawOtherPhone(m, q, light, h.screenOn());
         m.pop();
     }
