@@ -151,12 +151,11 @@ public final class PhoneMesh {
                 new Ring(0, -0.0005f, 1, 0, 0xFFB8BCC4, Mat.PLAIN, 0),
                 new Ring(0, 0.0006f, 1, 0, 0xFFD5D8DE, Mat.PLAIN, 0)), 0, null, 0, Mat.PLAIN, 0xFFF3EACB);
         if (!model.rugged()) b.plate(back.at(mx + q * 1.1f, my - q * 1.1f, bh + 0.0002f), cs * 0.035f, cs * 0.035f, 3, 0, Mat.PLAIN, BLACK); // microphone
-        // Logo: a small 2x2 block mark in brushed metal.
-        float s = w * 0.04f, gap = w * 0.008f, ly = -model.height() * 0.06f;
-        for (int i = 0; i < 4; i++) {
-            float ox = (i % 2 == 0 ? -1 : 1) * (s + gap) / 2, oy = (i < 2 ? 1 : -1) * (s + gap) / 2;
-            b.plate(back.at(ox, ly + oy, 0.0003f), s / 2, s / 2, 2, s * 0.18f, Mat.FRAME, gray(i == 1 ? 1f : 0.85f));
-        }
+        // Logo: a small brushed-metal ring with a dot beside it (an abstract mark, no brand).
+        float gr = w * 0.045f, ly = -model.height() * 0.06f;
+        b.sweep(back.at(0, ly, 0.0003f), Outline.roundedRect(gr, gr, gr, 5, 0), List.of(new Ring(0, 0, 0, 1, gray(0.95f), Mat.FRAME, 0),
+                new Ring(-gr * 0.28f, 0, 0, 1, gray(0.95f), Mat.FRAME, 0)), 0, null, 0, null, 0);
+        b.plate(back.at(gr * 0.95f, ly + gr * 0.95f, 0.0003f), gr * 0.22f, gr * 0.22f, 2, 0, Mat.FRAME, gray(1f));
         if (model.rugged()) {
             float sr = w * 0.018f, in = model.radius() * 0.75f;
             for (int i = 0; i < 4; i++) {

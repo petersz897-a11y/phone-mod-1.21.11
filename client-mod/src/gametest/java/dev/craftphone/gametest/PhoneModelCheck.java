@@ -7,11 +7,15 @@ import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
 import dev.craftphone.render.HeldPhoneRenderer;
 import dev.craftphone.render.LiveScreen;
+import dev.craftphone.render.PhoneFeatureRenderer;
 import dev.craftphone.render.PhoneMesh;
 import dev.craftphone.ui.PhoneScreen;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.option.Perspective;
 import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.function.BiConsumer;
@@ -110,23 +114,47 @@ final class PhoneModelCheck {
 
         // Third person, camera in front and close: the back of the phone with its camera module faces it.
         double distance = ctx.computeOnClient(c -> c.player.getAttributeInstance(EntityAttributes.CAMERA_DISTANCE).getBaseValue());
+        int fov = ctx.computeOnClient(c -> c.options.getFov().getValue());
         ctx.runOnClient(c -> {
-            c.player.getAttributeInstance(EntityAttributes.CAMERA_DISTANCE).setBaseValue(1.4);
-            c.player.setPitch(-20);
+            c.player.getAttributeInstance(EntityAttributes.CAMERA_DISTANCE).setBaseValue(1.6);
+            c.player.setPitch(-15); // looking up a little: the front camera looks down at the hand
+            c.options.getFov().setValue(70);
+            c.options.hudHidden = true;
             c.options.setPerspective(Perspective.THIRD_PERSON_FRONT);
         });
+        check.accept(ctx.computeOnClient(c -> {
+            var st = new net.minecraft.client.render.entity.state.PlayerEntityRenderState();
+            st.id = c.player.getId();
+            return PhoneFeatureRenderer.holding(st) != null;
+        }), "third person: the player is seen holding the phone (state " + state() + ")");
         for (String[] l : looks) {
             style(l[0], Integer.parseInt(l[1]), l[2]);
             ctx.waitTicks(4);
             ctx.takeScreenshot("craftphone-47-third-front-" + l[0]);
         }
-        ctx.runOnClient(c -> { c.options.setPerspective(Perspective.THIRD_PERSON_BACK); c.player.setPitch(20); });
+        // Others see it the right way round: upright, screen towards the holder's face (back towards this camera).
+        float[] pose = ctx.computeOnClient(c -> {
+            Matrix4f mm = PhoneFeatureRenderer.lastPose;
+            Vector3f up = mm.transformDirection(new Vector3f(0, 1, 0)).normalize(), screen = mm.transformDirection(new Vector3f(0, 0, 1)).normalize();
+            Vec3d look = c.player.getRotationVector();
+            return new float[]{up.y, (float) (screen.x * look.x + screen.y * look.y + screen.z * look.z)};
+        });
+        check.accept(pose[0] > 0.7f && pose[1] < -0.5f, String.format("third person: phone upright (up.y %.2f), screen faces the holder (%.2f)", pose[0], pose[1]));
+        // Head turned (the body stays): the camera swings round to see the back and side of the phone at an angle.
+        float yaw = ctx.computeOnClient(c -> c.player.getYaw());
+        ctx.runOnClient(c -> { c.player.setYaw(yaw + 40); c.player.setHeadYaw(yaw + 40); });
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("craftphone-47-third-front-oblique-rugged");
+        ctx.runOnClient(c -> { c.player.setYaw(yaw); c.player.setHeadYaw(yaw); });
+        ctx.runOnClient(c -> c.options.setPerspective(Perspective.THIRD_PERSON_BACK));
         style("classic", 0, "none");
         ctx.waitTicks(4);
         ctx.takeScreenshot("craftphone-48-third-back-classic");
         ctx.runOnClient(c -> {
             c.player.getAttributeInstance(EntityAttributes.CAMERA_DISTANCE).setBaseValue(distance);
+            c.options.getFov().setValue(fov);
             c.player.setPitch(0);
+            c.options.hudHidden = false;
             c.options.setPerspective(Perspective.FIRST_PERSON);
         });
 

@@ -45,22 +45,22 @@ public final class PhoneTextures {
     static int[] casePixels(String pattern) {
         int[] px = new int[SIZE * SIZE];
         Random r = new Random(pattern.hashCode());
-        float[][] cells = cellPoints(r, 8); // leather pebbles
+        float[][] cells = cellPoints(r, 4); // leather pebbles
         for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) px[y * SIZE + x] = gray(shade(pattern, x, y, r, cells));
         return px;
     }
 
     private static int shade(String pattern, int x, int y, Random r, float[][] cells) {
         return switch (pattern) {
-            case "carbon" -> { // 2x2 twill: tows 8 px wide, rounded across, alternating direction
-                int cx = x / 8, cy = y / 8;
+            case "carbon" -> { // 2x2 twill: tows 4 px wide, rounded across, alternating direction
+                int cx = x / 4, cy = y / 4;
                 boolean horizontal = Math.floorMod(cx + cy, 4) < 2;
-                double across = horizontal ? (y % 8 + 0.5) / 8 : (x % 8 + 0.5) / 8;
-                yield (horizontal ? 92 : 64) + (int) (50 * Math.sin(Math.PI * across)) + r.nextInt(5);
+                double across = horizontal ? (y % 4 + 0.5) / 4 : (x % 4 + 0.5) / 4;
+                yield (horizontal ? 96 : 70) + (int) (44 * Math.sin(Math.PI * across)) + r.nextInt(5);
             }
             case "leather" -> { // pebbled grain: creases where two pebbles meet
                 double[] f = worley(x, y, cells);
-                yield 170 + (int) (Math.min(1, (f[1] - f[0]) / 3.5) * 60) + r.nextInt(9) - 4;
+                yield 192 + (int) (Math.min(1, (f[1] - f[0]) / 1.6) * 38) + r.nextInt(9) - 4;
             }
             case "grid" -> (x % 16 < 2 || y % 16 < 2) ? 150 : 236 + r.nextInt(4);
             case "stripes" -> (x >= 48 && x < 58) || (x >= 70 && x < 80) ? 252 : (x == 47 || x == 58 || x == 69 || x == 80) ? 120 : 165;
