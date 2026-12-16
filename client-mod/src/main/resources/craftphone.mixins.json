@@ -8,7 +8,9 @@
     "GameRendererMixin",
     "GuiRendererMixin",
     "HeldItemRendererMixin",
-    "MinecraftClientMixin"
+    "MinecraftClientMixin",
+    "PushToTalkInputMixin",
+    "PushToTalkMouseMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

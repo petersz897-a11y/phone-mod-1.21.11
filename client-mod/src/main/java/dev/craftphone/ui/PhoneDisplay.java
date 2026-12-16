@@ -59,6 +59,9 @@ public final class PhoneDisplay {
 
     public void blur() { ui.focus(null); }
 
+    /** Whether a text field on the phone has keyboard focus (push-to-talk is ignored while typing). */
+    public boolean typing() { return ui.focused() != null; }
+
     public void render(DrawContext ctx, Rect screen, int mx, int my, View view) {
         Theme t = os.theme();
         boolean live = view == View.LIVE;

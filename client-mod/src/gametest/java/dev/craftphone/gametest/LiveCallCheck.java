@@ -135,6 +135,8 @@ final class LiveCallCheck {
         check.accept(packets >= 35 && wrongSender == 0, "friend received the phone's audio (" + packets + " packets in 1 s)");
         check.accept(rms > 2000, "friend decoded a real signal from the phone (RMS " + Math.round(rms) + ")");
 
+        new PushToTalkCheck(ctx, check, log, heard).run();
+
         // Mute: the phone stops sending and the server stops forwarding.
         ctx.runOnClient(c -> PhoneOS.get().calls().toggleMute());
         ctx.waitTicks(10);

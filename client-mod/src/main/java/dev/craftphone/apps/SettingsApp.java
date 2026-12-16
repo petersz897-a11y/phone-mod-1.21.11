@@ -196,7 +196,20 @@ public final class SettingsApp extends PhoneApp {
         y += 21;
         ui.toggle(new Rect(c.x(), y, c.w(), 18), "Push-to-talk", s.pushToTalk, () -> { s.pushToTalk = !s.pushToTalk; audioChanged(); });
         y += 21;
-        if (s.pushToTalk) { y += ui.wrapped("Bind the key in Options > Controls > CraftPhone. It works while the phone is closed.", c.x(), y, c.w(), ui.theme.muted()) + 4; }
+        if (s.pushToTalk) {
+            int half = (c.w() - 4) / 2;
+            ui.button(new Rect(c.x(), y, half, 15), "Hold to talk", !"toggle".equals(s.pushToTalkMode), () -> { s.pushToTalkMode = "hold"; os.saveSettings(); });
+            ui.button(new Rect(c.x() + half + 4, y, half, 15), "Toggle", "toggle".equals(s.pushToTalkMode), () -> { s.pushToTalkMode = "toggle"; os.saveSettings(); });
+            y += 18;
+            ui.toggle(new Rect(c.x(), y, c.w(), 18), "Also in other menus", s.pushToTalkInOtherScreens, () -> { s.pushToTalkInOtherScreens = !s.pushToTalkInOtherScreens; os.saveSettings(); });
+            y += 21;
+            var k = dev.craftphone.voice.PushToTalk.key();
+            String keyName = k == null || k.isUnbound() ? "not bound yet" : k.getBoundKeyLocalizedText().getString();
+            y += ui.wrapped("Key: " + keyName + " (Options > Controls > CraftPhone; mouse buttons work too). Works with the phone open; ignored while you type.", c.x(), y, c.w(), ui.theme.muted()) + 4;
+            dev.craftphone.voice.PushToTalk.recheckConflict();
+            String conflict = dev.craftphone.voice.PushToTalk.conflict();
+            if (conflict != null) y += ui.wrapped(conflict, c.x(), y, c.w(), ui.theme.danger()) + 4;
+        }
         boolean testing = micTest != null && micTest.running();
         ui.button(new Rect(c.x(), y, c.w(), 16), testing ? "Stop microphone test" : "Test microphone (hear yourself)", testing ? false : true, () -> {
             if (micTest != null && micTest.running()) { micTest.stop(); micTest = null; return; }

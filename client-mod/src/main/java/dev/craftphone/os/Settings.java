@@ -55,5 +55,7 @@ public final class Settings {
     public int callVolume = 100; // percent, 0..200
     public boolean noiseGate = true;
     public boolean pushToTalk = false;
+    public String pushToTalkMode = "hold"; // hold | toggle
+    public boolean pushToTalkInOtherScreens = true; // also while inventories/menus are open (never while typing)
     public boolean echoCancellation = true;
 }

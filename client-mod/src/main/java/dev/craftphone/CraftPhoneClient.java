@@ -45,7 +45,8 @@ public final class CraftPhoneClient implements ClientModInitializer {
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_M, category)); // P is vanilla's Social Interactions key
         pushToTalkKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.push_to_talk",
                 InputUtil.Type.KEYSYM, InputUtil.UNKNOWN_KEY.getCode(), category)); // unbound until the player picks a key
-        PhoneOS.get().calls().setPushToTalk(() -> pushToTalkKey.isPressed());
+        dev.craftphone.voice.PushToTalk.init(pushToTalkKey); // read from GLFW every tick, so it also works with the phone open
+        PhoneOS.get().calls().setPushToTalk(dev.craftphone.voice.PushToTalk::talking);
         HeldPhoneController.get().setKeys(toggleKey,
                 register("key.craftphone.hold", GLFW.GLFW_KEY_H, category),
                 register("key.craftphone.close", InputUtil.UNKNOWN_KEY.getCode(), category),
@@ -81,6 +82,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
     }
 
     private static void onEndTick(MinecraftClient client) {
+        dev.craftphone.voice.PushToTalk.tick(client);
         // Keys (open, hold, interact) are read by the controller, only during gameplay: never from chat or other screens.
         HeldPhoneController.get().tick(client);
         dev.craftphone.apps.ClockApp.tickTimers();
