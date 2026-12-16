@@ -242,21 +242,23 @@ public final class VideoCall implements AutoCloseable {
     private void sample() {
         try {
             transport.refreshStats();
+            transport.watchdog();
             Map<Long, VideoTransport.LinkStats> stats = transport.stats();
             QualityController q = quality;
             if (q != null && !stats.isEmpty()) {
                 double avail = Double.NaN, loss = 0, rtt = 0, dec = -1, exp = -1, sendFps = 0;
-                boolean cpu = false;
+                boolean cpu = false, bw = false;
                 for (VideoTransport.LinkStats s : stats.values()) {
                     if (!Double.isNaN(s.availableOutBps())) avail = Double.isNaN(avail) ? s.availableOutBps() : Math.min(avail, s.availableOutBps());
                     loss = Math.max(loss, s.packetLoss());
                     rtt = Math.max(rtt, s.rttMs());
                     cpu |= "cpu".equals(s.qualityLimitation());
+                    bw |= "bandwidth".equals(s.qualityLimitation());
                     sendFps = Math.max(sendFps, s.sendFps());
                     if (s.framesReceivedPerSec() > 5) { dec = dec < 0 ? s.framesDecodedPerSec() : Math.min(dec, s.framesDecodedPerSec()); exp = Math.max(exp, s.framesReceivedPerSec()); }
                 }
                 double frameMs = cfg.minecraftFrameMs() == null ? 0 : cfg.minecraftFrameMs().getAsDouble();
-                QualityController.Decision before = decision, now = q.update(new QualityController.Sample(avail, loss, rtt, cpu, sendFps, dec, exp, frameMs));
+                QualityController.Decision before = decision, now = q.update(new QualityController.Sample(avail, bw, loss, rtt, cpu, sendFps, dec, exp, frameMs));
                 decision = now;
                 if (before == null || before.level() != now.level() || before.maxBitratePerSender() != now.maxBitratePerSender() || ++tick % 5 == 0)
                     transport.apply(now, codec);

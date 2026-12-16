@@ -12,7 +12,7 @@ import java.util.List;
  */
 public final class QualityController {
     /** One stats sample. Use NaN / -1 for unknown values. */
-    public record Sample(double availableOutgoingBps, double packetLoss, double rttMs, boolean cpuLimited,
+    public record Sample(double availableOutgoingBps, boolean bandwidthLimited, double packetLoss, double rttMs, boolean cpuLimited,
                          double sendFps, double decodeFps, double expectedDecodeFps, double minecraftFrameMs) {}
 
     /** What to send: the ladder level and the encoding limits for every sender. */
@@ -73,7 +73,9 @@ public final class QualityController {
         boolean slowGame = s.minecraftFrameMs() > SLOW_GAME_MS;
         slowGameStreak = slowGame ? slowGameStreak + 1 : 0;
         String bad = null;
-        if (!Double.isNaN(s.availableOutgoingBps()) && s.availableOutgoingBps() > 0 && s.availableOutgoingBps() < need(level) * 0.8) bad = "bandwidth";
+        // The estimate only grows while we send, so a low estimate alone is not a reason to step down (it would never
+        // ramp up); the encoder reporting a bandwidth limit while the estimate is well under the target is.
+        if (s.bandwidthLimited() && (Double.isNaN(s.availableOutgoingBps()) || s.availableOutgoingBps() < need(level) * 0.8)) bad = "bandwidth";
         else if (s.packetLoss() > 0.08) bad = "packet loss";
         else if (s.rttMs() > 500) bad = "latency";
         else if (s.cpuLimited()) bad = "encoder CPU";
@@ -93,8 +95,9 @@ public final class QualityController {
             reason = bad;
             return;
         }
-        boolean headroom = level < max && (Double.isNaN(s.availableOutgoingBps()) || s.availableOutgoingBps() <= 0
-                ? s.packetLoss() < 0.01 : s.availableOutgoingBps() > need(level + 1) * 1.3);
+        // Probe up only from a clean, unconstrained state: no bandwidth limit, and the estimate covers this level.
+        boolean headroom = level < max && !s.bandwidthLimited() && s.packetLoss() < 0.01
+                && (Double.isNaN(s.availableOutgoingBps()) || s.availableOutgoingBps() >= need(level) * 0.9);
         boolean clean = bad == null && s.packetLoss() < 0.02 && s.rttMs() < 300 && !slowGame;
         goodStreak = clean && headroom ? goodStreak + 1 : 0;
         if (goodStreak >= upBackoff && cooldown == 0) {

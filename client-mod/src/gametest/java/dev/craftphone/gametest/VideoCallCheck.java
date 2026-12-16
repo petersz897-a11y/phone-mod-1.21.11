@@ -91,13 +91,12 @@ final class VideoCallCheck {
         return n;
     }
 
-    boolean participantMuted(long uid) {
-        return ctx.computeOnClient(c -> {
-            JsonObject call = PhoneOS.get().calls().call();
-            if (call == null) return false;
-            for (JsonElement p : call.getAsJsonArray("participants")) if (p.getAsJsonObject().getAsJsonObject("user").get("id").getAsLong() == uid) return p.getAsJsonObject().get("muted").getAsBoolean();
-            return false;
-        });
+    /** Runs on the client thread (inside waitFor). */
+    static boolean participantMuted(long uid) {
+        JsonObject call = PhoneOS.get().calls().call();
+        if (call == null) return false;
+        for (JsonElement p : call.getAsJsonArray("participants")) if (p.getAsJsonObject().getAsJsonObject("user").get("id").getAsLong() == uid) return p.getAsJsonObject().get("muted").getAsBoolean();
+        return false;
     }
 
     double averageFps(int seconds) {

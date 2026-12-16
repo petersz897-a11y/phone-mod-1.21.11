@@ -59,10 +59,11 @@ final class MeshTransport implements VideoTransport {
         final long uid;
         final String sid = UUID.randomUUID().toString().substring(0, 8);
         volatile String remoteSid;
-        volatile boolean described;
+        volatile boolean described, wasConnected;
         final Peer peer;
         final Sender sender;
         volatile LinkStats stats = LinkStats.NONE;
+        final long createdAt = System.nanoTime();
         long lastDecoded = -1, lastReceived = -1, lastNanos;
 
         Link(long uid) {
@@ -78,7 +79,7 @@ final class MeshTransport implements VideoTransport {
             peer.onTrack(t -> { if (t.kind() == MediaKind.VIDEO) t.asVideo().onFrame(FrameDelivery.LATEST, feed::accept); });
             peer.onStateChange(s -> {
                 LOG.info("[CraftPhone] video link to {}: {}", uid, s);
-                if (s == PeerState.CONNECTED) configure(this, true);
+                if (s == PeerState.CONNECTED) { wasConnected = true; configure(this, true); }
             });
             peer.onError(e -> LOG.warn("[CraftPhone] video link to {}: {}", uid, e.toString()));
             LocalVideo l = local;
@@ -130,7 +131,10 @@ final class MeshTransport implements VideoTransport {
         String rsid = payload.has("sid") ? payload.get("sid").getAsString() : "";
         if (l.remoteSid == null) l.remoteSid = rsid;
         else if (!l.remoteSid.equals(rsid)) {
-            if (l.described) { // they restarted their side of the call: start this link over
+            // A new session id means the other side started its link over. The polite side follows a restart of a
+            // link that never connected (so it drops a stale pending offer); either side follows one that had connected.
+            boolean polite = me > from;
+            if (l.wasConnected || polite && !kind.equals("candidate") && (l.described || l.peer.state() != PeerState.CONNECTED)) { // they restarted their side of the call: start this link over
                 LOG.info("[CraftPhone] video link to {} restarted by the other side", from);
                 l.close();
                 feeds.computeIfPresent(from, (k, f) -> { f.clear(); return f; });
@@ -205,6 +209,22 @@ final class MeshTransport implements VideoTransport {
             }
             return null;
         });
+    }
+
+    /**
+     * Restarts links that never connected within 15 s (e.g. a signal was lost while a client reconnected). Only the
+     * impolite side does it; its new session id makes the other side adopt the new link.
+     */
+    synchronized void watchdog() {
+        if (closed) return;
+        for (Link l : java.util.List.copyOf(links.values())) {
+            boolean stuck = l.peer.state() != PeerState.CONNECTED && System.nanoTime() - l.createdAt > 15_000_000_000L;
+            if (stuck && me < l.uid) {
+                LOG.info("[CraftPhone] video link to {} did not connect ({}); starting it over", l.uid, l.peer.state());
+                l.close();
+                links.put(l.uid, new Link(l.uid));
+            }
+        }
     }
 
     /** Samples getStats on every link (call about once a second). */

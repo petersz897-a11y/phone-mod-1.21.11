@@ -36,7 +36,9 @@ public final class VideoCalls {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "CraftPhone-VideoSetup"); t.setDaemon(true); return t; });
     private volatile VideoCall current;
     private long startingFor = -1;
-    private final List<JsonObject> early = new ArrayList<>(); // signals that arrive while the call is being set up
+    // Signals that arrive before our side of the call is set up (e.g. an offer that overtakes our own join response).
+    private final List<JsonObject> early = new ArrayList<>();
+    private final List<Long> earlyAt = new ArrayList<>();
     private Set<Long> lastParticipants = Set.of();
     private CompletableFuture<?> sendChain = CompletableFuture.completedFuture(null);
     private String error;
@@ -118,8 +120,9 @@ public final class VideoCalls {
                     if (startingFor != callId) { worker.execute(call::close); return; }
                     current = call;
                     syncParticipants(os, call);
-                    for (JsonObject ev : early) deliver(call, ev);
+                    for (JsonObject ev : early) if (ev.get("callId").getAsLong() == callId) deliver(call, ev);
                     early.clear();
+                    earlyAt.clear();
                 });
             });
         });
@@ -165,7 +168,12 @@ public final class VideoCalls {
         long callId = d.get("callId").getAsLong();
         VideoCall v = current;
         if (v != null && v.callId() == callId) deliver(v, d);
-        else if (startingFor == callId && early.size() < 200) early.add(d);
+        else {
+            long now = System.currentTimeMillis();
+            while (!earlyAt.isEmpty() && (now - earlyAt.get(0) > 30_000 || early.size() >= 200)) { earlyAt.remove(0); early.remove(0); }
+            early.add(d);
+            earlyAt.add(now);
+        }
     }
 
     private static void deliver(VideoCall v, JsonObject d) {
@@ -177,7 +185,6 @@ public final class VideoCalls {
         VideoCall v = current;
         current = null;
         startingFor = -1;
-        early.clear();
         lastParticipants = Set.of();
         if (v != null) worker.execute(v::close);
     }

@@ -34,7 +34,8 @@ class VideoLogicTest {
         assertNull(VideoProfile.pick(List.of(), "HD@30"));
     }
 
-    static QualityController.Sample good(double bps) { return new QualityController.Sample(bps, 0, 20, false, 30, 30, 30, 8); }
+    static QualityController.Sample good(double bps) { return new QualityController.Sample(bps, false, 0, 20, false, 30, 30, 30, 8); }
+    static QualityController.Sample limited(double bps) { return new QualityController.Sample(bps, true, 0, 20, false, 30, 30, 30, 8); }
 
     static QualityController controller(String selected) {
         List<VideoProfile.Choice> offered = VideoProfile.offered(USB);
@@ -48,15 +49,17 @@ class VideoLogicTest {
         QualityController q = controller("FULL_HD@30");
         assertEquals("FULL_HD@30", q.decision().choice().id());
         assertEquals(1.0, q.decision().scaleDownBy(), 1e-9);
-        // One bad sample is noise; two in a row step down.
-        assertEquals(2, q.update(good(1_000_000)).level());
-        QualityController.Decision d = q.update(good(1_000_000));
+        // A low estimate alone (still ramping up) is not a reason to step down.
+        for (int i = 0; i < 5; i++) assertEquals(2, q.update(good(1_000_000)).level());
+        // One bandwidth-limited sample is noise; two in a row step down.
+        assertEquals(2, q.update(limited(1_000_000)).level());
+        QualityController.Decision d = q.update(limited(1_000_000));
         assertEquals(1, d.level());
         assertEquals("bandwidth", d.reason());
         assertEquals(1.5, d.scaleDownBy(), 1e-9, "1080p capture scaled to 720p");
         // Cooldown prevents a second immediate step.
-        assertEquals(1, q.update(good(300_000)).level());
-        for (int i = 0; i < 4; i++) q.update(good(300_000));
+        assertEquals(1, q.update(limited(300_000)).level());
+        for (int i = 0; i < 4; i++) q.update(limited(300_000));
         assertEquals(0, q.decision().level(), "keeps stepping down while it stays bad");
         // Plenty of bandwidth again: no instant jump; needs a long clean streak (backed off after failures).
         for (int i = 0; i < 8; i++) assertEquals(0, q.update(good(20_000_000)).level());
@@ -69,11 +72,11 @@ class VideoLogicTest {
     @Test
     void lossRttCpuAndGameFrameTimeAllStepDown() {
         for (QualityController.Sample bad : List.of(
-                new QualityController.Sample(Double.NaN, 0.15, 20, false, 30, 30, 30, 8),
-                new QualityController.Sample(Double.NaN, 0, 900, false, 30, 30, 30, 8),
-                new QualityController.Sample(Double.NaN, 0, 20, true, 30, 30, 30, 8),
-                new QualityController.Sample(Double.NaN, 0, 20, false, 30, 10, 30, 8),
-                new QualityController.Sample(Double.NaN, 0, 20, false, 30, 30, 30, 60))) {
+                new QualityController.Sample(Double.NaN, false, 0.15, 20, false, 30, 30, 30, 8),
+                new QualityController.Sample(Double.NaN, false, 0, 900, false, 30, 30, 30, 8),
+                new QualityController.Sample(Double.NaN, false, 0, 20, true, 30, 30, 30, 8),
+                new QualityController.Sample(Double.NaN, false, 0, 20, false, 30, 10, 30, 8),
+                new QualityController.Sample(Double.NaN, false, 0, 20, false, 30, 30, 30, 60))) {
             QualityController q = controller("HD@30");
             int start = q.level();
             for (int i = 0; i < 3; i++) q.update(bad);
