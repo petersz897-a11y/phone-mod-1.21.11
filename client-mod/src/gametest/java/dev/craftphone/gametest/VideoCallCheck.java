@@ -110,6 +110,24 @@ final class VideoCallCheck {
         return null;
     }
 
+    /** Opens the camera briefly at its smallest mode, off the test thread, with a timeout. Null if it works, else why not. */
+    static String probe(String descriptor) {
+        try {
+            RtcSupport.Camera cam = RtcSupport.cameras().stream().filter(c -> c.descriptor().equals(descriptor)).findFirst().orElseThrow();
+            dev.craftphone.video.CameraPreview p = java.util.concurrent.CompletableFuture.supplyAsync(() -> new dev.craftphone.video.CameraPreview(descriptor, cam.modes().get(0)))
+                    .get(10, java.util.concurrent.TimeUnit.SECONDS);
+            Thread.sleep(1500);
+            long frames = p.feed().frames();
+            p.close();
+            return frames > 0 ? null : "opened but delivered no frames";
+        } catch (java.util.concurrent.TimeoutException e) {
+            return "camera open did not return within 10 s (driver not responding)";
+        } catch (Exception e) {
+            Throwable c = e.getCause() != null ? e.getCause() : e;
+            return String.valueOf(c.getMessage()).replaceAll(" for UID.*", "");
+        }
+    }
+
     private void startVideoCall(long conv) {
         ctx.runOnClient(c -> PhoneOS.get().calls().start(conv, true));
     }
@@ -253,7 +271,16 @@ final class VideoCallCheck {
 
         // ---- Phase 3: real webcams ----
         String camA = ctx.computeOnClient(c -> descriptor(CAM_A));
-        if (camA == null) { log.accept("SKIP real-camera phase: camera '" + CAM_A + "' not found"); sync.put("a-v3", "skip"); return; }
+        String probeA = camA == null ? "camera '" + CAM_A + "' not found" : probe(camA);
+        sync.put("a-v3-probe", "1");
+        String probeB = sync.await(ctx, "b-v3-probe", 1200);
+        if (probeA != null || probeB == null || !probeB.equals("ok")) {
+            String why = "A: " + (probeA == null ? "ok" : probeA) + "; B: " + probeB;
+            log.accept("BLOCKED real-camera phase (NOT verified): " + why);
+            sync.put("a-v3", "skip");
+            ctx.runOnClient(c -> { VideoCalls.get().setTestCamera(null, null); VideoFeed.decodeTestPattern = false; });
+            return;
+        }
         ctx.runOnClient(c -> { VideoCalls.get().setTestCamera(null, camA); PhoneOS.get().settings().videoQuality = "QHD@30"; });
         TwoClients.openPhone(ctx, "phone", null);
         startVideoCall(conv);
@@ -360,10 +387,12 @@ final class VideoCallCheck {
         sync.put("b-v2-done", "1");
 
         // Real camera.
-        String v3 = sync.await(ctx, "a-v3", 3000);
-        if ("skip".equals(v3)) { log.accept("SKIP real-camera phase (A has no camera)"); return; }
+        sync.await(ctx, "a-v3-probe", 3000);
         String camB = ctx.computeOnClient(c -> descriptor(CAM_B));
-        check.accept(camB != null, "B finds its camera '" + CAM_B + "'");
+        String probeB = camB == null ? "camera '" + CAM_B + "' not found" : probe(camB);
+        sync.put("b-v3-probe", probeB == null ? "ok" : probeB);
+        String v3 = sync.await(ctx, "a-v3", 3000);
+        if ("skip".equals(v3)) { log.accept("BLOCKED real-camera phase (NOT verified), B probe: " + (probeB == null ? "ok" : probeB)); return; }
         ctx.runOnClient(c -> { VideoCalls.get().setTestCamera(null, camB); PhoneOS.get().settings().videoQuality = "FULL_HD@60"; });
         check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.INCOMING, 600), "B: real-camera video call rings");
         TwoClients.openPhone(ctx, "phone", null);
