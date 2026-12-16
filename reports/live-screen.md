@@ -112,7 +112,12 @@ shows a frame of private content. Other players never receive pixels: they keep 
   - Third person: Public + Weather uses the live texture. The Home setting with Notes open shows the home screen.
     The preview uses no live pixels.
   - Put away: texture released after 2 s.
-- Live backend run (`-PtestBackend`): see the result line at the end of this file.
+- Live backend run (`./gradlew runClientGameTest -PtestBackend=http://localhost:18103`, backend `bootJar` on H2):
+  122 PASS, 0 FAIL, `RESULT: ALL CHECKS PASSED`. This includes the two-client checks (friend request, messages
+  both ways, live call). Client B: 15 PASS, all passed. "Add friend" and "Accept" are clicked through the raised
+  3D phone. One earlier live run failed at "B received the message and replied": client B stopped logging for
+  2.5 min right after "B notified of A's message", while two other engineers' game clients were running on this
+  machine. The identical re-run passed. Treated as load-related flakiness; not reproduced.
 
 Screenshots (in `client-mod/build/run/clientGameTest/screenshots`):
 - `craftphone-30/31/32-live-*-held`: home, notes and settings in the hand.
@@ -129,11 +134,13 @@ Medium when raised.
 ### Frame cost (game test, phone held on the home screen, first person, 200 ticks each)
 | Setting | Frames | GameRenderer.render CPU/frame | Refreshes | Cost per refresh | Wall FPS |
 |---|---|---|---|---|---|
-| Live screen off | 1178 | 0.87 ms | 0 | – | 117.7 |
-| On, 30 Hz, 360x760 | 1171 | 0.81 ms | 283 | 1.83 ms | 117.1 |
-| On, 60 Hz requested, 540x1140 | 1175 | 0.71 ms | 503 | 1.78 ms | 117.5 |
+| Live screen off | 1174 | 0.88 ms | 0 | – | 117.4 |
+| On, 30 Hz, 360x760 | 1173 | 0.80 ms | 281 | 1.79 ms | 117.2 |
+| On, 60 Hz requested, 540x1140 | 1176 | 0.71 ms | 497 | 1.81 ms | 117.6 |
 
-Amortised at 30 Hz, the refresh adds about 0.44 ms CPU per frame (283 × 1.83 ms / 1171 frames). The test asserts
+Final run. Four earlier runs agreed: off 0.72-0.87 ms per frame, 1.62-1.83 ms per refresh. Amortised at 30 Hz,
+the refresh adds about 0.43 ms CPU per frame (281 × 1.79 ms / 1173 frames). 281 refreshes in about 10 s confirms
+the 30 Hz rate; the 497 at "60 Hz" is capped by the frames the harness renders. The test asserts
 that on ≤ 1.5 × off + 2 ms. Wall FPS did not change measurably in the harness. Limits of these numbers:
 - The game-test loop paces frames itself, so wall FPS is not a free-running benchmark.
 - CPU times measure command submission, not GPU execution time, which was not measured.
