@@ -40,7 +40,8 @@ public final class PhoneFeatureRenderer extends FeatureRenderer<PlayerEntityRend
         if (p.getMainHandStack().isOf(CraftPhoneCommon.PHONE)) return new Holding(p.getMainArm(), false, true, false);
         if (p.getOffHandStack().isOf(CraftPhoneCommon.PHONE)) return new Holding(p.getMainArm().getOpposite(), false, true, false);
         HeldPhones.Remote r = HeldPhones.get(p.getUuid());
-        return r == null ? null : new Holding(p.getMainArm(), false, r.screenOn(), false);
+        // shortcut: the companion/backend only report "holding", not which hand; drawn in the default (off) hand. Add the hand to the payload if needed.
+        return r == null ? null : new Holding(p.getMainArm().getOpposite(), false, r.screenOn(), false);
     }
 
     @Override

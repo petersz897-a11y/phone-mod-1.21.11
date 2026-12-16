@@ -25,7 +25,7 @@ public final class Settings {
     public String wallpaper = "theme";
 
     // Physical phone (held in the hand)
-    public boolean heldInOffHand = false;
+    public boolean phoneInMainHand = false; // default: off hand, so the selected hotbar item stays visible and usable
     public float heldX = 0, heldY = 0, heldZ = 0, heldScale = 1f, heldTilt = 0; // position (blocks), size, rotation (degrees)
     public String phoneModel = "classic";
     public int phoneColour = 0;

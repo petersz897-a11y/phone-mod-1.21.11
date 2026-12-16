@@ -47,6 +47,82 @@ final class PhysicalPhoneCheck {
         for (int i = 0; i < maxTicks && !cond.getAsBoolean(); i++) ctx.waitTick();
     }
 
+    private void giveMainHand(net.minecraft.item.Item item, int slot) {
+        sp.getServer().runOnServer(s -> {
+            ServerPlayerEntity p = s.getPlayerManager().getPlayerList().get(0);
+            p.getInventory().setStack(slot, item == null ? ItemStack.EMPTY : new ItemStack(item, 16));
+        });
+    }
+
+    /** The phone never takes a hotbar slot: it sits in the off hand while the selected item stays visible and usable. */
+    private void hotbarIndependent() {
+        ctx.runOnClient(c -> c.player.getInventory().setSelectedSlot(0));
+        giveMainHand(net.minecraft.item.Items.TORCH, 0);
+        giveMainHand(net.minecraft.item.Items.COBBLESTONE, 1);
+        ctx.waitTicks(5);
+        ctx.getInput().pressKey(HeldPhoneController.get().holdKey());
+        waitFor(() -> state() == PhoneHold.State.HELD, 20);
+        check.accept(ctx.computeOnClient(c -> HeldPhoneController.get().inOffHand(c.player) && c.player.getMainHandStack().isOf(net.minecraft.item.Items.TORCH)),
+                "phone is held in the off hand by default; the selected hotbar item (torch) stays in the main hand");
+        ctx.waitTicks(4);
+        ctx.takeScreenshot("craftphone-27-offhand-with-hotbar-item");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_2); // number key
+        ctx.waitTicks(3);
+        check.accept(state() == PhoneHold.State.HELD && ctx.computeOnClient(c -> c.player.getInventory().getSelectedSlot() == 1),
+                "number key 2 changes the hotbar slot and leaves the phone in hand");
+        ctx.getInput().scroll(-1); // scroll wheel
+        ctx.waitTicks(3);
+        int slot = ctx.computeOnClient(c -> c.player.getInventory().getSelectedSlot());
+        check.accept(state() == PhoneHold.State.HELD && slot != 1, "scrolling the hotbar (now slot " + (slot + 1) + ") leaves the phone in hand");
+        ctx.runOnClient(c -> c.player.getInventory().setSelectedSlot(0));
+        ctx.runOnClient(c -> c.options.setPerspective(Perspective.THIRD_PERSON_FRONT));
+        ctx.waitTicks(4);
+        ctx.takeScreenshot("craftphone-28-third-person-offhand-with-item");
+        ctx.runOnClient(c -> c.options.setPerspective(Perspective.FIRST_PERSON));
+        ctx.runOnClient(c -> c.player.getInventory().setSelectedSlot(1));
+        ctx.waitTicks(2);
+        // Right-click with a block in the main hand belongs to the block, not the phone.
+        net.minecraft.world.GameMode mode = sp.getServer().computeOnServer(s -> s.getPlayerManager().getPlayerList().get(0).getGameMode());
+        sp.getServer().runOnServer(s -> s.getPlayerManager().getPlayerList().get(0).changeGameMode(net.minecraft.world.GameMode.SURVIVAL)); // so placing uses up a block
+        ctx.runOnClient(c -> { c.player.setPitch(60); });
+        ctx.waitTicks(5);
+        int before = ctx.computeOnClient(c -> c.player.getMainHandStack().getCount());
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        ctx.waitTicks(4);
+        int after = ctx.computeOnClient(c -> c.player.getMainHandStack().getCount());
+        check.accept(!phoneScreen() && state() == PhoneHold.State.HELD, "right-click with an item in the main hand does not open the phone");
+        check.accept(after < before, "right-click used the main-hand item (cobblestone placed: " + before + " -> " + after + ")");
+        check.accept(ctx.computeOnClient(c -> HeldPhoneController.get().prompt()).startsWith("["), "prompt offers the key, not right-click, while the main hand is busy");
+        ctx.runOnClient(c -> c.player.setPitch(0));
+        sp.getServer().runOnServer(s -> s.getPlayerManager().getPlayerList().get(0).changeGameMode(mode));
+        ctx.getInput().pressKey(HeldPhoneController.get().interactKey());
+        waitFor(this::phoneScreen, 15);
+        check.accept(phoneScreen(), "G opens the phone even with an item in the main hand");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        waitFor(() -> state() == PhoneHold.State.HELD, 15);
+        ctx.getInput().pressKey(CraftPhoneClient.toggleKey());
+        waitFor(this::phoneScreen, 15);
+        check.accept(phoneScreen(), "M opens the phone even with an item in the main hand");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        waitFor(() -> state() == PhoneHold.State.HELD, 15);
+        // Empty main hand: right-click opens.
+        ctx.runOnClient(c -> c.player.getInventory().setSelectedSlot(5));
+        ctx.waitTicks(3);
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        waitFor(this::phoneScreen, 15);
+        check.accept(phoneScreen(), "right-click with an empty main hand opens the phone");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        waitFor(() -> state() == PhoneHold.State.HELD, 15);
+        // Main-hand setting still exists.
+        ctx.runOnClient(c -> PhoneOS.get().settings().phoneInMainHand = true);
+        check.accept(ctx.computeOnClient(c -> !HeldPhoneController.get().inOffHand(c.player)), "'Main hand' setting moves the phone to the main hand");
+        ctx.runOnClient(c -> PhoneOS.get().settings().phoneInMainHand = false);
+        ctx.runOnClient(c -> c.player.getInventory().setSelectedSlot(0));
+        giveMainHand(null, 0);
+        giveMainHand(null, 1);
+        ctx.waitTicks(3);
+    }
+
     void run() {
         ctx.runOnClient(c -> { PhoneOS.get().settings().alwaysOnDisplay = false; PhoneOS.get().goHome(); });
         ctx.setScreen(() -> null);
@@ -152,20 +228,17 @@ final class PhysicalPhoneCheck {
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         waitFor(() -> state() == PhoneHold.State.STORED, 25);
 
-        // Switching hotbar slot puts a phone held in the main hand away.
-        ctx.getInput().pressKey(HeldPhoneController.get().holdKey());
-        waitFor(() -> state() == PhoneHold.State.HELD, 20);
-        ctx.runOnClient(c -> c.player.getInventory().setSelectedSlot((c.player.getInventory().getSelectedSlot() + 1) % 9));
-        waitFor(() -> state() == PhoneHold.State.STORED, 20);
-        check.accept(state() == PhoneHold.State.STORED, "switching hotbar slot puts the phone away");
+        hotbarIndependent();
 
         // The companion's real item: holding it is holding the phone.
+        ctx.getInput().pressKey(HeldPhoneController.get().holdKey());
+        waitFor(() -> state() == PhoneHold.State.STORED, 20);
         sp.getServer().runOnServer(s -> {
             ServerPlayerEntity p = s.getPlayerManager().getPlayerList().get(0);
             p.getInventory().setStack(p.getInventory().getSelectedSlot(), new ItemStack(CraftPhoneCommon.PHONE));
         });
         waitFor(() -> state() == PhoneHold.State.HELD, 30);
-        check.accept(state() == PhoneHold.State.HELD, "holding the craftphone:phone item takes the phone out");
+        check.accept(state() == PhoneHold.State.HELD, "selecting the optional craftphone:phone item takes the phone out");
         ctx.takeScreenshot("craftphone-26-companion-item");
         ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
         waitFor(this::phoneScreen, 15);
@@ -176,8 +249,11 @@ final class PhysicalPhoneCheck {
             ServerPlayerEntity p = s.getPlayerManager().getPlayerList().get(0);
             p.getInventory().setStack(p.getInventory().getSelectedSlot(), ItemStack.EMPTY);
         });
-        waitFor(() -> state() == PhoneHold.State.STORED, 30);
-        check.accept(state() == PhoneHold.State.STORED, "dropping the item puts the phone away");
+        ctx.waitTicks(10);
+        check.accept(state() == PhoneHold.State.HELD && ctx.computeOnClient(c -> HeldPhoneController.get().inOffHand(c.player)),
+                "losing the item never puts the phone away: it stays out in the off hand");
+        ctx.getInput().pressKey(HeldPhoneController.get().holdKey());
+        waitFor(() -> state() == PhoneHold.State.STORED, 20);
 
         // Dimension change with auto put-away on.
         ctx.getInput().pressKey(HeldPhoneController.get().holdKey());

@@ -51,8 +51,7 @@ public final class HeldPhoneController {
     private KeyBinding openKey, holdKey, closeKey, interactKey, mouseModeKey;
     private ClientWorld lastWorld;
     private RegistryKey<World> lastDimension;
-    private int lastSlot = -1;
-    private boolean heldByItem;
+    private boolean heldItemBefore;
     private float wake, lastWake, unlock = 1, glow;
     private boolean lastLocked = true;
     private int lastUnread;
@@ -79,11 +78,16 @@ public final class HeldPhoneController {
     private boolean allowsMouse() { return !settings().openMethod.equals("keyboard"); }
     private boolean allowsKeyboard() { return !settings().openMethod.equals("mouse"); }
 
-    /** Which hand shows the phone: the companion item's hand, else the setting. */
+    /** Which hand shows the phone: the companion item's hand, else the setting (off hand by default, so the hotbar stays free). */
     public boolean inOffHand(PlayerEntity p) {
         if (p.getMainHandStack().isOf(CraftPhoneCommon.PHONE)) return false;
         if (p.getOffHandStack().isOf(CraftPhoneCommon.PHONE)) return true;
-        return settings().heldInOffHand;
+        return !settings().phoneInMainHand;
+    }
+
+    /** True when the phone sits beside a real main-hand item: clicks then belong to that item, not the phone. */
+    private boolean mainHandBusy(PlayerEntity p) {
+        return inOffHand(p) && !p.getMainHandStack().isEmpty();
     }
 
     // ---- commands ----
@@ -114,17 +118,18 @@ public final class HeldPhoneController {
         switch (hold.state()) {
             case STORED, PUTTING_AWAY -> { return false; }
             case HELD -> {
-                if (inOffHand(client.player) && !client.player.getMainHandStack().isEmpty()) return false; // main-hand item works normally
+                if (mainHandBusy(client.player)) return false; // the hotbar item works normally; G or M opens the phone
                 if (allowsMouse()) open();
                 return true;
             }
-            default -> { return true; } // animating: don't fire the item underneath
+            default -> { return !mainHandBusy(client.player); } // animating: don't fire a hidden item, but a visible one still works
         }
     }
 
     /** Left-click: opens only if the player enabled it. */
     public boolean onAttack() {
-        if (!settings().leftClickOpens || hold.state() != PhoneHold.State.HELD) return false;
+        ClientPlayerEntity p = MinecraftClient.getInstance().player;
+        if (!settings().leftClickOpens || hold.state() != PhoneHold.State.HELD || p == null || mainHandBusy(p)) return false;
         open();
         return true;
     }
@@ -133,7 +138,8 @@ public final class HeldPhoneController {
     public String prompt() {
         if (hold.state() != PhoneHold.State.HELD || !settings().showOpenPrompt) return null;
         List<String> ways = new ArrayList<>();
-        if (allowsMouse()) ways.add("Right-click");
+        ClientPlayerEntity p = MinecraftClient.getInstance().player;
+        if (allowsMouse() && (p == null || !mainHandBusy(p))) ways.add("Right-click");
         if (allowsKeyboard() && !interactKey.isUnbound()) ways.add("[" + interactKey.getBoundKeyLocalizedText().getString() + "]");
         String open = ways.isEmpty() ? "[" + openKey.getBoundKeyLocalizedText().getString() + "]" : String.join(" or ", ways);
         return open + ": open   [" + holdKey.getBoundKeyLocalizedText().getString() + "]: put away";
@@ -146,31 +152,26 @@ public final class HeldPhoneController {
         ClientPlayerEntity p = client.player;
         if (p == null || client.world == null) {
             if (hold.visible()) hold.forceStore();
-            if (lastWorld != null) { lastWorld = null; HeldPhones.clear(); heldByItem = false; }
+            if (lastWorld != null) { lastWorld = null; HeldPhones.clear(); }
             reportActivity(client, false);
             return;
         }
         if (client.world != lastWorld) { // joined, left or switched worlds/servers
             hold.forceStore();
             HeldPhones.clear();
-            heldByItem = false;
             lastWorld = client.world;
             lastDimension = client.world.getRegistryKey();
-            lastSlot = p.getInventory().getSelectedSlot();
         } else if (!client.world.getRegistryKey().equals(lastDimension)) {
             lastDimension = client.world.getRegistryKey();
             if (s.autoPutAway) putAway();
         }
-        if (p.isDead() || client.currentScreen instanceof DeathScreen) { hold.forceStore(); heldByItem = false; }
+        if (p.isDead() || client.currentScreen instanceof DeathScreen) hold.forceStore();
 
+        // The optional companion item is only a shortcut: picking it up/selecting it takes the phone out. The phone never
+        // depends on a hotbar slot, so switching slots (scroll, number keys) or dropping the item leaves it where it is.
         boolean item = p.getMainHandStack().isOf(CraftPhoneCommon.PHONE) || p.getOffHandStack().isOf(CraftPhoneCommon.PHONE);
-        if (item && !hold.visible()) { toggleHeld(); heldByItem = true; }
-        else if (!item && heldByItem) { heldByItem = false; putAway(); }
-        int slot = p.getInventory().getSelectedSlot();
-        if (slot != lastSlot) { // picking another hotbar slot puts a phone held in the main hand away, like switching items
-            lastSlot = slot;
-            if (!heldByItem && !s.heldInOffHand) putAway();
-        }
+        if (item && !heldItemBefore && !hold.visible()) toggleHeld();
+        heldItemBefore = item;
         if (s.autoPutAway && (p.isSubmergedInWater() || p.isGliding() || p.isSleeping())) putAway();
 
         if (client.currentScreen == null) { // keys never fire from chat, inventories or other screens
