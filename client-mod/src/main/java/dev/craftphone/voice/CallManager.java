@@ -45,11 +45,18 @@ public final class CallManager {
 
     public boolean muted() { return engine != null && engine.muted(); }
 
+    /** True for a video call (the server's call carries "video": true). */
+    public boolean video() { return call != null && call.has("video") && call.get("video").getAsBoolean(); }
+
     // ---- user actions ----
-    public void start(long conversationId) {
+    public void start(long conversationId) { start(conversationId, false); }
+
+    /** Starts a call; with video, WebRTC carries cameras while audio stays on this voice path. */
+    public void start(long conversationId, boolean video) {
         if (active()) { lastError = "You are already in a call"; return; }
         JsonObject b = new JsonObject();
         b.addProperty("conversationId", conversationId);
+        if (video) b.addProperty("video", true);
         state = State.OUTGOING;
         lastError = null;
         os.backend().post("/api/v1/calls", b).whenComplete((r, e) -> {
