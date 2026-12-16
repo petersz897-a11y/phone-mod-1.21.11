@@ -111,6 +111,7 @@ final class LiveBackendCheck {
         ctx.waitTicks(5);
         ctx.takeScreenshot("craftphone-12-live-chat");
         new LiveCallCheck(ctx, base, check, log, ft, conv, myId).run();
+        new GiftsCheck(ctx, base, check, log, ft, f.getAsJsonObject("user").get("id").getAsLong(), myId).run();
         ctx.runOnClient(c -> PhoneOS.get().backend().logout());
         check.accept(ctx.computeOnClient(c -> !PhoneOS.get().backend().signedIn() && !new BackendClient(PhoneOS.get()).signedIn()),
                 "signing out removes the saved session (a fresh client is signed out)");
