@@ -63,4 +63,12 @@ public final class Settings {
     public int duckSpeedMs = 400; // ramp time
     public java.util.Map<String, Integer> duckLevels = dev.craftphone.voice.DuckRamp.defaultLevels(); // category -> percent lowered
     public boolean echoCancellation = true;
+    // Video calls
+    public String camera = "";              // camera descriptor; "" = first camera with capture modes
+    public String videoQuality = "HD@30";   // VideoProfile id; only modes the camera really has are offered
+    public boolean videoAutoQuality = true;
+    public String videoCodec = "auto";      // auto | VP8 | VP9 | H264 | AV1
+    public boolean videoHud = true;         // small overlay while playing with the phone put away
+    public int videoHudCorner = 0;          // 0 top-left (under the call pill), 1 top-right, 2 bottom-left, 3 bottom-right
+    public boolean mirrorSelfView = true;
 }

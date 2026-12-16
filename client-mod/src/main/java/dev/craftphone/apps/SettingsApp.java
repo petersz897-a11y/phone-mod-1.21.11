@@ -23,6 +23,7 @@ public final class SettingsApp extends PhoneApp {
             {"notifications", "Notifications", "Sound, toasts, do not disturb"},
             {"account", "Account server", "Where CraftPhone accounts live"},
             {"audio", "Calls & audio", "Microphone, speaker, volume, push-to-talk"},
+            {"camera", "Camera & video", "Cameras, quality, test, video overlay"},
             {"phone", "Physical phone", "Model, colour, case, position, opening"},
             {"privacy", "Privacy & status", "Who finds you, status, Minecraft link"},
             {"general", "General", "Pause, layout, reset"},
@@ -61,6 +62,7 @@ public final class SettingsApp extends PhoneApp {
             case "notifications" -> notifications(ui, col);
             case "account" -> account(ui, col);
             case "audio" -> audio(ui, col);
+            case "camera" -> dev.craftphone.video.CameraSettingsSection.render(ui, col);
             case "phone" -> PhoneSettingsSection.render(ui, col);
             case "privacy" -> PrivacySection.render(ui, col, m -> message = m);
             case "general" -> general(ui, col);

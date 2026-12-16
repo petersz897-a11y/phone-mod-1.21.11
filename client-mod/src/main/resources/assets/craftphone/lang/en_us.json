@@ -5,6 +5,9 @@
   "key.craftphone.interact": "Interact with held phone",
   "key.craftphone.mouse_mode": "Toggle phone mouse mode",
   "key.craftphone.push_to_talk": "Push to talk (calls)",
+  "key.craftphone.call_mute": "Mute / unmute microphone (calls)",
+  "key.craftphone.call_camera": "Camera on / off (video calls)",
+  "key.craftphone.call_hang_up": "Hang up (hold)",
   "key.category.craftphone.main": "CraftPhone",
   "craftphone.menu.open": "Phone",
   "item.craftphone.phone": "CraftPhone"
