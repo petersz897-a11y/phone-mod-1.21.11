@@ -164,7 +164,8 @@ final class PhysicalPhoneCheck {
         check.accept(desc.equals("Locked") || desc.equals("Unlocked and active"), "state reported as " + desc);
         ctx.runOnClient(c -> { if (PhoneOS.get().locked()) PhoneOS.get().unlock(null); PhoneOS.get().goHome(); });
         ctx.waitTicks(3);
-        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT); // a second click inside the interface must not stack anything
+        ctx.getInput().setCursorPos(2, 2); // beside the phone: a right-click on a home icon would (rightly) open its menu
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT); // a second click while the interface is open must not stack anything
         ctx.waitTicks(3);
         check.accept(phoneScreen() && state() == PhoneHold.State.OPEN, "no second phone interface or animation");
 

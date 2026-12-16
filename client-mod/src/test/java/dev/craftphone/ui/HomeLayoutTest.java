@@ -50,7 +50,9 @@ class HomeLayoutTest {
 
     @Test void labelsWrapToTwoLinesAndEllipsizeOnlyWhenNeeded() {
         assertEquals(List.of("Notes"), HomeLayout.wrapLabel("Notes", 40, MONO));
-        assertEquals(List.of("Calcul", "ator"), HomeLayout.wrapLabel("Calculator", 36, MONO), "a long word breaks inside");
+        assertEquals(List.of("Calcu-", "lator"), HomeLayout.wrapLabel("Calculator", 36, MONO), "a long word is hyphenated");
+        assertEquals(List.of("Disc-", "over"), HomeLayout.wrapLabel("Discover", 30, MONO));
+        assertEquals(List.of("Disco-", "ver"), HomeLayout.wrapLabel("Discover", 36, MONO), "at least three letters move down");
         assertEquals(List.of("To-do", "list"), HomeLayout.wrapLabel("To-do list", 36, MONO), "breaks between words");
         List<String> l = HomeLayout.wrapLabel("Extremely long application name", 36, MONO);
         assertEquals(2, l.size());

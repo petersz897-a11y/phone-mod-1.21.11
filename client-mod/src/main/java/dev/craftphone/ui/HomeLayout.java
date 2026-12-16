@@ -72,7 +72,7 @@ public final class HomeLayout {
     public static int pages(List<Slot> slots) { return slots.isEmpty() ? 1 : slots.get(slots.size() - 1).page() + 1; }
 
     // ---- labels ----
-    /** Up to two lines that fit maxWidth: breaks between words, or inside a word too long for a line; "..." if more is left. */
+    /** Up to two lines that fit maxWidth: breaks between words, or hyphenates a word too long for a line; "..." if more is left. */
     public static List<String> wrapLabel(String name, int maxWidth, TextEditor.Measure m) {
         List<String> lines = new ArrayList<>();
         String rest = name.strip();
@@ -85,9 +85,13 @@ public final class HomeLayout {
                 cut = i;
             }
             int space = rest.lastIndexOf(' ', cut);
-            int end = space > 0 ? space : Math.max(1, cut);
-            lines.add(rest.substring(0, end).strip());
-            rest = rest.substring(end).strip();
+            if (space > 0) { lines.add(rest.substring(0, space).strip()); rest = rest.substring(space).strip(); continue; }
+            // One word wider than the line: break it with a hyphen, leaving at least three letters for the next line.
+            int end = Math.max(1, cut);
+            while (end > 1 && (m.width(rest.substring(0, end) + "-") > maxWidth || rest.length() - end < Math.min(3, rest.length() - 1))) end--;
+            if (Character.isLowSurrogate(rest.charAt(end))) end--;
+            lines.add(rest.substring(0, end) + "-");
+            rest = rest.substring(end);
         }
         if (!rest.isEmpty()) { // more than two lines' worth: ellipsize the last line
             String last = lines.get(lines.size() - 1);
@@ -98,7 +102,9 @@ public final class HomeLayout {
     }
 
     /** True when the label shows the whole name (otherwise the full name is offered as a tooltip). */
-    public static boolean complete(List<String> lines, String name) { return String.join(" ", lines).replace(" ", "").equals(name.replace(" ", "")); }
+    public static boolean complete(List<String> lines, String name) {
+        return lines.isEmpty() ? name.isBlank() : !lines.get(lines.size() - 1).endsWith("...") || name.endsWith("...");
+    }
 
     // ---- the editable model ----
     /** Home screen contents. Always normalised: every known app appears exactly once (grid, a folder or the dock). */
