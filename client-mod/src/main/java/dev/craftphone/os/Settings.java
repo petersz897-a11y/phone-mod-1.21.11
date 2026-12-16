@@ -57,5 +57,10 @@ public final class Settings {
     public boolean pushToTalk = false;
     public String pushToTalkMode = "hold"; // hold | toggle
     public boolean pushToTalkInOtherScreens = true; // also while inventories/menus are open (never while typing)
+    // Lower Minecraft's sounds during calls (runtime multiplier; the game's own volume options are never changed)
+    public boolean duckGameAudio = true;
+    public int duckIntensity = 100; // percent, scales every category level below
+    public int duckSpeedMs = 400; // ramp time
+    public java.util.Map<String, Integer> duckLevels = dev.craftphone.voice.DuckRamp.defaultLevels(); // category -> percent lowered
     public boolean echoCancellation = true;
 }

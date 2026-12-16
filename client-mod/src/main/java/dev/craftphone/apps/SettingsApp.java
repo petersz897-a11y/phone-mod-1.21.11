@@ -210,6 +210,7 @@ public final class SettingsApp extends PhoneApp {
             String conflict = dev.craftphone.voice.PushToTalk.conflict();
             if (conflict != null) y += ui.wrapped(conflict, c.x(), y, c.w(), ui.theme.danger()) + 4;
         }
+        y = DuckingSection.render(ui, c, y);
         boolean testing = micTest != null && micTest.running();
         ui.button(new Rect(c.x(), y, c.w(), 16), testing ? "Stop microphone test" : "Test microphone (hear yourself)", testing ? false : true, () -> {
             if (micTest != null && micTest.running()) { micTest.stop(); micTest = null; return; }

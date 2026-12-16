@@ -72,7 +72,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "call"), new dev.craftphone.ui.CallIndicator());
         ClientTickEvents.END_CLIENT_TICK.register(CraftPhoneClient::onEndTick);
         ClientLifecycleEvents.CLIENT_STARTED.register(c -> PhoneOS.get().backend().start());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { PhoneOS.get().calls().shutdown(); PhoneOS.get().closeAll(); });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { dev.craftphone.voice.GameAudioDucker.reset(); PhoneOS.get().calls().shutdown(); PhoneOS.get().closeAll(); });
         // Don't ask GLFW for the key's name here: GLFW is not initialised yet and Minecraft treats that as fatal.
         LOG.info("[CraftPhone] Ready. Default keys: M open phone, H take out / put away, G interact (change them in Controls).");
     }
@@ -83,6 +83,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
 
     private static void onEndTick(MinecraftClient client) {
         dev.craftphone.voice.PushToTalk.tick(client);
+        dev.craftphone.voice.GameAudioDucker.tick(client);
         // Keys (open, hold, interact) are read by the controller, only during gameplay: never from chat or other screens.
         HeldPhoneController.get().tick(client);
         dev.craftphone.apps.ClockApp.tickTimers();

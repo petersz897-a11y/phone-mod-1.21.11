@@ -82,6 +82,8 @@ final class LiveCallCheck {
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER); // answer with the keyboard on the call screen
         check.accept(waitFor(() -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL && PhoneOS.get().calls().audioConnected(), 200),
                 "answered: call active and the phone's audio socket is connected");
+        DuckingCheck ducking = new DuckingCheck(ctx, check, log);
+        ducking.duringCall();
 
         // Friend joins the audio relay.
         BlockingQueue<ByteBuffer> heard = new LinkedBlockingQueue<>();
@@ -149,6 +151,7 @@ final class LiveCallCheck {
         post("/api/v1/calls/" + callId + "/leave", null);
         check.accept(waitFor(() -> PhoneOS.get().calls().state() == CallManager.State.IDLE && PhoneOS.get().calls().engine() == null, 100),
                 "friend hung up: call ended on the phone and audio lines released");
+        ducking.afterCall();
         ws.abort();
         ctx.runOnClient(c -> {
             var s = PhoneOS.get().settings();

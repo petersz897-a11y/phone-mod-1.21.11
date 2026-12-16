@@ -10,7 +10,10 @@
     "HeldItemRendererMixin",
     "MinecraftClientMixin",
     "PushToTalkInputMixin",
-    "PushToTalkMouseMixin"
+    "PushToTalkMouseMixin",
+    "SoundManagerAccessor",
+    "SoundSystemAccessor",
+    "SoundSystemMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }
