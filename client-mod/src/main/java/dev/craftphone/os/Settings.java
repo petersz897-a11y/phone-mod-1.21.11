@@ -39,6 +39,12 @@ public final class Settings {
     public boolean autoPutAway = true;
     public boolean phoneSounds = true;
     public boolean shareServerAddress = false; // never sent to the backend unless enabled
+    // Live screen: the real interface on the 3D phone
+    public boolean liveScreen = true;
+    public int liveScreenQuality = 1;        // 0 low 180x380, 1 medium 360x760, 2 high 540x1140
+    public int liveScreenFps = 30;           // texture refreshes per second (full rate during calls)
+    public boolean liveScreenAdaptive = true; // performance mode: lower the rate when the game runs slowly
+    public String thirdPersonScreen = "preview"; // blank | lock | home | public | preview
     // Calls & audio
     public String micDevice = "";
     public String speakerDevice = "";
@@ -46,4 +52,12 @@ public final class Settings {
     public boolean noiseGate = true;
     public boolean pushToTalk = false;
     public boolean echoCancellation = true;
+    // Video calls
+    public String camera = "";              // camera descriptor; "" = first camera with capture modes
+    public String videoQuality = "HD@30";   // VideoProfile id; only modes the camera really has are offered
+    public boolean videoAutoQuality = true;
+    public String videoCodec = "auto";      // auto | VP8 | VP9 | H264 | AV1
+    public boolean videoHud = true;         // small overlay while playing with the phone put away
+    public int videoHudCorner = 0;          // 0 top-left (under the call pill), 1 top-right, 2 bottom-left, 3 bottom-right
+    public boolean mirrorSelfView = true;
 }

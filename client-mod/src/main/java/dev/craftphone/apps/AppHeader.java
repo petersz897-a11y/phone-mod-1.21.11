@@ -9,6 +9,11 @@ final class AppHeader {
     private AppHeader() {}
 
     static Rect draw(Ui ui, Rect a, String title, Runnable back, String action, Runnable onAction) {
+        return draw(ui, a, title, back, action, onAction, null, null);
+    }
+
+    /** Same, with a second action left of the first (e.g. Video next to Call). */
+    static Rect draw(Ui ui, Rect a, String title, Runnable back, String action, Runnable onAction, String action2, Runnable onAction2) {
         int x = a.x() + 10;
         if (back != null) {
             Rect b = new Rect(a.x() + 4, a.y() + 3, 16, 16);
@@ -19,6 +24,11 @@ final class AppHeader {
         }
         int actionW = action == null ? 0 : ui.font.getWidth(action) + 12;
         if (action != null) ui.button(new Rect(a.right() - actionW - 6, a.y() + 4, actionW, 14), action, true, onAction);
+        if (action2 != null) {
+            int w2 = ui.font.getWidth(action2) + 12;
+            ui.button(new Rect(a.right() - actionW - w2 - 9, a.y() + 4, w2, 14), action2, true, onAction2);
+            actionW += w2 + 3;
+        }
         int room = a.right() - x - actionW - 10;
         float scale = ui.font.getWidth(title) * 1.25f <= room ? 1.25f : 1f;
         ui.scaled(ui.trim(title, (int) (room / scale)), x, a.y() + (scale > 1 ? 6 : 7), scale, ui.theme.text());

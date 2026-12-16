@@ -12,6 +12,7 @@ public final class CallScreen {
 
     public void render(Ui ui, Rect s) {
         CallManager cm = os.calls();
+        if (dev.craftphone.video.VideoCalls.get().showsVideo()) { dev.craftphone.video.VideoCallView.render(ui, s, false); return; }
         JsonObject call = cm.call();
         Theme t = ui.theme;
         Gfx.vGradient(ui.ctx, s, Theme.mix(t.wallpaperTop(), 0xFF000000, 0.3f), 0xFF050608);
@@ -19,7 +20,7 @@ public final class CallScreen {
         String title = title(call);
         ui.scaledCentered(ui.trim(title, (int) ((s.w() - 20) / 1.6f)), s.cx(), s.y() + 34, 1.6f, fg);
         String sub = switch (cm.state()) {
-            case INCOMING -> "Incoming call";
+            case INCOMING -> cm.video() ? "Incoming video call" : "Incoming call";
             case OUTGOING -> "Calling...";
             case IN_CALL -> cm.audioConnected() ? duration(System.currentTimeMillis() - cm.joinedAt()) : "Connecting audio...";
             default -> "";

@@ -29,6 +29,8 @@ public class CallService {
     static final class Call {
         final long id, conversationId, startedBy, createdAt;
         final boolean direct;
+        boolean video;       // video call: media peer-to-peer over WebRTC, audio still through VoiceRelay
+        int limit;           // max participants for this call
         final Set<Long> invited;
         final Set<Long> joined = new LinkedHashSet<>();
         final Set<Long> muted = new LinkedHashSet<>();
@@ -81,7 +83,10 @@ public class CallService {
         synchronized (c) { return c.muted.contains(uid); }
     }
 
-    public Map<String, Object> start(long uid, long conversationId) {
+    public Map<String, Object> start(long uid, long conversationId) { return start(uid, conversationId, false, props.maxCallParticipants()); }
+
+    /** Starts (or joins) the conversation's call. Video calls have their own, usually smaller, participant limit. */
+    public Map<String, Object> start(long uid, long conversationId, boolean video, int limit) {
         String type = db.sql("SELECT type FROM conversations WHERE id = ?").param(conversationId).query(String.class).optional()
                 .orElseThrow(() -> ApiException.notFound("Conversation"));
         chat.role(conversationId, uid); // membership
@@ -89,8 +94,8 @@ public class CallService {
         boolean direct = type.equals("direct");
         if (direct) for (Long m : members) if (m != uid && (!users.areFriends(uid, m) || users.blockedEitherWay(uid, m)))
             throw ApiException.forbidden("not_friends", "You can only call friends");
-        if (members.size() > props.maxCallParticipants() && !direct)
-            throw ApiException.badRequest("too_many_members", "Group calls are limited to " + props.maxCallParticipants() + " people");
+        if (members.size() > limit && !direct)
+            throw ApiException.badRequest("too_many_members", (video ? "Video calls" : "Group calls") + " are limited to " + limit + " people");
         for (Call existing : calls.values()) {
             if (existing.conversationId == conversationId && !existing.ended) return join(uid, existing.id); // already ringing or active
         }
@@ -98,6 +103,8 @@ public class CallService {
         db.sql("INSERT INTO calls (conversation_id, started_by, status, created_at) VALUES (?, ?, 'ringing', ?)").params(conversationId, uid, now).update();
         long id = db.sql("SELECT MAX(id) FROM calls WHERE conversation_id = ?").param(conversationId).query(Long.class).single();
         Call c = new Call(id, conversationId, uid, direct, new LinkedHashSet<>(members), now);
+        c.video = video;
+        c.limit = limit;
         calls.put(id, c);
         synchronized (c) { addJoined(c, uid, now); }
         Map<String, Object> json = json(c);
@@ -123,7 +130,7 @@ public class CallService {
             if (c.ended) throw ApiException.conflict("call_ended", "The call has ended");
             if (!c.invited.contains(uid)) throw ApiException.notFound("Call");
             if (c.joined.contains(uid)) return json(c);
-            if (c.joined.size() >= props.maxCallParticipants()) throw ApiException.conflict("call_full", "The call is full");
+            if (c.joined.size() >= c.limit) throw ApiException.conflict("call_full", "The call is full");
             addJoined(c, uid, now);
             if (c.answeredAt == 0 && c.joined.size() >= 2) {
                 c.answeredAt = now;
@@ -229,6 +236,7 @@ public class CallService {
             m.put("id", c.id);
             m.put("conversationId", c.conversationId);
             m.put("direct", c.direct);
+            m.put("video", c.video);
             m.put("startedBy", users.summary(c.startedBy));
             List<Map<String, Object>> parts = new ArrayList<>();
             for (Long j : c.joined) parts.add(Map.of("user", users.summary(j), "muted", c.muted.contains(j)));

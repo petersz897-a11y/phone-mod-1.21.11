@@ -52,6 +52,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
                 register("key.craftphone.interact", GLFW.GLFW_KEY_G, category),
                 register("key.craftphone.mouse_mode", GLFW.GLFW_KEY_LEFT_ALT, category));
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "hold_prompt"), new HoldPrompt());
+        dev.craftphone.render.LiveScreen.register();
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, ctx) -> {
             if (renderer instanceof PlayerEntityRenderer<?> player) helper.register(new PhoneFeatureRenderer(player));
         });
@@ -68,6 +69,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
         });
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "toast"), new NotificationToast());
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "call"), new dev.craftphone.ui.CallIndicator());
+        dev.craftphone.video.VideoCalls.init(category); // video calls: keys, HUD overlay, call glue (WebRTC loads lazily)
         ClientTickEvents.END_CLIENT_TICK.register(CraftPhoneClient::onEndTick);
         ClientLifecycleEvents.CLIENT_STARTED.register(c -> PhoneOS.get().backend().start());
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { PhoneOS.get().calls().shutdown(); PhoneOS.get().closeAll(); });

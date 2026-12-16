@@ -46,7 +46,7 @@ final class TwoClientCheck {
         Path syncDir = gameDir.resolveSibling("twoclient-" + suffix);
         Files.createDirectories(syncDir);
         TwoClients.Sync sync = new TwoClients.Sync(syncDir);
-        Process b = TwoClients.launchClientB(gameDir.resolveSibling("clientGameTestB"), syncDir, base, bName);
+        Process b = TwoClients.launchClientB(gameDir.resolveSibling("clientGameTestB-" + suffix), syncDir, base, bName);
         log.accept("launched client B (log: " + syncDir.resolve("client-b.log") + ")");
         try {
             TwoClients.register(ctx, base, aName, "Alex");
@@ -110,6 +110,9 @@ final class TwoClientCheck {
                 ctx.runOnClient(c -> PhoneOS.get().calls().hangUp());
                 check.accept(TwoClients.waitFor(ctx, () -> !PhoneOS.get().calls().active(), 100), "A hung up");
                 ctx.setScreen(() -> null);
+
+                // Video calls: synthetic pattern, group of three, then the real webcams.
+                new VideoCallCheck(ctx, sync, check, log).runA(bId, base);
 
                 // Status changes are seen by friends.
                 TwoClients.patchMe(ctx, "{\"status\":\"busy\"}");
