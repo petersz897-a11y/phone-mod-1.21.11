@@ -85,7 +85,7 @@ final class LiveScreenCheck {
     void run() {
         ctx.runOnClient(c -> {
             var s = PhoneOS.get().settings();
-            s.liveScreen = true; s.liveScreenQuality = 1; s.liveScreenFps = 30; s.liveScreenAdaptive = true; s.thirdPersonScreen = "preview";
+            s.liveScreen = true; s.liveScreenQuality = new dev.craftphone.os.Settings().liveScreenQuality; s.liveScreenFps = 30; s.liveScreenAdaptive = true; s.thirdPersonScreen = "preview";
             s.alwaysOnDisplay = false;
             c.options.setPerspective(Perspective.FIRST_PERSON);
             if (PhoneOS.get().locked()) PhoneOS.get().unlock(null);
@@ -99,7 +99,7 @@ final class LiveScreenCheck {
         check.accept(ctx.computeOnClient(c -> LiveScreen.target() != null && LiveScreen.shown() == PhoneDisplay.View.LIVE),
                 "held phone: live texture created and showing the live display");
         int texW = ctx.computeOnClient(c -> LiveScreen.target().textureWidth), texH = ctx.computeOnClient(c -> LiveScreen.target().textureHeight);
-        check.accept(texW == 360 && texH == 760, "default resolution 360x760 (" + texW + "x" + texH + ")");
+        check.accept(texW == 540 && texH == 1140, "default resolution High 540x1140 (" + texW + "x" + texH + ")");
         ctx.takeScreenshot("craftphone-30-live-home-held");
         NativeImage home = texture("craftphone-30-texture-home");
         check.accept(home != null && distinctColours(home) > 12, "texture read back: home screen has real content (" + (home == null ? 0 : distinctColours(home)) + " colours)");
@@ -217,12 +217,15 @@ final class LiveScreenCheck {
 
     /** Frame cost with the live screen off and on, phone held on the home screen in first person. */
     private void measure() {
-        double[] off = sample(false), on = sample(true);
+        double[] off = sample(false), on = sample(true); // default: High 540x1140 at 30 Hz
+        ctx.runOnClient(c -> PhoneOS.get().settings().liveScreenQuality = 1);
+        double[] medium = sample(true);
         ctx.runOnClient(c -> { var s = PhoneOS.get().settings(); s.liveScreenFps = 60; s.liveScreenQuality = 2; });
         double[] high = sample(true);
-        ctx.runOnClient(c -> { var s = PhoneOS.get().settings(); s.liveScreenFps = 30; s.liveScreenQuality = 1; });
+        ctx.runOnClient(c -> { var s = PhoneOS.get().settings(); s.liveScreenFps = 30; s.liveScreenQuality = 2; });
         log.accept(String.format("PERF live screen off : %.0f frames, %.2f ms/frame render CPU, %.1f FPS wall", off[0], off[1], off[4]));
-        log.accept(String.format("PERF live screen on  : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", on[0], on[1], on[2], on[3], on[4]));
+        log.accept(String.format("PERF 30 Hz, 360x760  : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", medium[0], medium[1], medium[2], medium[3], medium[4]));
+        log.accept(String.format("PERF 30 Hz, 540x1140 : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", on[0], on[1], on[2], on[3], on[4]));
         log.accept(String.format("PERF 60 Hz, 540x1140 : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", high[0], high[1], high[2], high[3], high[4]));
         check.accept(off[2] == 0 && on[2] > 0, "refreshes only while the live screen is on (" + (int) off[2] + " / " + (int) on[2] + ")");
         double perFrameOn = on[1] + on[2] * on[3] / Math.max(1, on[0]);
