@@ -14,10 +14,14 @@ import java.util.Map;
 public class CallController {
     private final CallService calls;
     private final RateLimiter limiter;
+    private final dev.craftphone.backend.video.VideoProps video;
+    private final dev.craftphone.backend.common.Props props;
 
-    public CallController(CallService calls, RateLimiter limiter) {
+    public CallController(CallService calls, RateLimiter limiter, dev.craftphone.backend.video.VideoProps video, dev.craftphone.backend.common.Props props) {
         this.calls = calls;
         this.limiter = limiter;
+        this.video = video;
+        this.props = props;
     }
 
     @PostMapping
@@ -25,7 +29,8 @@ public class CallController {
     public Map<String, Object> start(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestBody Map<String, Object> body) {
         limiter.check("call:" + uid, 10, 60_000);
         if (!(body.get("conversationId") instanceof Number n)) throw ApiException.badRequest("invalid_request", "conversationId is required");
-        return calls.start(uid, n.longValue());
+        boolean v = Boolean.TRUE.equals(body.get("video"));
+        return calls.start(uid, n.longValue(), v, v ? Math.min(video.maxParticipants(), props.maxCallParticipants()) : props.maxCallParticipants());
     }
 
     @GetMapping
