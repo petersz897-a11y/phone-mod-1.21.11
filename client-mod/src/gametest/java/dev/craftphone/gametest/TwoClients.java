@@ -6,7 +6,6 @@ import dev.craftphone.os.Notification;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.ui.PhoneScreen;
 import dev.craftphone.ui.Rect;
-import dev.craftphone.ui.Ui;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import org.lwjgl.glfw.GLFW;
 
@@ -60,7 +59,7 @@ final class TwoClients {
     /** Clicks a button the phone drew in the last frame, with the real mouse. */
     static boolean click(ClientGameTestContext ctx, String label) {
         ctx.waitTicks(2);
-        Rect r = ctx.computeOnClient(c -> Ui.lastButton(label));
+        Rect r = ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen(label)); // on the raised 3D phone or the flat one
         if (r == null) return false;
         double scale = ctx.computeOnClient(c -> c.getWindow().getScaleFactor());
         ctx.getInput().setCursorPos((r.cx() + 0.5) * scale, (r.cy() + 0.5) * scale);

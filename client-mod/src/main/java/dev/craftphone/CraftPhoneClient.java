@@ -52,6 +52,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
                 register("key.craftphone.interact", GLFW.GLFW_KEY_G, category),
                 register("key.craftphone.mouse_mode", GLFW.GLFW_KEY_LEFT_ALT, category));
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "hold_prompt"), new HoldPrompt());
+        dev.craftphone.render.LiveScreen.register();
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, ctx) -> {
             if (renderer instanceof PlayerEntityRenderer<?> player) helper.register(new PhoneFeatureRenderer(player));
         });

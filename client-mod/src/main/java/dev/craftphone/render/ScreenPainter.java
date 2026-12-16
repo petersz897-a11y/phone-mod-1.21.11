@@ -37,6 +37,17 @@ public final class ScreenPainter {
                            String callName, String callStatus, boolean ringing, int unread,
                            float wake, float unlock, float pulse, float glow, float brightness) {}
 
+    public static Snapshot withMode(Snapshot s, Mode mode) {
+        return new Snapshot(mode, s.time(), s.date(), s.wallTop(), s.wallBottom(), s.accent(), s.text(), s.icons(), s.dock(), s.appName(),
+                s.appGlyph(), s.appColor(), s.callName(), s.callStatus(), s.ringing(), s.unread(), s.wake(), s.unlock(), s.pulse(), s.glow(), s.brightness());
+    }
+
+    /** The same picture without who you are calling: what third person shows by default. */
+    public static Snapshot privacySafe(Snapshot s) {
+        return new Snapshot(s.mode(), s.time(), s.date(), s.wallTop(), s.wallBottom(), s.accent(), s.text(), s.icons(), s.dock(), s.appName(),
+                s.appGlyph(), s.appColor(), "", s.callStatus(), s.ringing(), s.unread(), s.wake(), s.unlock(), s.pulse(), s.glow(), s.brightness());
+    }
+
     public static void paint(Snapshot s, Canvas raw) {
         Canvas c = s.brightness() >= 0.999f ? raw : dimmed(raw, s.brightness());
         c.rect(0, 0, W, H, 0xFF000000);
