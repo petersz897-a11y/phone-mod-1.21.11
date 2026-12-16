@@ -41,7 +41,7 @@ public final class Settings {
     public boolean shareServerAddress = false; // never sent to the backend unless enabled
     // Live screen: the real interface on the 3D phone
     public boolean liveScreen = true;
-    public int liveScreenQuality = 1;        // 0 low 180x380, 1 medium 360x760, 2 high 540x1140
+    public int liveScreenQuality = 2;        // 0 low 180x380, 1 medium 360x760, 2 high 540x1140 (default: same refresh cost as medium)
     public int liveScreenFps = 30;           // texture refreshes per second (full rate during calls)
     public boolean liveScreenAdaptive = true; // performance mode: lower the rate when the game runs slowly
     public String thirdPersonScreen = "preview"; // blank | lock | home | public | preview
