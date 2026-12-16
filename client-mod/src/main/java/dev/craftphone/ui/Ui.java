@@ -29,6 +29,12 @@ public final class Ui {
     private TextInput focused;
     /** True while a right-click is being dispatched, so actions can offer context options. */
     public boolean rightClick;
+    private final boolean publish;
+
+    public Ui() { this(true); }
+
+    /** @param publish whether this Ui's button positions are published for game tests ({@link #lastButton}) */
+    public Ui(boolean publish) { this.publish = publish; }
 
     public void begin(DrawContext ctx, Theme theme, int mouseX, int mouseY, Rect clip) {
         this.ctx = ctx;
@@ -39,14 +45,19 @@ public final class Ui {
         this.clip = clip;
         this.now = System.currentTimeMillis();
         pending.clear();
-        lastButtons = drawnButtons;
-        drawnButtons = new java.util.HashMap<>();
+        if (publish) {
+            lastButtons = drawnButtons;
+            drawnButtons = new java.util.HashMap<>();
+        }
     }
 
     // Where each button label was drawn in the previous frame (GUI coordinates), for client game tests to click.
     private static java.util.Map<String, Rect> lastButtons = java.util.Map.of(), drawnButtons = new java.util.HashMap<>();
 
     public static Rect lastButton(String label) { return lastButtons.get(label); }
+
+    /** Publishes a clickable area that is not a labelled button (e.g. an app icon) under a name, for game tests. */
+    public void mark(String name, Rect r) { if (publish) drawnButtons.put(name, r); }
 
     /** Publishes this frame's hit regions for the next click. */
     public void end() {
@@ -140,7 +151,7 @@ public final class Ui {
         Gfx.round(ctx, r, Math.min(6, r.h() / 2), bg);
         int fg = primary ? contrastOn(theme.accent()) : theme.text();
         centered(trim(label, r.w() - 6), r.cx(), r.cy() - 4, fg);
-        if (action != null) { onClick(r, action); drawnButtons.put(label, r); }
+        if (action != null) { onClick(r, action); mark(label, r); }
         return hot;
     }
 

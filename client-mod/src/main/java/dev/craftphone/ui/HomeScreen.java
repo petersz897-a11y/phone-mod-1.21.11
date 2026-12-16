@@ -112,6 +112,7 @@ final class HomeScreen {
             Gfx.round(ui.ctx, x + size - w + 3, y - 3, w, 9, 4, ui.theme.danger());
             ui.text(b, x + size - w + 5, y - 2, 0xFFFFFFFF);
         }
+        ui.mark("app:" + info.id(), r);
         ui.onClick(r, () -> {
             if (ui.rightClick) menuFor = info.id();
             else { menuFor = null; os.open(info.id()); }

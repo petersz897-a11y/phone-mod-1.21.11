@@ -172,6 +172,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             check(ctx.computeOnClient(c -> PhoneOS.get().notifications().unreadCount() > 0), "notification posted while phone closed");
             ctx.waitTicks(20);
             new PhysicalPhoneCheck(ctx, sp, this::check, this::log).run();
+            new LiveScreenCheck(ctx, this::check, this::log).run();
         }
     }
 
