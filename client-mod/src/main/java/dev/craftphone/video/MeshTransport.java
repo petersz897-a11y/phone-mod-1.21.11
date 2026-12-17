@@ -49,6 +49,13 @@ final class MeshTransport implements VideoTransport {
     private volatile QualityController.Decision decision;
     private volatile String codec = "VP8";
     private volatile boolean closed;
+    // Signals from someone not (yet) in our participant list: the relay only passes signals between participants, so
+    // this is a joiner whose arrival we have not synced yet. Dropping their offer left the link stuck until the 15 s
+    // watchdog (the impolite side waits for an answer to an offer the other side never saw); replay them on sync.
+    private record Early(String kind, JsonObject payload, long at) {}
+    private final Map<Long, java.util.List<Early>> early = new HashMap<>(); // guarded by this
+    private static final long EARLY_TTL_NANOS = 10_000_000_000L;
+    private static final int EARLY_MAX = 64;
 
     MeshTransport(WebRtc rtc, long me, java.util.List<Ice> ice, Signaller signaller) {
         this.rtc = rtc; this.me = me; this.ice = ice; this.signaller = signaller;
@@ -116,6 +123,10 @@ final class MeshTransport implements VideoTransport {
         if (closed) return;
         remotes = Set.copyOf(now);
         for (Long uid : now) if (uid != me && !links.containsKey(uid)) links.put(uid, new Link(uid));
+        for (Long uid : now) {
+            java.util.List<Early> held = early.remove(uid);
+            if (held != null) for (Early e : held) if (System.nanoTime() - e.at() < EARLY_TTL_NANOS) onSignal(uid, e.kind(), e.payload());
+        }
         for (Long uid : Set.copyOf(links.keySet())) if (!now.contains(uid)) {
             Link l = links.remove(uid);
             if (l != null) l.close();
@@ -125,7 +136,15 @@ final class MeshTransport implements VideoTransport {
     }
 
     @Override public synchronized void onSignal(long from, String kind, JsonObject payload) {
-        if (closed || !remotes.contains(from)) return;
+        if (closed) return;
+        if (!remotes.contains(from)) {
+            if (from != me) {
+                java.util.List<Early> held = early.computeIfAbsent(from, k -> new java.util.ArrayList<>());
+                held.removeIf(e -> System.nanoTime() - e.at() >= EARLY_TTL_NANOS);
+                if (held.size() < EARLY_MAX) held.add(new Early(kind, payload, System.nanoTime()));
+            }
+            return;
+        }
         Link l = links.get(from);
         if (l == null) { l = new Link(from); links.put(from, l); }
         String rsid = payload.has("sid") ? payload.get("sid").getAsString() : "";
@@ -287,6 +306,7 @@ final class MeshTransport implements VideoTransport {
         for (Link l : links.values()) l.close();
         links.clear();
         feeds.clear();
+        early.clear();
         try { placeholder.close(); } catch (RuntimeException ignored) { }
     }
 }

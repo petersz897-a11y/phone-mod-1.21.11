@@ -16,7 +16,22 @@ import java.util.function.Consumer;
  * layout code in one place (render) instead of duplicated between render and click handlers.
  */
 public final class Ui {
-    public record Hit(Rect rect, Runnable action, Consumer<double[]> dragAction) {}
+    public record Hit(Rect rect, Runnable action, Consumer<double[]> dragAction, Pointer pointer) {
+        Hit(Rect rect, Runnable action, Consumer<double[]> dragAction) { this(rect, action, dragAction, null); }
+    }
+
+    /** Something that keeps the mouse from press to release (text selection, dragging icons). Coordinates are GUI pixels. */
+    public interface Pointer {
+        void press(double x, double y);
+        default void drag(double x, double y) {}
+        default void release(double x, double y) {}
+    }
+
+    /** Anything that takes keyboard focus: single-line {@link TextInput}s and multi-line {@link TextArea}s. */
+    public interface Focusable {
+        boolean keyPressed(net.minecraft.client.input.KeyInput input, java.util.function.Supplier<String> clipboardGet, Consumer<String> clipboardSet);
+        boolean charTyped(net.minecraft.client.input.CharInput input);
+    }
 
     private final List<Hit> hits = new ArrayList<>();
     private final List<Hit> pending = new ArrayList<>();
@@ -26,9 +41,12 @@ public final class Ui {
     public TextRenderer font;
     public int mouseX, mouseY;
     public long now;
-    private TextInput focused;
+    private Focusable focused;
+    private Pointer captured;
     /** True while a right-click is being dispatched, so actions can offer context options. */
     public boolean rightClick;
+    /** Modifiers of the click being dispatched. */
+    public boolean shift, doubleClick;
     private final boolean publish;
 
     public Ui() { this(true); }
@@ -74,6 +92,20 @@ public final class Ui {
         if (visible != null) pending.add(new Hit(visible, action, null));
     }
 
+    /** Mouse press inside r captures the pointer: drags and the release go to it even outside r. */
+    public void onPointer(Rect r, Pointer p) {
+        Rect visible = clip == null ? r : intersect(r, clip);
+        if (visible != null) pending.add(new Hit(visible, null, null, p));
+    }
+
+    public boolean dragging() { return captured != null; }
+
+    public void release(double x, double y) {
+        Pointer p = captured;
+        captured = null;
+        if (p != null) p.release(x, y);
+    }
+
     public void onDrag(Rect r, Consumer<double[]> action) {
         Rect visible = clip == null ? r : intersect(r, clip);
         if (visible != null) pending.add(new Hit(visible, null, action));
@@ -84,7 +116,8 @@ public final class Ui {
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (h.rect.contains(x, y)) {
-                if (h.action != null) h.action.run();
+                if (h.pointer != null) { if (!rightClick) { captured = h.pointer; h.pointer.press(x, y); } else continue; }
+                else if (h.action != null) h.action.run();
                 else if (h.dragAction != null) h.dragAction.accept(new double[]{x, y});
                 return true;
             }
@@ -93,6 +126,7 @@ public final class Ui {
     }
 
     public boolean drag(double x, double y) {
+        if (captured != null) { captured.drag(x, y); return true; }
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (h.dragAction != null && h.rect.contains(x, y)) { h.dragAction.accept(new double[]{x, y}); return true; }
@@ -107,8 +141,8 @@ public final class Ui {
     }
 
     // ---- focus ----
-    public TextInput focused() { return focused; }
-    public void focus(TextInput t) { focused = t; }
+    public Focusable focused() { return focused; }
+    public void focus(Focusable t) { focused = t; }
 
     // ---- primitives ----
     public void text(String s, int x, int y, int color) { ctx.drawText(font, s, x, y, color, false); }
@@ -215,6 +249,17 @@ public final class Ui {
         }
         onClick(r, () -> focus(in));
     }
+
+    /** Physical modifier state: also correct when an input event carries no modifier bits (synthetic events). */
+    public static boolean ctrlDown() {
+        return keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_CONTROL) || keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL)
+                || net.minecraft.util.Util.getOperatingSystem() == net.minecraft.util.Util.OperatingSystem.OSX
+                && (keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SUPER) || keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SUPER));
+    }
+
+    public static boolean shiftDown() { return keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT) || keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT); }
+
+    private static boolean keyDown(int key) { return net.minecraft.client.util.InputUtil.isKeyPressed(MinecraftClient.getInstance().getWindow(), key); }
 
     public static int contrastOn(int bg) {
         int r = (bg >> 16) & 0xFF, g = (bg >> 8) & 0xFF, b = bg & 0xFF;

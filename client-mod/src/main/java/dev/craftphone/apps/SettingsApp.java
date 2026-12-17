@@ -198,7 +198,21 @@ public final class SettingsApp extends PhoneApp {
         y += 21;
         ui.toggle(new Rect(c.x(), y, c.w(), 18), "Push-to-talk", s.pushToTalk, () -> { s.pushToTalk = !s.pushToTalk; audioChanged(); });
         y += 21;
-        if (s.pushToTalk) { y += ui.wrapped("Bind the key in Options > Controls > CraftPhone. It works while the phone is closed.", c.x(), y, c.w(), ui.theme.muted()) + 4; }
+        if (s.pushToTalk) {
+            int half = (c.w() - 4) / 2;
+            ui.button(new Rect(c.x(), y, half, 15), "Hold to talk", !"toggle".equals(s.pushToTalkMode), () -> { s.pushToTalkMode = "hold"; os.saveSettings(); });
+            ui.button(new Rect(c.x() + half + 4, y, half, 15), "Toggle", "toggle".equals(s.pushToTalkMode), () -> { s.pushToTalkMode = "toggle"; os.saveSettings(); });
+            y += 18;
+            ui.toggle(new Rect(c.x(), y, c.w(), 18), "Also in other menus", s.pushToTalkInOtherScreens, () -> { s.pushToTalkInOtherScreens = !s.pushToTalkInOtherScreens; os.saveSettings(); });
+            y += 21;
+            var k = dev.craftphone.voice.PushToTalk.key();
+            String keyName = k == null || k.isUnbound() ? "not bound yet" : k.getBoundKeyLocalizedText().getString();
+            y += ui.wrapped("Key: " + keyName + " (Options > Controls > CraftPhone; mouse buttons work too). Works with the phone open; ignored while you type.", c.x(), y, c.w(), ui.theme.muted()) + 4;
+            dev.craftphone.voice.PushToTalk.recheckConflict();
+            String conflict = dev.craftphone.voice.PushToTalk.conflict();
+            if (conflict != null) y += ui.wrapped(conflict, c.x(), y, c.w(), ui.theme.danger()) + 4;
+        }
+        y = DuckingSection.render(ui, c, y);
         boolean testing = micTest != null && micTest.running();
         ui.button(new Rect(c.x(), y, c.w(), 16), testing ? "Stop microphone test" : "Test microphone (hear yourself)", testing ? false : true, () -> {
             if (micTest != null && micTest.running()) { micTest.stop(); micTest = null; return; }
@@ -241,6 +255,9 @@ public final class SettingsApp extends PhoneApp {
         y += ui.wrapped("Multiplayer never pauses; the phone is drawn over the live game.", c.x(), y, c.w(), ui.theme.muted()) + 4;
         ui.button(new Rect(c.x(), y, c.w(), 18), "Reset home screen layout", () -> {
             s.appOrder = new ArrayList<>();
+            s.homeItems = new ArrayList<>();
+            s.folders = new java.util.LinkedHashMap<>();
+            s.folderNames = new java.util.LinkedHashMap<>();
             s.dock = new ArrayList<>(java.util.List.of("messages", "browser", "notes", "settings"));
             os.saveSettings();
             message = "Home screen reset.";
@@ -264,7 +281,8 @@ public final class SettingsApp extends PhoneApp {
         to.themeId = from.themeId; to.accentOverride = from.accentOverride; to.sleepTimeoutSec = from.sleepTimeoutSec;
         to.pauseInSingleplayer = from.pauseInSingleplayer; to.reducedMotion = from.reducedMotion; to.hudToasts = from.hudToasts;
         to.doNotDisturb = from.doNotDisturb; to.notificationSound = from.notificationSound; to.privatePreviews = from.privatePreviews;
-        to.phoneSize = from.phoneSize; to.appOrder = from.appOrder; to.dock = from.dock; to.homeLayout = from.homeLayout;
+        to.phoneSize = from.phoneSize; to.appOrder = from.appOrder; to.dock = from.dock;
+        to.homeItems = from.homeItems; to.folders = from.folders; to.folderNames = from.folderNames; to.homeLayout = from.homeLayout;
     }
 
     private int about(Ui ui, Rect c) {

@@ -27,7 +27,9 @@ import java.util.function.Consumer;
 /**
  * Talks to the CraftPhone backend: REST over HTTP(S) and one WebSocket for live events. Everything is
  * asynchronous; results are delivered on the Minecraft client thread, so apps can touch state directly.
- * Only the refresh token and public profile are stored on disk; the password is never stored.
+ * The refresh token is kept only in the operating system's secret store ({@link TokenVault}); account.json holds the
+ * public profile. An older account.json that still has a token is migrated once that token has been accepted by
+ * the server. The password is never stored.
  */
 public final class BackendClient {
     public enum State { SIGNED_OUT, CONNECTING, ONLINE, OFFLINE }
@@ -40,7 +42,7 @@ public final class BackendClient {
     }
 
     public static final class Account {
-        public String refreshToken;
+        public String refreshToken; // legacy only: read for migration, always written as null
         public JsonObject user;
     }
 
@@ -56,6 +58,8 @@ public final class BackendClient {
     });
     private final List<Consumer<JsonObject>> listeners = new CopyOnWriteArrayList<>();
     private JsonStore<Account> account;
+    private TokenVault vault;
+    private volatile String refreshToken; // in memory; persisted only through the vault
     private volatile String accessToken;
     private volatile State state = State.SIGNED_OUT;
     private volatile String lastError;
@@ -63,16 +67,34 @@ public final class BackendClient {
     private volatile int reconnectAttempt;
     private volatile boolean wantSocket;
 
-    public BackendClient(PhoneOS os) { this.os = os; }
+    public BackendClient(PhoneOS os) { this(os, null); }
 
-    private JsonStore<Account> account() {
-        if (account == null) account = os.store("account", Account.class, Account::new);
+    BackendClient(PhoneOS os, TokenVault vault) { this.os = os; this.vault = vault; }
+
+    private TokenVault vault() {
+        // One saved session per game folder and server, like account.json was.
+        if (vault == null) vault = new TokenVault(CredentialStore.forThisSystem(),
+                () -> "CraftPhone/" + base() + "/" + Integer.toHexString(os.dir().toAbsolutePath().normalize().toString().hashCode()));
+        return vault;
+    }
+
+    private synchronized JsonStore<Account> account() {
+        if (account == null) {
+            account = os.store("account", Account.class, Account::new);
+            String legacy = account.get().refreshToken;
+            refreshToken = legacy != null ? legacy : vault().load(); // a legacy token stays in the file until the server accepts it
+        }
         return account;
     }
 
+    /** Whether the session will survive a restart (the token is in the OS secret store). */
+    public boolean sessionSaved() { return signedIn() && vault().secure(); }
+    /** Why it will not, when it will not. */
+    public String sessionProblem() { return vault().problem(); }
+
     public State state() { return state; }
     public String lastError() { return lastError; }
-    public boolean signedIn() { return account().get().refreshToken != null; }
+    public boolean signedIn() { account(); return refreshToken != null; }
     public JsonObject me() { return account().get().user; }
     public long myId() { JsonObject u = me(); return u == null ? -1 : u.get("id").getAsLong(); }
 
@@ -132,7 +154,8 @@ public final class BackendClient {
 
     private CompletableFuture<Void> refresh() {
         JsonObject b = new JsonObject();
-        b.addProperty("refreshToken", account().get().refreshToken);
+        account();
+        b.addProperty("refreshToken", refreshToken);
         return send("POST", "/api/v1/auth/refresh", b, false).thenAccept(res -> acceptTokens(res.getAsJsonObject()));
     }
 
@@ -141,14 +164,16 @@ public final class BackendClient {
 
     private volatile java.util.concurrent.ScheduledFuture<?> refreshTimer;
 
-    private synchronized void acceptTokens(JsonObject res) {
+    synchronized void acceptTokens(JsonObject res) {
         accessToken = res.get("accessToken").getAsString();
         // Refresh two minutes before expiry so long calls and socket reconnects always have a valid token.
         long expires = res.has("expiresIn") ? res.get("expiresIn").getAsLong() : 900;
         if (refreshTimer != null) refreshTimer.cancel(false);
         refreshTimer = scheduler.schedule(() -> { if (signedIn()) refresh(); }, Math.max(30, expires - 120), TimeUnit.SECONDS);
         Account a = account().get();
-        a.refreshToken = res.get("refreshToken").getAsString();
+        refreshToken = res.get("refreshToken").getAsString();
+        vault().save(refreshToken); // write + read back; if no secure store works, the session ends with the game
+        a.refreshToken = null; // never in the file; a migrated legacy token is dropped only now, after the server accepted it
         if (res.has("user")) a.user = res.getAsJsonObject("user");
         account().save();
         lastError = null;
@@ -167,12 +192,17 @@ public final class BackendClient {
         socket = null;
         accessToken = null;
         Account a = account().get();
+        refreshToken = null;
+        vault().clear();
         a.refreshToken = null;
         a.user = null;
         account().save();
         state = State.SIGNED_OUT;
         lastError = reason;
     }
+
+    /** Writes account.json now (tests). */
+    void flushAccount() { account().saveNow(); }
 
     public void updateMe(JsonObject user) {
         account().get().user = user;
@@ -194,7 +224,14 @@ public final class BackendClient {
                 : send(method, path, body, true);
         CompletableFuture<JsonElement> result = first.exceptionallyCompose(err -> {
             if (unwrap(err) instanceof ApiException ae && ae.status == 401) {
-                return refresh().thenCompose(v -> send(method, path, body, true));
+                return refresh().exceptionallyCompose(re -> {
+                    // The session itself is gone (revoked or expired): sign out cleanly instead of failing forever.
+                    if (unwrap(re) instanceof ApiException rae && rae.status == 401) {
+                        clearAccount("Session expired. Sign in again.");
+                        return CompletableFuture.failedFuture(new ApiException(401, "session_expired", "Session expired. Sign in again."));
+                    }
+                    return CompletableFuture.failedFuture(re);
+                }).thenCompose(v -> send(method, path, body, true));
             }
             return CompletableFuture.failedFuture(err);
         });
