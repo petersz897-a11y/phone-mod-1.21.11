@@ -56,7 +56,7 @@ class SecretFilesTest {
             assertFalse(e.getMessage().contains("mine"));
             f.setAside("state");
             assertNull(f.read("state"));
-            assertTrue(Files.exists(dir.resolve("state.enc.damaged")), "kept, not destroyed");
+            try (var all = Files.list(dir)) { assertEquals(1, all.filter(p -> p.getFileName().toString().startsWith("state.enc.damaged-")).count(), "kept, not destroyed"); }
         }
     }
 

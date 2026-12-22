@@ -71,6 +71,23 @@ final class LiveCallCheck {
         try { runChecked(); } catch (RuntimeException | Error e) { throw e; } catch (Exception e) { throw new RuntimeException(e); }
     }
 
+    /** Made-up server events: nothing but the user's own click may switch the microphone on, and only towards the chat they saw. */
+    private void hostileServer() {
+        String me = "{\"user\":{\"id\":" + myId + ",\"displayName\":\"me\"}}", call = "\"id\":999999,\"video\":false,\"status\":\"active\",\"startedBy\":{\"id\":0,\"displayName\":\"x\"}";
+        ctx.runOnClient(c -> {
+            var calls = PhoneOS.get().calls();
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.incoming\",\"data\":{" + call + ",\"conversationId\":" + conv + ",\"participants\":[]}}").getAsJsonObject());
+            check.accept(calls.state() == CallManager.State.INCOMING, "made-up incoming call rings");
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.updated\",\"data\":{" + call + ",\"conversationId\":" + conv + ",\"participants\":[" + me + "]}}").getAsJsonObject());
+            check.accept(!calls.active() && calls.engine() == null, "the server can't answer a call for the user");
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.incoming\",\"data\":{" + call + ",\"conversationId\":" + conv + ",\"participants\":[]}}").getAsJsonObject());
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.updated\",\"data\":{" + call.replace("\"video\":false", "\"video\":true") + ",\"conversationId\":" + conv + ",\"participants\":[]}}").getAsJsonObject());
+            check.accept(calls.active() && !calls.video(), "the server can't turn a voice call into a video call");
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.updated\",\"data\":{" + call + ",\"conversationId\":" + (conv + 1000) + ",\"participants\":[]}}").getAsJsonObject());
+            check.accept(!calls.active() && calls.engine() == null, "the server can't move a call to another chat");
+        });
+    }
+
     private void runChecked() throws Exception {
         int[] phoneFrame = {0};
         ctx.runOnClient(c -> {
@@ -79,6 +96,7 @@ final class LiveCallCheck {
             PhoneOS.get().calls().setTestSource(pcm -> { System.arraycopy(tone(phoneFrame[0]++, 440), 0, pcm, 0, pcm.length); return true; });
         });
 
+        hostileServer();
         long callId = post("/api/v1/calls", "{\"conversationId\":" + conv + "}").get("id").getAsLong();
         check.accept(waitFor(() -> PhoneOS.get().calls().state() == CallManager.State.INCOMING, 100), "incoming call reached the phone live");
         ctx.waitTicks(2);

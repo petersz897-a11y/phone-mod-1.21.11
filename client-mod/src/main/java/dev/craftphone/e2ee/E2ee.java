@@ -48,7 +48,7 @@ public final class E2ee implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
     private static final int TRIES = 8, PACKAGES = 20, LOW = 10, MAX_KEPT = 100, MAX_TEXT = 4000, MAX_CALL_KEYS = 4;
-    private static final String GROUP_PREFIX = "CraftPhone/";
+    static final String GROUP_PREFIX = "CraftPhone/";
     public static final Info UNKNOWN = new Info(false, Set.of(), Set.of(), Set.of(), null);
 
     private final long me;
@@ -188,6 +188,14 @@ public final class E2ee implements AutoCloseable {
     /** Catches up with everything that happened in a conversation. Returns the server's latest answer. */
     private JsonObject sync(Chat c) throws Exception {
         String before = position(c);
+        try { return follow(c); }
+        finally { // also when the connection breaks halfway: a call must not go on with keys that someone else has
+            if (!position(c).equals(before)) onKeysChanged.accept(c.id);
+            remember(c, null);
+        }
+    }
+
+    private JsonObject follow(Chat c) throws Exception {
         JsonObject s;
         while (true) {
             s = http.call("GET", "/api/v1/e2ee/conversations/" + c.id + "?after=" + c.cursor, null).getAsJsonObject();
@@ -196,6 +204,8 @@ public final class E2ee implements AutoCloseable {
                 LOG.warn("[CraftPhone] Chat {}: the server's history changed; the local copy was set aside", c.id);
                 files.setAside("chat-" + c.id);
                 c.reset();
+                state.notice = "The server's record of a chat was replaced, so its earlier encrypted messages can't be shown any more. This happens when a server is restored from a backup.";
+                saveState();
                 continue;
             }
             if (c.live == null && has(s, "since") && s.get("since").getAsLong() - 1 > c.cursor) {
@@ -213,12 +223,17 @@ public final class E2ee implements AutoCloseable {
         }
         long generation = s.get("generation").getAsLong(), epoch = s.get("epoch").getAsLong();
         if (c.live != null && (c.generation < generation || c.generation == generation && c.live.epoch() < epoch)) c.live = null; // lost track: a new group is made
-        if (!position(c).equals(before)) {
-            notePins(c);
-            onKeysChanged.accept(c.id);
-        }
-        remember(c, null);
         return s;
+    }
+
+    /** The only way a chat gets another group: the keys in it are checked before anything is read, written or saved with it. */
+    private void adopt(Chat c, MlsGroup g, long generation) {
+        c.live = g;
+        c.generation = generation;
+        if (g == null) return;
+        notePins(g);
+        c.people = new HashSet<>();
+        g.members().forEach(m -> c.people.add(m.userId()));
     }
 
     private static void advance(Chat c, JsonObject entry) {
@@ -233,8 +248,7 @@ public final class E2ee implements AutoCloseable {
                 boolean ours = state.device.deviceId().equals(e.get("deviceId").getAsString()) && c.pendingGroup != null
                         && c.pendingGeneration == generation && c.pendingEpoch == epoch;
                 MlsGroup next = ours ? MlsGroup.restore(c.pendingGroup) : follow(c, e, generation, epoch);
-                c.live = next;
-                c.generation = generation;
+                adopt(c, next, generation);
                 c.pendingGroup = null;
             }
             case "message", "edit" -> readMessage(c, e, generation, epoch);
@@ -258,8 +272,7 @@ public final class E2ee implements AutoCloseable {
             MlsGroup g = MlsGroup.join(welcome, state.device, p);
             if (g.epoch() != epoch || !new String(g.id(), StandardCharsets.UTF_8).startsWith(GROUP_PREFIX + c.id + "/")) throw new E2eeException("The invitation is for another chat");
             // The group and the log position are saved together before the one-time key goes: a crash can't leave us with neither.
-            c.live = g;
-            c.generation = generation;
+            adopt(c, g, generation);
             advance(c, e);
             save(c);
             if (state.packages.remove(p)) saveState();
@@ -287,13 +300,13 @@ public final class E2ee implements AutoCloseable {
             MlsGroup.Opened o = c.live.decrypt(bytes(e, "data"), context);
             if (o.sender().userId() != e.get("senderId").getAsLong()) throw new E2eeException("The server named another sender");
             if (before != null && (!edit || before.from() != o.sender().userId())) throw new E2eeException("It would replace someone's message");
-            c.texts.put(message, new Text(o.sender().userId(), replyTo, new String(o.data(), StandardCharsets.UTF_8)));
+            c.texts.put(message, new Text(o.sender().userId(), replyTo, new String(o.data(), StandardCharsets.UTF_8), accepted(c.live, o.sender()) ? null : b64(o.sender().signatureKey())));
         } catch (E2eeException x) {
             LOG.warn("[CraftPhone] Message {} could not be decrypted: {}", message, x.getMessage());
         }
     }
 
-    private static byte[] messageContext(long conv, String clientId, Long replyTo) { return ("message|" + conv + "|" + clientId + "|" + (replyTo == null ? "" : replyTo)).getBytes(StandardCharsets.UTF_8); }
+    static byte[] messageContext(long conv, String clientId, Long replyTo) { return ("message|" + conv + "|" + clientId + "|" + (replyTo == null ? "" : replyTo)).getBytes(StandardCharsets.UTF_8); }
     private static byte[] editContext(long conv, long message, String clientId) { return ("edit|" + conv + "|" + message + "|" + clientId).getBytes(StandardCharsets.UTF_8); }
 
     // ---- keeping the group equal to the conversation's devices ----
@@ -308,10 +321,7 @@ public final class E2ee implements AutoCloseable {
                 if (reconcile(c, sync(c), refused, true)) continue;
                 if (c.live == null || c.live.members().stream().allMatch(m -> m.userId() == me))
                     throw new E2eeException("The others have not set up encryption yet. They need to open an up-to-date CraftPhone once");
-                for (MlsGroup.Member m : c.live.members()) {
-                    Pin p = state.pins.get(m.userId());
-                    if (p != null && p.verified && p.changed) throw new E2eeException("The safety number of someone you verified has changed. Check it before you write again");
-                }
+                requireTrusted(c);
                 remember(c, null);
                 return c;
             }
@@ -388,31 +398,47 @@ public final class E2ee implements AutoCloseable {
         return out;
     }
 
-    private void notePins(Chat c) {
-        if (c.live == null) return;
+    /** Accepts the first keys ever seen of a person; any other unknown key is something the user has to see. */
+    private void notePins(MlsGroup g) {
         boolean save = false;
-        Map<Long, List<MlsGroup.Member>> byUser = new HashMap<>();
-        c.live.members().forEach(m -> byUser.computeIfAbsent(m.userId(), k -> new ArrayList<>()).add(m));
-        for (var u : byUser.entrySet()) {
-            Pin p = state.pins.get(u.getKey());
-            boolean first = p == null;
-            if (first) state.pins.put(u.getKey(), p = new Pin());
-            for (MlsGroup.Member m : u.getValue()) {
-                String key = b64(m.signatureKey());
-                if (key.equals(p.keys.put(m.deviceId(), key))) continue;
-                if (!first && !m.deviceId().equals(state.device.deviceId())) p.changed = true;
-                save = true;
-            }
+        Set<Long> known = new HashSet<>(state.pins.keySet());
+        known.add(me); // on my own account nothing but this device goes without saying
+        for (MlsGroup.Member m : g.members()) {
+            if (accepted(g, m)) continue;
+            Pin p = state.pins.computeIfAbsent(m.userId(), k -> new Pin());
+            if (!known.contains(m.userId())) p.keys.add(b64(m.signatureKey()));
+            else if (p.changed) continue;
+            else p.changed = true;
+            save = true;
         }
         if (save) saveState();
     }
 
+    private boolean accepted(MlsGroup g, MlsGroup.Member m) {
+        Pin p = state.pins.get(m.userId());
+        return m.leaf() == g.myLeaf() || p != null && p.keys.contains(b64(m.signatureKey()));
+    }
+
+    /** People whose keys the user should look at: the ones in this chat, and any that showed up elsewhere since. */
+    private Set<Long> changed(Chat c) {
+        Set<Long> out = new HashSet<>();
+        for (long u : c.people) if (state.pins.containsKey(u) && state.pins.get(u).changed) out.add(u);
+        if (c.live != null) for (MlsGroup.Member m : c.live.members()) if (!accepted(c.live, m)) out.add(m.userId());
+        return out;
+    }
+
+    private void requireTrusted(Chat c) {
+        for (long u : changed(c)) {
+            Pin p = state.pins.get(u);
+            if (p != null && p.verified) throw new E2eeException("The safety number of someone you verified has changed. Check it before you go on");
+        }
+    }
+
     private void remember(Chat c, String why) {
-        Set<Long> users = new HashSet<>(), changed = new HashSet<>(), verified = new HashSet<>();
+        Set<Long> users = new HashSet<>(), changed = changed(c), verified = new HashSet<>();
         if (c.live != null) for (MlsGroup.Member m : c.live.members()) users.add(m.userId());
         for (long u : users) {
             Pin p = state.pins.get(u);
-            if (p != null && p.changed) changed.add(u);
             if (p != null && p.verified) verified.add(u);
         }
         infos.put(c.id, new Info(c.live != null, Set.copyOf(users), Set.copyOf(changed), Set.copyOf(verified), why));
@@ -450,7 +476,7 @@ public final class E2ee implements AutoCloseable {
             cipher.addProperty("generation", c.generation);
             cipher.addProperty("epoch", c.live.epoch());
             cipher.addProperty("data", b64(c.live.encrypt(text.getBytes(StandardCharsets.UTF_8), context)));
-            Text mine = new Text(me, replyTo, text);
+            Text mine = new Text(me, replyTo, text, null);
             c.outbox.put(clientId, mine);
             save(c); // before it is sent: this message key must never be used again
             JsonObject b = new JsonObject();
@@ -517,14 +543,17 @@ public final class E2ee implements AutoCloseable {
                 t = null;
             }
             m.addProperty("body", t != null ? t.text() : "This message can't be read on this device");
+            Pin p = t == null ? null : state.pins.get(t.from());
             if (t == null) m.addProperty("unreadable", true);
-            else if (has(m, "replyTo") && !Long.valueOf(m.getAsJsonObject("replyTo").get("id").getAsLong()).equals(t.replyTo())) m.remove("replyTo");
+            else if (t.unknownKey() != null && (p == null || !p.keys.contains(t.unknownKey()))) m.addProperty("unknownKey", true);
+            if (t != null && has(m, "replyTo") && !Long.valueOf(m.getAsJsonObject("replyTo").get("id").getAsLong()).equals(t.replyTo())) m.remove("replyTo");
         }
         if (has(m, "replyTo")) {
             JsonObject r = m.getAsJsonObject("replyTo");
             Text quoted = c.texts.get(r.get("id").getAsLong());
             if (quoted != null) r.addProperty("body", quoted.text());
             else if (r.get("body").getAsString().isEmpty()) r.addProperty("body", "Encrypted message");
+            else if (isTrue(m, "encrypted")) r.addProperty("body", "(not encrypted) " + r.get("body").getAsString()); // from before the encryption, or made up by the server
         }
     }
 
@@ -564,7 +593,9 @@ public final class E2ee implements AutoCloseable {
         return run(() -> {
             Chat c = ensureGroup(conv);
             if (!number(c, user).equals(number)) throw new E2eeException("The safety number changed while you were comparing it");
-            Pin p = state.pins.get(user);
+            Pin p = state.pins.computeIfAbsent(user, k -> new Pin());
+            p.keys = new HashSet<>(); // only what was compared: other keys of theirs in other chats need a look there
+            keys(c, user).forEach(k -> p.keys.add(b64(k)));
             p.verified = true;
             p.changed = false;
             saveState();
@@ -577,11 +608,28 @@ public final class E2ee implements AutoCloseable {
     public CompletableFuture<Void> accept(long conv, long user) {
         return run(() -> {
             ready();
-            Pin p = state.pins.get(user);
-            if (p != null) { p.changed = p.verified = false; saveState(); }
-            remember(chat(conv), null);
+            accept(chat(conv), user);
             return null;
         });
+    }
+
+    private void accept(Chat c, long user) {
+        Pin p = state.pins.computeIfAbsent(user, k -> new Pin());
+        if (c.live != null) keys(c, user).forEach(k -> p.keys.add(b64(k)));
+        p.changed = p.verified = false;
+        saveState();
+        remember(c, null);
+    }
+
+    /** After signing out this account's other devices: believes it only once they are out of the group. */
+    public CompletableFuture<Void> confirmOthersGone(long conv) {
+        return changed(conv).thenCompose(x -> run(() -> {
+            Chat c = chat(conv);
+            if (c.live != null && c.live.members().stream().anyMatch(m -> m.userId() == me && m.leaf() != c.live.myLeaf()))
+                throw new E2eeException("The server still lists another device on your account. Don't write here until that is solved");
+            accept(c, me);
+            return null;
+        }));
     }
 
     // ---- calls ----
@@ -592,12 +640,18 @@ public final class E2ee implements AutoCloseable {
     }
 
     private CallKeys remembered(Chat c, long callId) {
-        String call = String.valueOf(callId);
-        for (CallKeys k : recentCallKeys) if (k.callId.equals(call) && k.generation == c.generation && k.epoch == c.live.epoch()) return k;
-        CallKeys k = new CallKeys(c.live, c.generation, call);
+        requireTrusted(c);
+        CallKeys known = current(c, callId);
+        if (known != null) return known;
+        CallKeys k = new CallKeys(c.live, c.generation, String.valueOf(callId));
         recentCallKeys.addFirst(k);
         if (recentCallKeys.size() > MAX_CALL_KEYS) recentCallKeys.removeLast();
         return k;
+    }
+
+    private CallKeys current(Chat c, long callId) {
+        String group = new String(c.live.id(), StandardCharsets.UTF_8);
+        return recentCallKeys.stream().filter(k -> k.callId.equals(String.valueOf(callId)) && k.group.equals(group) && k.epoch == c.live.epoch()).findFirst().orElse(null);
     }
 
     /** Encrypts and signs a video signal. It carries the WebRTC fingerprints, so this is what makes the video end-to-end. */
@@ -605,8 +659,7 @@ public final class E2ee implements AutoCloseable {
         return run(() -> {
             ready();
             Chat c = chat(conv);
-            boolean known = c.live != null && recentCallKeys.stream().anyMatch(k -> k.callId.equals(String.valueOf(callId)) && k.generation == c.generation && k.epoch == c.live.epoch());
-            if (!known) ensure(conv); // otherwise the group was checked when these keys were made
+            if (c.live == null || current(c, callId) == null) ensure(conv); // otherwise the group was checked when these keys were made
             return remembered(c, callId).sealSignal(state.device, to, kind, payload);
         });
     }
@@ -616,19 +669,22 @@ public final class E2ee implements AutoCloseable {
         return run(() -> {
             ready();
             Chat c = chat(conv);
-            CallKeys k = madeWith(sealed, callId);
+            CallKeys k = madeWith(sealed, conv, callId);
             if (k == null) {
                 sync(c); // made with keys from a change we have not seen yet
                 if (c.live != null) remembered(c, callId);
-                k = madeWith(sealed, callId);
+                k = madeWith(sealed, conv, callId);
             }
-            if (k == null || c.live == null || c.live.members().stream().noneMatch(m -> m.userId() == from)) throw new E2eeException("The call signal was not made with this chat's keys");
+            requireTrusted(c);
+            MlsGroup.Member signer = k == null ? null : k.signer(sealed);
+            // Older keys still open, but only for a device that is in the chat now.
+            if (signer == null || c.live == null || c.live.members().stream().noneMatch(m -> m.userId() == from && java.util.Arrays.equals(m.signatureKey(), signer.signatureKey()))) throw new E2eeException("The call signal was not made with this chat's keys");
             return k.openSignal(from, me, kind, sealed);
         });
     }
 
-    private CallKeys madeWith(String sealed, long callId) {
-        return recentCallKeys.stream().filter(k -> k.callId.equals(String.valueOf(callId)) && CallKeys.madeWith(sealed, k.generation, k.epoch)).findFirst().orElse(null);
+    private CallKeys madeWith(String sealed, long conv, long callId) {
+        return recentCallKeys.stream().filter(k -> k.callId.equals(String.valueOf(callId)) && k.group.startsWith(GROUP_PREFIX + conv + "/") && CallKeys.madeWith(sealed, k.generation, k.epoch)).findFirst().orElse(null);
     }
 
     // ---- end ----

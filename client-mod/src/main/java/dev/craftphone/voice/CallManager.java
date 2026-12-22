@@ -76,19 +76,23 @@ public final class CallManager {
         else if (audioWanted) startAudio();
     }
 
-    /** True for a video call (the server's call carries "video": true). */
-    public boolean video() { return call != null && call.has("video") && call.get("video").getAsBoolean(); }
+    /** True for a video call the user started or saw ringing as one: the server can't open the camera in a voice call. */
+    public boolean video() { return chosenVideo && call != null && isVideo(call); }
+    private static boolean isVideo(JsonObject call) { return call.has("video") && call.get("video").getAsBoolean(); }
 
     // ---- end-to-end encryption of the relay's audio ----
     private volatile CallCrypto crypto = new CallCrypto();
     private String keyProblem;
     private long keysAskedAt;
     private int attempts; // a hang-up during start() makes its answer outdated
+    private long chosenChat; // the chat the user called; the server may not pick another one
+    private boolean chosenVideo;
+    private boolean answering; // the user pressed answer; until then nothing may switch the microphone on
 
-    public void keysChanged(long conversation) { if (call != null && call.get("conversationId").getAsLong() == conversation) loadKeys(); }
+    public void keysChanged(long conversation) { if (call != null && conversation(call) == conversation) loadKeys(); }
 
     private void loadKeys() {
-        long id = callId(), conversation = call.get("conversationId").getAsLong();
+        long id = callId(), conversation = conversation(call);
         keysAskedAt = System.currentTimeMillis();
         os.backend().encrypted(x -> x.callKeys(conversation, id)).whenComplete((k, e) -> {
             if (id != callId()) return;
@@ -106,12 +110,13 @@ public final class CallManager {
     public String protection() {
         if (svcRoute) return "Sound is not end-to-end encrypted (Simple Voice Chat)";
         if (!crypto.ready()) return keyProblem == null ? "Setting up encryption..." : "No sound: " + keyProblem;
-        var info = os.backend().encryption(call == null ? -1 : call.get("conversationId").getAsLong());
+        var info = os.backend().encryption(call == null ? -1 : conversation(call));
         if (call != null) for (JsonElement p : call.getAsJsonArray("participants")) {
             JsonObject u = p.getAsJsonObject().getAsJsonObject("user");
             if (!info.users().contains(u.get("id").getAsLong())) return u.get("displayName").getAsString() + " can't hear you: no encryption keys";
         }
-        return info.changed().isEmpty() ? "End-to-end encrypted" : "End-to-end encrypted, but a safety number changed";
+        if (!info.changed().isEmpty()) return "End-to-end encrypted, but a safety number changed";
+        return info.verified().containsAll(info.users().stream().filter(u -> u != os.backend().myId()).toList()) ? "End-to-end encrypted, verified" : "End-to-end encrypted";
     }
 
     // ---- user actions ----
@@ -125,6 +130,8 @@ public final class CallManager {
         if (video) b.addProperty("video", true);
         state = State.OUTGOING;
         lastError = null;
+        chosenChat = conversationId;
+        chosenVideo = video;
         int attempt = ++attempts;
         // First make sure the call can be encrypted: otherwise the others would hear it ring and then nothing.
         os.backend().encrypted(x -> x.prepare(conversationId)).thenCompose(x -> attempt == attempts ? os.backend().post("/api/v1/calls", b)
@@ -139,8 +146,14 @@ public final class CallManager {
     }
 
     public void accept() {
-        if (state != State.INCOMING) return;
-        os.backend().post("/api/v1/calls/" + callId() + "/join", null).whenComplete((r, e) -> {
+        if (state != State.INCOMING || answering) return;
+        long id = callId();
+        answering = true;
+        os.backend().post("/api/v1/calls/" + id + "/join", null).whenComplete((r, e) -> {
+            if (id != callId()) { // hung up in the meantime
+                if (e == null) os.backend().post("/api/v1/calls/" + id + "/leave", null);
+                return;
+            }
             if (e != null) { lastError = BackendClient.message(e); reset(); return; }
             update(r.getAsJsonObject());
         });
@@ -189,11 +202,13 @@ public final class CallManager {
             case "call.incoming" -> {
                 if (active()) return; // busy: the caller keeps ringing until timeout; we don't interrupt this call
                 call = d;
+                chosenChat = conversation(d);
+                chosenVideo = isVideo(d);
                 state = State.INCOMING;
                 String who = d.getAsJsonObject("startedBy").get("displayName").getAsString();
                 os.notify("phone", "Incoming call", who + " is calling - open your phone to answer", null);
             }
-            case "call.updated" -> { if (call != null && d.get("id").getAsLong() == callId() || state == State.OUTGOING && call == null) update(d); }
+            case "call.updated" -> { if (call != null && d.get("id").getAsLong() == callId() || state == State.OUTGOING && call == null && conversation(d) == chosenChat) update(d); }
             case "call.ended" -> {
                 if (d.get("callId").getAsLong() != callId()) return;
                 String reason = d.get("reason").getAsString();
@@ -231,11 +246,20 @@ public final class CallManager {
         if (voice != null && recovery.due(System.currentTimeMillis())) refreshActive();
     }
 
+    private static long conversation(JsonObject call) { return call.get("conversationId").getAsLong(); }
+
     private void update(JsonObject c) {
-        call = c;
+        if (conversation(c) != chosenChat) { // the chat decides who can hear us
+            lastError = "The server changed this call, so it was ended";
+            os.backend().post("/api/v1/calls/" + c.get("id").getAsLong() + "/leave", null);
+            reset();
+            return;
+        }
         long me = os.backend().myId();
         boolean joined = false;
         for (JsonElement p : c.getAsJsonArray("participants")) if (p.getAsJsonObject().getAsJsonObject("user").get("id").getAsLong() == me) joined = true;
+        if (state == State.INCOMING && joined && !answering) { reset(); return; } // answered on another device
+        call = c;
         String status = c.get("status").getAsString();
         if (status.equals("ended")) { reset(); return; }
         if (joined) loadKeys();
@@ -280,6 +304,7 @@ public final class CallManager {
 
     private void reset() {
         attempts++;
+        answering = false;
         stopAudio();
         audioWanted = false;
         svcRoute = false;

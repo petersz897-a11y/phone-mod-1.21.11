@@ -27,6 +27,7 @@ final class FakeServer {
     int requests;
     Runnable beforeNextPost; // lets a test slip something in between a client's check and its request
     boolean loseNextReply;
+    boolean cutOff; // promises more after every page and then fails
 
     /** One signed-in session of a user. */
     E2ee.Http session(long user) {
@@ -69,9 +70,10 @@ final class FakeServer {
         s.add("since", since.containsKey(device) ? new com.google.gson.JsonPrimitive(since.get(device)) : JsonNull.INSTANCE);
         JsonArray es = new JsonArray();
         List<JsonObject> page = log.stream().filter(e -> e.get("id").getAsLong() > after).limit(5).toList();
+        if (cutOff && page.isEmpty()) throw new ApiException(0, "network", "Cannot reach the CraftPhone server");
         page.forEach(es::add);
         s.add("entries", es);
-        s.addProperty("more", page.size() == 5);
+        s.addProperty("more", cutOff || page.size() == 5);
         s.add("afterAt", log.stream().filter(e -> e.get("id").getAsLong() == after).findFirst().map(e -> e.get("at")).orElse(JsonNull.INSTANCE));
         return s;
     }
@@ -104,7 +106,7 @@ final class FakeServer {
         return e;
     }
 
-    private JsonObject entry(String kind, long user, String device) {
+    JsonObject entry(String kind, long user, String device) {
         JsonObject e = new JsonObject();
         e.addProperty("id", log.isEmpty() ? 1 : log.getLast().get("id").getAsLong() + 1);
         e.addProperty("at", System.nanoTime());

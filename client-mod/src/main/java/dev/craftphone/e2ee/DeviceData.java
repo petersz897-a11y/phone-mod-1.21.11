@@ -11,8 +11,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /** What a device keeps between game sessions, stored only through {@link SecretFiles}. */
@@ -26,14 +28,17 @@ final class DeviceData {
         String notice;
     }
 
-    /** The device keys seen for a user. The first ones are trusted; later ones set {@code changed}. */
+    /** The device keys the user accepted for a person: the first ones seen, or the ones compared. {@code changed} stays until they look. */
     static final class Pin {
-        Map<String, String> keys = new HashMap<>();
+        Set<String> keys = new HashSet<>();
         boolean changed, verified;
     }
 
-    /** A readable message with who really wrote it and what it answers, so the server can't present it differently. */
-    record Text(long from, Long replyTo, String text) {
+    /**
+     * A readable message with who really wrote it and what it answers, so the server can't present it differently.
+     * {@code unknownKey} is the sender's key when the user had not accepted it yet.
+     */
+    record Text(long from, Long replyTo, String text, String unknownKey) {
         @Override public String toString() { return "Text"; } // never the message
     }
 
@@ -48,6 +53,7 @@ final class DeviceData {
         byte[] group;
         long pendingGeneration, pendingEpoch;
         byte[] pendingGroup; // our own group change, until the server's log shows whether it was accepted
+        Set<Long> people = new HashSet<>(); // in the last group we were part of
         Map<Long, Text> texts = new TreeMap<>();
         Map<String, Text> outbox = new HashMap<>(); // sent but not confirmed, by clientId
         transient long id, checked, checkedEdit;

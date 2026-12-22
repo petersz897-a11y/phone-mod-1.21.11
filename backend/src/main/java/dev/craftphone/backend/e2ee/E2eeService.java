@@ -25,7 +25,7 @@ public class E2eeService {
     public record Device(String id, long userId, String signatureKey) {}
     private record Group(long generation, long epoch) {}
 
-    static final int MAX_KEY_PACKAGES = 100, PAGE = 50;
+    static final int MAX_KEY_PACKAGES = 100, PAGE = 50, PAGE_CHARS = 500_000;
     private static final String ACTIVE = "FROM e2ee_devices d JOIN sessions s ON s.id = d.session_id JOIN conversation_members m ON m.user_id = d.user_id "
             + "WHERE m.conversation_id = ? AND s.revoked = FALSE AND s.refresh_expires > ?";
     private final JdbcClient db;
@@ -106,8 +106,9 @@ public class E2eeService {
         out.put("devices", activeDevices(conv));
         out.put("since", db.sql("SELECT g.since_entry FROM e2ee_group_devices g JOIN e2ee_devices d ON d.id = g.device_id WHERE g.conversation_id = ? AND d.session_id = ?")
                 .params(conv, sid).query(Long.class).optional().orElse(null));
+        Page page = page(conv, after);
         List<Map<String, Object>> entries = db.sql("SELECT l.*, m.reply_to_id FROM e2ee_log l LEFT JOIN messages m ON m.id = l.message_id "
-                + "WHERE l.conversation_id = ? AND l.id > ? ORDER BY l.id LIMIT ?").params(conv, after, PAGE).query((r, i) -> {
+                + "WHERE l.conversation_id = ? AND l.id > ? AND l.id <= ? ORDER BY l.id").params(conv, after, page.last()).query((r, i) -> {
                     Map<String, Object> e = new LinkedHashMap<>();
                     e.put("id", r.getLong("id"));
                     e.put("kind", r.getString("kind"));
@@ -124,10 +125,31 @@ public class E2eeService {
                     return e;
                 }).list();
         out.put("entries", entries);
-        out.put("more", entries.size() == PAGE);
+        out.put("more", page.more());
         // Lets a device notice that the server was reset or restored and now uses the same numbers for something else.
         out.put("afterAt", db.sql("SELECT created_at FROM e2ee_log WHERE id = ? AND conversation_id = ?").params(after, conv).query(Long.class).optional().orElse(null));
         return out;
+    }
+
+    private record Page(long last, boolean more) {}
+
+    /** Where a page ends: after PAGE entries or about PAGE_CHARS, so that a slow connection can always catch up. */
+    private Page page(long conv, long after) {
+        List<long[]> next = db.sql("SELECT id, COALESCE(LENGTH(data), 0) + COALESCE(LENGTH(welcome), 0) FROM e2ee_log WHERE conversation_id = ? AND id > ? ORDER BY id LIMIT ?")
+                .params(conv, after, PAGE).query((r, i) -> new long[]{r.getLong(1), r.getLong(2)}).list();
+        long last = after, chars = 0;
+        for (long[] e : next) {
+            chars += e[1];
+            if (last != after && chars > PAGE_CHARS) return new Page(last, true);
+            last = e[0];
+        }
+        return new Page(last, next.size() == PAGE);
+    }
+
+    /** Who to tell, as {conversation, user}, after devices of this user were signed out: their keys must go. */
+    public List<long[]> toldAboutSignOut(long uid) {
+        return db.sql("SELECT DISTINCT g.conversation_id, m.user_id FROM e2ee_group_devices g JOIN e2ee_devices d ON d.id = g.device_id JOIN sessions s ON s.id = d.session_id "
+                + "JOIN conversation_members m ON m.conversation_id = g.conversation_id WHERE d.user_id = ? AND s.revoked = TRUE").param(uid).query((r, i) -> new long[]{r.getLong(1), r.getLong(2)}).list();
     }
 
     /**

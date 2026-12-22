@@ -82,9 +82,11 @@ public class E2eeController {
     @PostMapping("/conversations/{id}/commits")
     public Map<String, Object> commit(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid, @PathVariable long id, @RequestBody Map<String, Object> body) {
         limiter.check("e2ee-commit:" + uid, 60, 60_000);
-        String commit = body.get("commit") == null ? null : base64(body.get("commit"), "commit", MAX_HANDSHAKE);
-        String welcome = commit != null && body.get("welcome") == null ? null : base64(body.get("welcome"), "welcome", MAX_HANDSHAKE);
-        Map<String, Object> r = e2ee.commit(uid, sid, id, num(body.get("generation"), "generation"), num(body.get("epoch"), "epoch"), commit, welcome, devices(body.get("devices")));
+        Set<String> devices = devices(body.get("devices"));
+        int max = Math.min(MAX_HANDSHAKE, 8_000 + 2_000 * devices.size()); // four times what 50 devices really need
+        String commit = body.get("commit") == null ? null : base64(body.get("commit"), "commit", max);
+        String welcome = commit != null && body.get("welcome") == null ? null : base64(body.get("welcome"), "welcome", max);
+        Map<String, Object> r = e2ee.commit(uid, sid, id, num(body.get("generation"), "generation"), num(body.get("epoch"), "epoch"), commit, welcome, devices);
         presence.sendAll(chat.members(id), "e2ee.changed", Map.of("conversationId", id));
         return r;
     }

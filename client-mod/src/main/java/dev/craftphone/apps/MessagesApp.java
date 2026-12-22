@@ -268,7 +268,7 @@ public final class MessagesApp extends PhoneApp {
             JsonObject c = e.getAsJsonObject();
             JsonObject last = c.has("lastMessage") && c.get("lastMessage").isJsonObject() ? c.getAsJsonObject("lastMessage") : null;
             int unread = c.has("unread") ? c.get("unread").getAsInt() : 0;
-            String preview = last == null ? "No messages yet" : (last.get("deleted").getAsBoolean() ? "Message deleted" : AccountApp.str(last, "body"));
+            String preview = last == null ? "No messages yet" : (last.get("deleted").getAsBoolean() ? "Message deleted" : (last.has("encrypted") && last.get("encrypted").getAsBoolean() ? "" : "(not encrypted) ") + AccountApp.str(last, "body"));
             Rect r = new Rect(body.x() + 8, y, body.w() - 16, 28);
             ui.row(r, title(c), preview, last == null ? null : PhoneScreen.ago(last.get("createdAt").getAsLong()), () -> openChat(c));
             if (unread > 0) {
@@ -354,7 +354,7 @@ public final class MessagesApp extends PhoneApp {
                 if (reply != null) { ui.text(ui.trim(reply, w), bx + 5, ty, Theme.alpha(fg, 0x99)); ty += 10; }
                 for (OrderedText l : lines) { ui.ctx.drawText(ui.font, l, bx + 5, ty, deleted ? Theme.alpha(fg, 0x90) : fg, false); ty += 10; }
                 boolean plain = !deleted && !(d.has("encrypted") && d.get("encrypted").getAsBoolean());
-                String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (plain ? "Not encrypted, " : "") + (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong());
+                String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (plain ? "Not encrypted, " : !deleted && d.has("unknownKey") ? "New safety number, " : "") + (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong());
                 meta = ui.trim(meta, body.w() - 16);
                 if (mine) ui.right(meta, bubble.right(), bubble.bottom() + 1, t.muted()); else ui.muted(meta, bubble.x(), bubble.bottom() + 1);
                 ui.onClick(bubble, () -> {

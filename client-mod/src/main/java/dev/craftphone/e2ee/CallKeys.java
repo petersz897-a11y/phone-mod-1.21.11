@@ -17,7 +17,7 @@ public final class CallKeys {
     final List<MlsGroup.Member> members;
     final byte[] audioKey;
     private final byte[] signalKey;
-    final String callId;
+    final String callId, group;
 
     CallKeys(MlsGroup g, long generation, String callId) {
         byte[] context = callId.getBytes(StandardCharsets.UTF_8);
@@ -28,6 +28,7 @@ public final class CallKeys {
         this.audioKey = g.export("CraftPhone call audio", context, SFrame.KEY);
         this.signalKey = g.export("CraftPhone call signal", context, SFrame.KEY);
         this.callId = callId;
+        this.group = new String(g.id(), StandardCharsets.UTF_8);
     }
 
     MlsGroup.Member member(int leaf) { return members.stream().filter(m -> m.leaf() == leaf).findFirst().orElse(null); }
@@ -72,6 +73,12 @@ public final class CallKeys {
         } catch (Exception e) {
             throw new E2eeException("The call signal is not encrypted correctly", e);
         }
+    }
+
+    /** Who a sealed signal says it is from, or null. {@link #openSignal} checks that it is true. */
+    MlsGroup.Member signer(String json) {
+        try { return member(JsonParser.parseString(json).getAsJsonObject().get("l").getAsInt()); }
+        catch (RuntimeException e) { return null; }
     }
 
     /** Whether a sealed signal was made with these keys; false also for anything unreadable. */

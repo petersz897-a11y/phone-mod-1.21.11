@@ -125,7 +125,7 @@ final class SecretFiles implements AutoCloseable {
 
     /** Keeps an unreadable file under another name so a new one can be started. */
     void setAside(String name) {
-        try { if (Files.exists(path(name))) Files.move(path(name), dir.resolve(name + ".enc.damaged"), StandardCopyOption.REPLACE_EXISTING); }
+        try { if (Files.exists(path(name))) Files.move(path(name), dir.resolve(name + ".enc.damaged-" + java.util.UUID.randomUUID())); }
         catch (IOException e) { throw new E2eeException("An encrypted file could not be replaced", e); }
     }
 

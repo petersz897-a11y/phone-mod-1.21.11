@@ -85,7 +85,7 @@ final class EncryptionPanel {
             y += ui.wrapped("Another phone or computer is signed in to your own account and can read new messages here.", x, y, w, ui.theme.danger()) + 3;
             ui.button(new Rect(x, y, w / 2 - 2, 16), "That is me", () -> act(os.backend().encrypted(e -> e.accept(conv, me)), "Noted."));
             ui.button(new Rect(x + w / 2 + 2, y, w / 2 - 2, 16), "Sign it out", true, () -> act(os.backend().post("/api/v1/auth/sessions/revoke-others", null)
-                    .thenCompose(r -> os.backend().encrypted(e -> e.accept(conv, me))).thenCompose(r -> os.backend().encrypted(e -> e.changed(conv))), "All your other devices were signed out."));
+                    .thenCompose(r -> os.backend().encrypted(e -> e.confirmOthersGone(conv))), "Your other devices were signed out and can't read new messages in this chat."));
             y += 19;
         }
         for (JsonObject u : others()) {
@@ -100,8 +100,8 @@ final class EncryptionPanel {
     }
 
     private static String standing(E2ee.Info i, long who) {
-        if (!i.users().contains(who)) return "No encryption keys yet: can't read along";
         if (i.changed().contains(who)) return i.verified().contains(who) ? "Changed since you verified it!" : "Safety number changed";
+        if (!i.users().contains(who)) return "No encryption keys yet: can't read along";
         return i.verified().contains(who) ? "Verified" : "Not compared yet";
     }
 

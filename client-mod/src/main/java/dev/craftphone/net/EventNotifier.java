@@ -20,7 +20,7 @@ final class EventNotifier {
                 String who = d.getAsJsonObject("sender").get("displayName").getAsString();
                 String body = os.settings().privatePreviews ? "New message" : d.get("body").getAsString();
                 boolean encrypted = d.has("encrypted") && d.get("encrypted").getAsBoolean();
-                os.notify("messages", encrypted ? who : who + " (not encrypted)", body, conv);
+                os.notify("messages", !encrypted ? who + " (not encrypted)" : d.has("unknownKey") ? who + " (new safety number)" : who, body, conv);
             }
             case "friend.request" -> os.notify("friends", "Friend request",
                     d.getAsJsonObject("from").get("displayName").getAsString() + " wants to be friends", null);

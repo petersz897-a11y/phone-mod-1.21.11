@@ -187,6 +187,45 @@ class E2eeFlowTest {
         assertEquals(1, call("GET", e2ee + "?after=0", a.token(), null).body().path("devices").size());
     }
 
+    @Test void bigLogsArriveInSmallPagesAndHandshakesStayInProportionToTheGroup() throws Exception {
+        User a = user("ann", 0), b = user("ben", 0);
+        long conv = group(a, b);
+        String e2ee = "/e2ee/conversations/" + conv, big = "x".repeat(8_000);
+        assertEquals(200, call("POST", e2ee + "/commits", a.token(), commit(0, 0, true, "g", a, b)).status());
+        assertEquals(400, call("POST", e2ee + "/commits", a.token(), commit(1, 1, false, "x".repeat(60_000), a, b)).status(), "nobody needs this much for two devices");
+        for (int e = 1; e <= 40; e++) assertEquals(200, call("POST", e2ee + "/commits", a.token(), commit(1, e, false, big, a, b)).status());
+        long after = 0;
+        int seen = 0, pages = 0;
+        while (true) {
+            JsonNode page = call("GET", e2ee + "?after=" + after, b.token(), null).body();
+            assertTrue(page.toString().length() < 600_000, page.toString().length() + " characters in one answer");
+            pages++;
+            seen += page.path("entries").size();
+            if (!page.path("more").asBoolean()) break;
+            after = page.path("entries").get(page.path("entries").size() - 1).path("id").asLong();
+        }
+        assertEquals(41, seen);
+        assertTrue(pages > 1);
+    }
+
+    @Test void signingADeviceOutTellsTheOthersAtOnce() throws Exception {
+        User a = user("ann", 0), b = user("ben", 0);
+        long conv = group(a, b);
+        assertEquals(200, call("POST", "/e2ee/conversations/" + conv + "/commits", a.token(), commit(0, 0, true, "g", a, b)).status());
+        var events = new java.util.concurrent.LinkedBlockingQueue<String>();
+        var ws = http.newWebSocketBuilder().buildAsync(URI.create("ws://localhost:" + port + "/ws"), new java.net.http.WebSocket.Listener() {
+            @Override public java.util.concurrent.CompletionStage<?> onText(java.net.http.WebSocket w, CharSequence d, boolean last) { events.add(d.toString()); w.request(1); return null; }
+        }).get();
+        ws.sendText("{\"type\":\"auth\",\"token\":\"" + a.token() + "\"}", true).get();
+        assertTrue(String.valueOf(events.poll(5, java.util.concurrent.TimeUnit.SECONDS)).contains("ready"));
+        assertEquals(204, call("POST", "/auth/logout", b.token(), null).status());
+        String e;
+        do { e = events.poll(5, java.util.concurrent.TimeUnit.SECONDS); } while (e != null && !e.contains("e2ee.changed"));
+        assertNotNull(e, "the group learns that a device is out");
+        assertTrue(e.contains("\"conversationId\":" + conv), e);
+        ws.abort();
+    }
+
     @Test void devicesAreTiedToTheirAccountAndSession() throws Exception {
         User a = user("ann", 0), b = user("ben", 0);
         assertEquals("device_taken", call("PUT", "/e2ee/device", b.token(), device(a.device(), 0)).code());
