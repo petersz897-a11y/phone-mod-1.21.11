@@ -76,6 +76,12 @@ class CallFlowTest extends TwoUserFlowTest {
         assertEquals("{\"type\":\"ready\"}", av.text().poll(5, TimeUnit.SECONDS));
         assertEquals("{\"type\":\"ready\"}", bv.text().poll(5, TimeUnit.SECONDS));
 
+        // Route key (for the Simple Voice Chat companion): same for both participants, refused to outsiders and before joining.
+        String keyA = call("GET", "/api/v1/calls/" + callId + "/route-key", ta, null).body().path("key").asString();
+        assertEquals(32, keyA.length());
+        assertEquals(keyA, call("GET", "/api/v1/calls/" + callId + "/route-key", tb, null).body().path("key").asString());
+        assertEquals(403, call("GET", "/api/v1/calls/" + callId + "/route-key", tc, null).status(), "outsiders get no route key");
+
         av.ws().sendBinary(packet(7, (byte) 1), true).get();
         ByteBuffer got = bv.packets().poll(5, TimeUnit.SECONDS);
         assertNotNull(got, "Ben hears Ann");
@@ -120,6 +126,7 @@ class CallFlowTest extends TwoUserFlowTest {
 
         long c2 = call("POST", "/api/v1/calls", ta, "{\"conversationId\":" + conv + "}").body().path("id").asLong();
         next(bEv, "call.incoming");
+        assertEquals(403, call("GET", "/api/v1/calls/" + c2 + "/route-key", tb, null).status(), "no route key before answering");
         call("POST", "/api/v1/calls/" + c2 + "/leave", ta, null);
         assertEquals("cancelled", next(bEv, "call.ended").path("data").path("reason").asString());
         assertTrue(call("GET", "/api/v1/calls", tb, null).body().get(0).path("missed").asBoolean(), "unanswered call is missed for Eve");

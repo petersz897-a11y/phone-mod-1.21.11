@@ -271,6 +271,9 @@ class MultiInstanceTest {
         long callId = started.body().path("id").asLong();
         assertEquals(callId, next(b2.events(), "call.incoming").path("data").path("id").asLong(), "ring crosses instances");
         assertEquals("active", call(app2, "POST", "/api/v1/calls/" + callId + "/join", b.token(), null).body().path("status").asString());
+        String key1 = call(app1, "GET", "/api/v1/calls/" + callId + "/route-key", a.token(), null).body().path("key").asString();
+        assertEquals(32, key1.length(), "route key present");
+        assertEquals(key1, call(app2, "GET", "/api/v1/calls/" + callId + "/route-key", b.token(), null).body().path("key").asString(), "same call key from both instances");
         Voice av = voice(app1, a, callId), bv = voice(app2, b, callId);
         av.ws().sendBinary(packet(1, (byte) 7), true).get();
         ByteBuffer got = bv.packets().poll(5, TimeUnit.SECONDS);

@@ -43,12 +43,15 @@ public class CallService {
     private static final long CACHE_MS = 500, START_LOCK_MS = 10_000;
     private static final int CAS_ATTEMPTS = 100;
 
-    /** Logical call state, stored as JSON in the shared state. Immutable: each change makes a copy. */
+    /**
+     * Logical call state, stored as JSON in the shared state. Immutable: each change makes a copy.
+     * routeKey: shared secret for joined participants, lets a Minecraft server group exactly this call's players (Simple Voice Chat).
+     */
     record CallState(long id, long conversationId, long startedBy, boolean direct, boolean video, int limit, long createdAt, long ringDeadline,
-                     long answeredAt, boolean ended, List<Long> invited, List<Long> joined, List<Long> muted, Map<Long, Long> away) {
+                     long answeredAt, boolean ended, List<Long> invited, List<Long> joined, List<Long> muted, Map<Long, Long> away, String routeKey) {
         CallState with(List<Long> invited, List<Long> joined, List<Long> muted, Map<Long, Long> away, long answeredAt, boolean ended) {
             return new CallState(id, conversationId, startedBy, direct, video, limit, createdAt, ringDeadline, answeredAt, ended,
-                    List.copyOf(invited), List.copyOf(joined), List.copyOf(muted), Map.copyOf(away));
+                    List.copyOf(invited), List.copyOf(joined), List.copyOf(muted), Map.copyOf(away), routeKey);
         }
 
         String status() { return ended ? "ended" : answeredAt != 0 ? "active" : "ringing"; }
@@ -188,7 +191,7 @@ public class CallService {
             db.sql("INSERT INTO calls (conversation_id, started_by, status, created_at) VALUES (?, ?, 'ringing', ?)").params(conversationId, uid, now).update();
             long id = db.sql("SELECT MAX(id) FROM calls WHERE conversation_id = ?").param(conversationId).query(Long.class).single();
             CallState c = new CallState(id, conversationId, uid, direct, video, limit, now, now + TimeUnit.SECONDS.toMillis(props.callRingSeconds()), 0, false,
-                    List.copyOf(members), List.of(uid), List.of(), Map.of());
+                    List.copyOf(members), List.of(uid), List.of(), Map.of(), randomKey());
             shared.put(callKey(id), json.writeValueAsString(c), stateTtlMs);
             shared.leaseAdd(INDEX, String.valueOf(id), stateTtlMs);
             shared.put(convKey, String.valueOf(id), stateTtlMs);
@@ -256,6 +259,21 @@ public class CallService {
         if (reason != null) end(callId, reason);
         else broadcast(s, "call.updated");
         voiceControl("D " + callId + " " + uid);
+    }
+
+    /** The call's route key, only for users who joined it. Clients give it to a CraftPhone server companion to prove call membership. */
+    public Map<String, Object> routeKey(long uid, long callId) {
+        CallState c = load(callId).orElseThrow(() -> ApiException.notFound("Call"));
+        if (c.ended() || !c.joined().contains(uid)) throw ApiException.forbidden("not_in_call", "You are not in this call");
+        return Map.of("callId", c.id(), "key", c.routeKey());
+    }
+
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+    static String randomKey() {
+        byte[] b = new byte[16];
+        RANDOM.nextBytes(b);
+        return java.util.HexFormat.of().formatHex(b);
     }
 
     public Map<String, Object> setMuted(long uid, long callId, boolean muted) {

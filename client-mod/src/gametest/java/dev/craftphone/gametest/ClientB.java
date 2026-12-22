@@ -86,9 +86,12 @@ final class ClientB {
             ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
             check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL, 200), "B answered: in a call with A");
             sync.put("b-in-call", "1");
+            ctx.waitTicks(20);
+            check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE, "B's own world (no shared server): call audio uses the CraftPhone relay");
+            check.accept(ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.serverSvc()) == null, "B's own world has no companion: nothing routed through Simple Voice Chat");
             check.accept(TwoClients.waitFor(ctx, () -> !PhoneOS.get().calls().active(), 1200), "call ended for B when A hung up");
             ctx.setScreen(() -> null);
-            new VideoCallCheck(ctx, sync, check, log).runB(aId);
+            if (!Boolean.getBoolean("craftphone.skipVideo")) new VideoCallCheck(ctx, sync, check, log).runB(aId);
 
             String port = sync.await(ctx, "a-lan", 3000);
             check.accept(port != null, "A opened its world to LAN");
@@ -108,9 +111,26 @@ final class ClientB {
         check.accept("busy".equals(a.has("status") ? a.get("status").getAsString() : ""), "B sees A's status change to Busy");
         check.accept(a.has("inMinecraft") && a.get("inMinecraft").getAsBoolean(), "B sees A in Minecraft");
         sync.put("b-joined", "1");
+        if (SvcCheck.active()) new SvcCheck(ctx, sync, check, log).runB("lan");
         sync.await(ctx, "a-done", 3000);
         ctx.runOnClient(c -> c.disconnectWithProgressScreen());
         TwoClients.waitFor(ctx, () -> net.minecraft.client.MinecraftClient.getInstance().world == null, 400);
+        if (SvcCheck.active()) { // then a real dedicated server with Simple Voice Chat + companion
+            String dport = sync.await(ctx, "a-ded", 3000);
+            check.accept(dport != null, "A started a dedicated server");
+            ctx.setScreen(TitleScreen::new);
+            ctx.runOnClient(c -> ConnectScreen.connect(new TitleScreen(), c, ServerAddress.parse("localhost:" + dport),
+                    new ServerInfo("Dedicated", "localhost:" + dport, ServerInfo.ServerType.OTHER), false, null));
+            check.accept(TwoClients.waitFor(ctx, () -> net.minecraft.client.MinecraftClient.getInstance().player != null
+                    && net.minecraft.client.MinecraftClient.getInstance().currentScreen == null, 1200), "B joined the dedicated server");
+            ctx.waitTicks(20);
+            sync.put("b-ded-joined", "1");
+            new SvcCheck(ctx, sync, check, log).runB("dedicated");
+            sync.await(ctx, "a-ded-done", 3000);
+            ctx.runOnClient(c -> c.disconnectWithProgressScreen());
+            TwoClients.waitFor(ctx, () -> net.minecraft.client.MinecraftClient.getInstance().world == null, 400);
+            sync.put("b-ded-left", "1");
+        }
         ctx.setScreen(TitleScreen::new);
         ctx.waitTicks(10);
         ctx.runOnClient(c -> PhoneOS.get().backend().logout());

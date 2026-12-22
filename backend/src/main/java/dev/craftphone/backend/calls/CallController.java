@@ -50,6 +50,9 @@ public class CallController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void leave(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id) { calls.leave(uid, id); }
 
+    @GetMapping("/{id}/route-key")
+    public Map<String, Object> routeKey(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id) { return calls.routeKey(uid, id); }
+
     @PostMapping("/{id}/mute")
     public Map<String, Object> mute(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id, @RequestBody Map<String, Object> body) {
         if (!(body.get("muted") instanceof Boolean m)) throw ApiException.badRequest("invalid_request", "muted is required");
