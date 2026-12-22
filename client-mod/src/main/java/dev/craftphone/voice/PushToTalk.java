@@ -67,7 +67,9 @@ public final class PushToTalk {
 
     public static MicState micState(CallManager calls) {
         AudioEngine e = calls.engine();
-        return e == null ? MicState.IDLE : micState(e.micAvailable(), calls.muted(), e.transmitting());
+        if (e != null) return micState(e.micAvailable(), calls.muted(), e.transmitting());
+        // Simple Voice Chat owns the microphone: we know both mutes and our push-to-talk, not whether it hears speech.
+        return micState(true, calls.muted() || Boolean.TRUE.equals(dev.craftphone.svc.SvcStatus.clientMuted), PhoneOS.get().settings().pushToTalk && talking);
     }
 
     static MicState micState(boolean micAvailable, boolean muted, boolean transmitting) {

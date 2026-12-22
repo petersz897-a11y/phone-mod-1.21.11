@@ -45,6 +45,9 @@ public final class CallManager {
 
     public boolean muted() { return muted; }
 
+    /** Muted, or push-to-talk is on and not held: nothing from the microphone may reach the call, whichever audio route is used. */
+    public boolean micSilenced() { return muted || os.settings().pushToTalk && !pushToTalkHeld.getAsBoolean(); }
+
     // ---- audio route: CraftPhone relay, or a Simple Voice Chat group formed by the server companion (dev.craftphone.svc) ----
     private boolean muted, audioWanted, svcRoute;
     private volatile long relaySent, relayReceived;

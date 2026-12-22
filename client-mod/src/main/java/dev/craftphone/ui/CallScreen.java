@@ -61,7 +61,7 @@ public final class CallScreen {
             boolean muted = cm.muted();
             round(ui, s.cx() - btn - 16, bottom, btn, muted ? 0xFFFFFFFF : Theme.alpha(0xFFFFFFFF, 0x30), muted ? "Unmute" : "Mute", cm::toggleMute);
             round(ui, s.cx() + 16, bottom, btn, t.danger(), "End", cm::hangUp);
-            if (cm.engine() != null) { // microphone state pill
+            if (cm.engine() != null || cm.audioRoute() == dev.craftphone.video.AudioRoute.SVC_GROUP) { // microphone state pill
                 var st = dev.craftphone.voice.PushToTalk.micState(cm);
                 String label = dev.craftphone.voice.PushToTalk.label(st);
                 int pw = ui.font.getWidth(label) + 16;

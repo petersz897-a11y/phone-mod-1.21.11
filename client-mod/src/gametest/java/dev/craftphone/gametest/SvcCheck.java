@@ -118,6 +118,15 @@ final class SvcCheck {
         boolean unmutedOk = false;
         for (int i = 0; i < 100 && !unmutedOk; i++) { unmutedOk = !server.computeOnServer(s -> SvcServerBridge.mutedOnServer(a)); if (!unmutedOk) ctx.waitTick(); }
         check.accept(unmutedOk, phase + ": unmute -> A's microphone packets pass again");
+        // CraftPhone push-to-talk must hold in the voice chat group too: not holding the key means nothing is transmitted.
+        ctx.runOnClient(c -> PhoneOS.get().settings().pushToTalk = true);
+        boolean pttSilent = false;
+        for (int i = 0; i < 100 && !pttSilent; i++) { pttSilent = server.computeOnServer(s -> SvcServerBridge.mutedOnServer(a)); if (!pttSilent) ctx.waitTick(); }
+        check.accept(pttSilent, phase + ": push-to-talk on, key not held -> server drops A's voice chat microphone packets");
+        ctx.runOnClient(c -> PhoneOS.get().settings().pushToTalk = false);
+        boolean pttOff = false;
+        for (int i = 0; i < 100 && !pttOff; i++) { pttOff = !server.computeOnServer(s -> SvcServerBridge.mutedOnServer(a)); if (!pttOff) ctx.waitTick(); }
+        check.accept(pttOff, phase + ": push-to-talk off -> A's microphone packets pass again");
 
         // Hang up: both out, A back in 'lobby', the call group removed.
         ctx.runOnClient(c -> PhoneOS.get().calls().hangUp());

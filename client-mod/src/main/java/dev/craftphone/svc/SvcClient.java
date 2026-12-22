@@ -59,7 +59,7 @@ public final class SvcClient {
                 if (e == null && keyFor == id) key = r.getAsJsonObject().get("key").getAsString();
             }));
         }
-        RoutePayloads.Announce a = id > 0 && key != null ? new RoutePayloads.Announce(id, key, cm.joinedCount(), cm.muted()) : RoutePayloads.Announce.NONE;
+        RoutePayloads.Announce a = id > 0 && key != null ? new RoutePayloads.Announce(id, key, cm.joinedCount(), cm.micSilenced()) : RoutePayloads.Announce.NONE;
         if (a.equals(sent) || !ClientPlayNetworking.canSend(RoutePayloads.Announce.ID)) return;
         ClientPlayNetworking.send(a);
         sent = a;

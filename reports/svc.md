@@ -197,3 +197,12 @@ Client side (`CraftPhoneSvcPlugin`, `SvcStatus`): `ClientVoicechatConnectionEven
 4. Diagnostics: in the phone, Settings > Calls & audio > "In-game voice (Simple Voice Chat)" shows whether SVC is
    installed, the API version and compatibility, the voice server connection (or "unknown"), whether this server has
    the companion with SVC, the current call's route, and why.
+
+## Review fixes (2026-12-22)
+
+- **Push-to-talk in the voice chat group:** the client announced only Mute, so with CraftPhone push-to-talk on and SVC on voice
+  activation the microphone was live without holding the key. `CallManager.micSilenced()` (muted, or push-to-talk on and not
+  held) is announced instead, and the server drops those microphone packets.
+- **Mic state in the group:** the call overlay showed nothing and the call screen no pill. Both now show it, including SVC's own mute.
+- Results: client unit tests 101 run, 0 failed, 1 skipped; backend 17 run, 0 failed; live run with `-PwithSvc -PskipVideo`:
+  client A 392 PASS, client B 33 PASS, 0 FAIL (LAN and dedicated server, with new push-to-talk checks in both phases).
