@@ -20,6 +20,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.security:spring-security-crypto'
     implementation 'org.flywaydb:flyway-database-postgresql'
+    // Shared state for several replicas (rate limits, presence, calls); only connects when craftphone.redis.url is set.
+    implementation 'io.lettuce:lettuce-core'
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'com.h2database:h2'
 
@@ -28,6 +30,8 @@ dependencies {
     // Real PostgreSQL 17 for tests, no Docker needed.
     testImplementation 'io.zonky.test:embedded-postgres:2.2.3'
     testImplementation enforcedPlatform('io.zonky.test.postgres:embedded-postgres-binaries-bom:17.12.0')
+    // Pure-Java Redis-compatible server for the multi-instance tests (no Docker needed).
+    testImplementation 'com.github.fppt:jedis-mock:1.1.22'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

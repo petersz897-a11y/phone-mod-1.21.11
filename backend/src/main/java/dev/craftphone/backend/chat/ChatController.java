@@ -24,7 +24,11 @@ public class ChatController {
     private final UserService users;
     private final JdbcClient db;
 
-    public ChatController(ChatService chat, Presence presence, RateLimiter limiter, Props props, UserService users, JdbcClient db) {
+    private final ConversationLifecycle lifecycle;
+
+    public ChatController(ChatService chat, Presence presence, RateLimiter limiter, Props props, UserService users, JdbcClient db,
+                          ConversationLifecycle lifecycle) {
+        this.lifecycle = lifecycle;
         this.chat = chat; this.presence = presence; this.limiter = limiter; this.props = props; this.users = users; this.db = db;
     }
 
@@ -86,11 +90,13 @@ public class ChatController {
     /** Admins remove members; anyone may remove themselves (leave). */
     @DeleteMapping("/conversations/{id}/members/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @org.springframework.transaction.annotation.Transactional
     public void removeMember(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id, @PathVariable long userId) {
         String role = chat.role(id, uid);
         if (userId != uid && !role.equals("owner") && !role.equals("admin")) throw ApiException.forbidden("not_admin", "Only group admins can remove members");
         if (chat.role(id, userId).equals("owner") && userId != uid) throw ApiException.forbidden("owner", "The owner cannot be removed");
         db.sql("DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?").params(id, userId).update();
+        lifecycle.afterMembersLeft(List.of(id)); // last one out deletes it; an owner leaving hands the group on
     }
 
     @GetMapping("/conversations/{id}/messages")
