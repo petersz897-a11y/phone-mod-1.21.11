@@ -110,18 +110,27 @@ final class VideoCallCheck {
         return null;
     }
 
+    /** Brightest colour value in a frame: sensor noise behind a lens cover changes too, but stays near black. */
+    static int brightest(VideoFeed.Frame f) {
+        int max = 0;
+        if (f != null) for (int i = 0; i < f.width() * f.height() * 4; i++) if (i % 4 != 3) max = Math.max(max, f.rgba().get(i) & 0xFF);
+        return max;
+    }
+
     /** Opens the camera briefly at its smallest mode, off the test thread, with a timeout. Null if it works, else why not. */
     static String probe(String descriptor) {
         try {
+            VideoFeed.decodeTestPattern = true; // counts changed pictures
             RtcSupport.Camera cam = RtcSupport.cameras().stream().filter(c -> c.descriptor().equals(descriptor)).findFirst().orElseThrow();
             dev.craftphone.video.CameraPreview p = java.util.concurrent.CompletableFuture.supplyAsync(() -> new dev.craftphone.video.CameraPreview(descriptor, cam.modes().get(0)))
                     .get(10, java.util.concurrent.TimeUnit.SECONDS);
             Thread.sleep(1500);
             long frames = p.feed().frames(), changes = p.feed().contentChanges();
+            int brightest = brightest(p.feed().poll());
             p.close();
             if (frames == 0) return "opened but delivered no frames";
             // A live picture changes with every frame; a covered lens, dark room or capture card without input does not.
-            return changes > 3 ? null : "opened (" + frames + " frames) but the picture is black or frozen: lens covered, dark room or no input signal";
+            return changes > 3 && brightest > 60 ? null : "opened (" + frames + " frames, " + changes + " changed, brightest pixel " + brightest + "/255) but there is no real picture: lens covered, dark room or no input signal";
         } catch (java.util.concurrent.TimeoutException e) {
             return "camera open did not return within 10 s (driver not responding)";
         } catch (Exception e) {
@@ -280,19 +289,21 @@ final class VideoCallCheck {
         String probeA = camA == null ? "camera '" + CAM_A + "' not found" : probe(camA);
         sync.put("a-v3-probe", "1");
         String probeB = sync.await(ctx, "b-v3-probe", 1200);
-        if (probeA != null || probeB == null || !probeB.equals("ok")) {
+        if (probeA != null || probeB == null) {
             String why = "A: " + (probeA == null ? "ok" : probeA) + "; B: " + probeB;
             log.accept("BLOCKED real-camera phase (NOT verified): " + why);
             sync.put("a-v3", "skip");
             ctx.runOnClient(c -> { VideoCalls.get().setTestCamera(null, null); VideoFeed.decodeTestPattern = false; });
             return;
         }
+        boolean realB = probeB.equals("ok"); // one real webcam is enough: B then sends the synthetic pattern
+        if (!realB) log.accept("NOT verified: a second real camera on B (" + probeB + "); B sends the test pattern");
         ctx.runOnClient(c -> { VideoCalls.get().setTestCamera(null, camA); PhoneOS.get().settings().videoQuality = "QHD@30"; });
         TwoClients.openPhone(ctx, "phone", null);
         startVideoCall(conv);
         sync.put("a-v3", "1");
         check.accept(sync.await(ctx, "b-v3-in", 1500) != null, "B answered the real-camera video call");
-        check.accept(cameraLive(bId, "B's USB Video camera"), "A receives B's real camera and the picture keeps changing");
+        check.accept(cameraLive(bId, realB ? "B's USB Video camera" : "B's test pattern"), "A receives B's " + (realB ? "real camera" : "test pattern") + " and the picture keeps changing");
         CameraMode capA = ctx.computeOnClient(c -> VideoCalls.get().current().captureMode());
         check.accept(new CameraMode(2560, 1440, 30).equals(capA), "A's camera opened at its real top mode 2560x1440@30 (camera native " + capA + ")");
         // Bandwidth estimation ramps up; wait for B to receive A's full capture size.
@@ -399,7 +410,8 @@ final class VideoCallCheck {
         sync.put("b-v3-probe", probeB == null ? "ok" : probeB);
         String v3 = sync.await(ctx, "a-v3", 3000);
         if ("skip".equals(v3)) { log.accept("BLOCKED real-camera phase (NOT verified), B probe: " + (probeB == null ? "ok" : probeB)); return; }
-        ctx.runOnClient(c -> { VideoCalls.get().setTestCamera(null, camB); PhoneOS.get().settings().videoQuality = "FULL_HD@60"; });
+        boolean realB = probeB == null;
+        ctx.runOnClient(c -> { VideoCalls.get().setTestCamera(realB ? null : SYNTH, realB ? camB : null); PhoneOS.get().settings().videoQuality = "FULL_HD@60"; });
         check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.INCOMING, 600), "B: real-camera video call rings");
         TwoClients.openPhone(ctx, "phone", null);
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
@@ -407,7 +419,7 @@ final class VideoCallCheck {
         sync.put("b-v3-in", "1");
         check.accept(cameraLive(aId, "A's Creative camera"), "B receives A's real camera and the picture keeps changing");
         CameraMode capB = ctx.computeOnClient(c -> VideoCalls.get().current().captureMode());
-        check.accept(new CameraMode(1920, 1080, 60).equals(capB), "B's camera opened at 1920x1080@60 (camera native " + capB + ")");
+        if (realB) check.accept(new CameraMode(1920, 1080, 60).equals(capB), "B's camera opened at 1920x1080@60 (camera native " + capB + ")");
         sync.await(ctx, "a-v3-live", 1500);
         boolean full = TwoClients.waitFor(ctx, () -> { VideoTransport.LinkStats st = VideoCalls.get().current().stats().get(aId); return st != null && st.recvWidth() >= 2560; }, 400);
         log.accept("B real cameras: " + describe(aId));
