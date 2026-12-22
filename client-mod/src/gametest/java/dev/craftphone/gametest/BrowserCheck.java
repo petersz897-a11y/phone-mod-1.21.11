@@ -147,12 +147,17 @@ final class BrowserCheck {
     /** PIDs of Chromium renderer processes (from their command lines; Java can't read other processes' arguments on Windows). */
     private static Set<Long> rendererPids() {
         try {
-            Process p = new ProcessBuilder("powershell", "-NoProfile", "-Command",
-                    "Get-CimInstance Win32_Process -Filter \"Name='jcef_helper.exe'\" | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }")
-                    .redirectErrorStream(true).start();
+            ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-Command",
+                    // no double quotes: Java's Windows argument quoting would mangle them
+                    "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'jcef_helper.exe' -and $_.CommandLine -like '*--type=renderer*' } | ForEach-Object { $_.ProcessId }")
+                    .redirectErrorStream(true);
+            pb.environment().remove("PSModulePath"); // a PowerShell 7 module path (inherited from the build shell) breaks Windows PowerShell's CIM cmdlets
+            Process p = pb.start();
             String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             p.waitFor();
-            return out.lines().filter(l -> l.contains("--type=renderer")).map(l -> Long.parseLong(l.strip().split(" ")[0])).collect(Collectors.toSet());
+            Set<Long> pids = out.lines().map(String::strip).filter(l -> l.matches("\\d+")).map(Long::parseLong).collect(Collectors.toSet());
+            if (pids.isEmpty()) System.out.println("[CraftPhone-GameTest] powershell output: " + out.strip());
+            return pids;
         } catch (Exception e) { throw new RuntimeException(e); }
     }
 
@@ -302,6 +307,18 @@ final class BrowserCheck {
         ctx.waitTicks(60);
         log.accept("YouTube: " + title() + " at " + ctx.computeOnClient(c -> engine().visible().url));
         ctx.takeScreenshot("browser-07-youtube");
+        // a real video on the mobile site (the first YouTube upload, 19 s); YouTube decides formats, so this is logged, not asserted
+        ctx.runOnClient(c -> engine().navigate(engine().visible(), "https://m.youtube.com/watch?v=jNQXAC9IVRw"));
+        waitFor(() -> engine().visible() != null && !engine().visible().loading, 600);
+        ctx.waitTicks(200);
+        String yt = eval("""
+                (async()=>{const v=document.querySelector('video');if(!v)return 'no <video> element';
+                  if(v.paused){v.muted=true;try{await v.play()}catch(e){return 'play() refused: '+e.name}}
+                  await new Promise(r=>setTimeout(r,3000));
+                  return {time:v.currentTime,paused:v.paused,w:v.videoWidth,h:v.videoHeight,muted:v.muted,
+                    q:(v.getVideoPlaybackQuality&&v.getVideoPlaybackQuality().totalVideoFrames)}})()""");
+        log.accept("YouTube video element: " + yt);
+        ctx.takeScreenshot("browser-07b-youtube-video");
 
         // FPS with a page open vs the home screen
         ctx.waitTicks(60);
@@ -326,7 +343,8 @@ final class BrowserCheck {
         ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/"));
         loaded("start", 400, "local page before renderer kill");
         Set<Long> helperPids = ctx.computeOnClient(c -> engine().helperProcesses().stream().map(ProcessHandle::pid).collect(Collectors.toSet()));
-        Set<Long> renderers = rendererPids();
+        Set<Long> renderers = new java.util.HashSet<>(rendererPids());
+        log.accept("helper children " + helperPids + ", renderer processes on the system " + renderers);
         renderers.retainAll(helperPids);
         check.accept(!renderers.isEmpty(), "found renderer processes " + renderers);
         renderers.forEach(pid -> ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly));
