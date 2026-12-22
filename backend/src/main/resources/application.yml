@@ -14,7 +14,13 @@ spring:
 management:
   endpoints.web.exposure.include: health
   endpoint.health.probes.enabled: true
+  # /actuator/health/readiness: up only when the database answers. With Redis the deployment adds "redis"
+  # (MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE=readinessState,db,redis).
+  endpoint.health.group.readiness.include: readinessState,db
 craftphone:
+  # Shared state for several replicas: set CRAFTPHONE_REDIS_URL (redis://[:password@]host:6379). Unset = one instance,
+  # state in memory. Tunables (defaults): presence.lease-ms 30000, calls.state-ttl-seconds 300,
+  # calls.offline-grace-seconds 20, calls.sweep-ms 1000, cleanup.interval-ms 3600000.
   access-token-minutes: 15
   refresh-token-days: 30
   auth-attempts-per-minute: 10
