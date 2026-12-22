@@ -229,8 +229,11 @@ public final class BrowserEngine {
         inbox.add(fail);
     }
 
+    /** The game's Java; javaw on Windows, so no console host (conhost.exe, normal integrity) is attached to the helper. */
     private static String javaCmd() {
-        return ProcessHandle.current().info().command().orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+        Path java = Path.of(ProcessHandle.current().info().command().orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString()));
+        Path javaw = java.resolveSibling("javaw.exe");
+        return java.getFileName().toString().equalsIgnoreCase("java.exe") && Files.exists(javaw) ? javaw.toString() : java.toString();
     }
 
     /** The helper's jars plus Minecraft's own JNA (used to lower the helper's integrity level). */

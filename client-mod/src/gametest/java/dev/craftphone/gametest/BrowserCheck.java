@@ -456,7 +456,8 @@ final class BrowserCheck {
         boolean allLow = true;
         for (long pid : kids) {
             String level = WinSecurity.integrityOf(pid), line = lines.getOrDefault(pid, "?");
-            String type = line.contains("--type=") ? line.replaceAll(".*--type=(\\S+).*", "$1") : "?";
+            String type = line.contains("--type=") ? line.replaceAll(".*--type=(\\S+).*", "$1")
+                    : ProcessHandle.of(pid).flatMap(h -> h.info().command()).map(cmd -> Path.of(cmd).getFileName().toString()).orElse("?");
             log.accept("  pid " + pid + " " + type + " integrity " + level);
             allLow &= WinSecurity.LOW.equals(level);
         }
