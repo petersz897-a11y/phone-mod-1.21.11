@@ -89,6 +89,8 @@ on stop         MKV -> MP4 with -c copy, +faststart (MKV kept if that fails); th
   everyone sees "X wants to record this call [Allow recording] [Decline]" in the call screen, a red
   "Recording by X" banner (with "Withdraw consent") while it runs, and a HUD line "This call is being recorded by
   X" with the phone closed. Withdraw / decline / call end stop the recording. Call audio is only added after consent.
+- The consent state is kept in main's shared store (compare-and-set), so it holds across backend replicas; the
+  tests ran with the in-memory store (Redis mode not tested for this feature).
 - Limit: enforcement of the *local* recording is in the client; a modified client could record anyway. The server
   guarantees the signalling and that every participant is told.
 
@@ -104,14 +106,14 @@ Small additive edits: `CraftPhoneClient` (init line), `AppRegistry` (one line), 
 `CallService`, `RealtimeHandler`.
 
 ## Tests and results (real runs on this PC)
-Final runs after merging main (b330b3f), 2026-12-23:
-- Client unit tests: **113 tests, 0 failures, 1 skipped** (the opt-in real-camera test). Recording: `RecordingLogicTest`
+Final runs after merging main (2add62f: shared state / Redis), 2026-12-23:
+- Client unit tests: **115 tests, 0 failures, 1 skipped** (the opt-in real-camera test). Recording: `RecordingLogicTest`
   (9: honest sizes and labels, preset reasons, encoder choice, argument lists, encoder/device parsing, pacer, clock,
   RGBA->I420 incl. masks and resampling, consent states) and `RecorderPipelineTest` (3, real FFmpeg, synthetic frames).
-- Backend tests: **20 tests, 0 failures**, incl. `RecordingConsentFlowTest` (non-members refused and told nothing,
+- Backend tests: **33 tests, 0 failures**, incl. `RecordingConsentFlowTest` (non-members refused and told nothing,
   a not-yet-joined callee refused, "started" refused without consent, decline blocks, consent -> started seen by
   both, withdraw tells the requester and blocks restarting, events after the call ended refused).
-- Client game test (`runClientGameTest`, real Minecraft 1.21.11): **276 PASS, 0 FAIL**, 1 SKIP (live backend
+- Client game test (`runClientGameTest`, real Minecraft 1.21.11): **276 PASS, 0 FAIL** (final run and the run before), 1 SKIP (live backend
   checks, needs `-PtestBackend`). `RecordingCheck` results, verbatim from `craftphone-gametest.txt`:
 
 Encoders (1-second test encodes): `h264_nvenc OK (4K OK), h264_amf OK (4K OK), h264_qsv failed, libx264 OK (4K OK),
@@ -132,8 +134,10 @@ AUDIO Microphone (Microphone (fifine Microphone)): mean -56.3 dB, max -33.5 dB -
 `avg_frame_rate` 314500/5241 = 60.0: the MP4 is remuxed from MKV, whose millisecond timestamps make the
 container duration 10.484 s for 629 frames; `r_frame_rate` is exactly 60/1.
 
-(h) Game FPS at 3840x2160 (vsync off, no FPS cap, light test world): **1812 / 1798 without recording (before /
-after), 1508 while recording 4K60 HEVC** (about 17 % lower). Earlier runs: 1314/1462 vs 1199, 1119/1358 vs 1135.
+(h) Game FPS at 3840x2160 (vsync off, no FPS cap, light test world): final run **1799 / 1733 without recording
+(before / after), 1398 while recording 4K60 HEVC** (about 21 % lower). Previous runs: 1812/1798 vs 1508,
+1314/1462 vs 1199, 1119/1358 vs 1135. Final run 4K stats: 633 frames, 57 repeated, 31 dropped (56 / 31 of them
+in the first second).
 
 (b) 1080p30 software x264:
 ```
@@ -146,7 +150,10 @@ h264_nvenc, measured from the file (signalstats luma onsets vs silencedetect ons
 `SYNC offsets ms (+ = sound after picture): [0.19, -16.81, 0.19, 0.19, -16.81]` - at most one 60 fps frame.
 In the unit pipeline test (synthetic frames, 30 fps): `[0.19, 0.19, 0.19, 0.19]` ms.
 
-(d) Pause: 2 s recording, 2 s paused, 2 s recording -> `duration 4.066 s, 244 frames decoded` (one continuous file).
+(d) Pause: 2 s recording, 2 s paused, 2 s recording -> `duration 4.066 s, 244 frames decoded` (one continuous file);
+final run `4.082 s, 245 frames`. Note: in the final run that clip had 163 repeated frames (1 dropped), i.e. the
+game delivered fewer new pictures than 60/s during it; the previous run had 6. Not explained yet; the file is still
+continuous and the count is shown in the monitor.
 Unit test: 1.5 s + (1.5 s paused) + 1.5 s -> 3.033 s.
 
 (f) Phone window only (3D phone held, live screen High):
