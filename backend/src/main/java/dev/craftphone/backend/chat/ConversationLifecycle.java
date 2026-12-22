@@ -27,6 +27,12 @@ public class ConversationLifecycle {
         afterMembersLeft(convs);
     }
 
+    @Transactional
+    public void removeMember(long conv, long uid) {
+        db.sql("DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?").params(conv, uid).update();
+        afterMembersLeft(List.of(conv));
+    }
+
     /** Call after removing members. Returns how many conversations were deleted for being empty. */
     @Transactional
     public int afterMembersLeft(Collection<Long> convs) {

@@ -47,7 +47,8 @@ components:
         conversationId: { type: integer, format: int64 }
         seq: { type: integer, format: int64, description: Strictly increasing per conversation; use it to order and to catch up }
         sender: { $ref: '#/components/schemas/User' }
-        body: { type: string, maxLength: 4000 }
+        body: { type: string, maxLength: 4000, description: Empty when encrypted }
+        encrypted: { type: boolean, description: End-to-end encrypted; the ciphertext is in the conversation's e2ee log }
         replyTo: { type: object, properties: { id: { type: integer }, body: { type: string } } }
         createdAt: { type: integer, format: int64 }
         editedAt: { type: [integer, 'null'], format: int64 }
@@ -135,13 +136,17 @@ paths:
       parameters: [ { name: id, in: path, required: true, schema: { type: integer } }, { name: after, in: query, schema: { type: integer } }, { name: before, in: query, schema: { type: integer } }, { name: limit, in: query, schema: { type: integer, default: 50 } } ]
       responses: { '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Message' } } } } }, '404': { $ref: '#/components/responses/Error' } }
     post:
-      summary: 'Send ({clientId, body, replyToId?}). Idempotent per clientId. Rate limited.'
+      summary: 'Send ({clientId, e2ee: {generation, epoch, data}, replyToId?}), or a plain body while the conversation has no encryption (409 encryption_required afterwards). Idempotent per clientId. Rate limited.'
       parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
       responses: { '200': { description: Stored message, content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } } }, '403': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' } }
   /api/v1/conversations/{id}/read: { post: { summary: 'Mark read up to seq ({seq})', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } } }
   /api/v1/messages/{id}:
-    patch: { summary: 'Edit your message ({body})', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }
+    patch: { summary: 'Edit your message ({clientId, e2ee}, or {body} while the conversation has no encryption)', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }
     delete: { summary: Delete for everyone (sender or group admin); text is erased, a tombstone remains, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }
+  /api/v1/e2ee/device: { put: { summary: 'Register this session''s encryption device or add key packages ({deviceId, signatureKey, lastResort, keyPackages[]}, all Base64 MLS data); returns {keyPackages: left}', responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } } }
+  /api/v1/e2ee/conversations/{id}: { get: { summary: 'Catch up: {generation, epoch, devices, since, entries[], more}; entries after log id "after", 50 at a time (kind welcome|commit|message|edit)', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Error' } } } }
+  /api/v1/e2ee/conversations/{id}/key-packages: { post: { summary: 'Claim one key package per device ({devices[]}); each one-time package is handed out once', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } } }
+  /api/v1/e2ee/conversations/{id}/commits: { post: { summary: 'Change the group ({generation, epoch, commit?, welcome?, devices[]}); without commit a new group. 409 stale_epoch when another commit came first, members_changed when the device list is outdated', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: '{generation, epoch, id}' }, '409': { $ref: '#/components/responses/Error' } } } }
   /api/v1/calls:
     get: { summary: 'Call history [{id, conversationId, startedBy, outgoing, missed, status, endReason, createdAt, durationMs}]', responses: { '200': { description: OK } } }
     post: { summary: 'Start a call in a conversation ({conversationId}); joins it if one is already running', responses: { '201': { description: Call }, '403': { $ref: '#/components/responses/Error' } } }
