@@ -248,7 +248,7 @@ final class BrowserCheck {
         String perms = eval("""
                 Promise.all([new Promise(r=>navigator.geolocation.getCurrentPosition(()=>r('granted'),e=>r('denied:'+e.code))),
                   navigator.mediaDevices.getUserMedia({audio:true}).then(()=>'granted',e=>'denied:'+e.name),
-                  Notification.requestPermission()])""");
+                  Notification.requestPermission()].map(p=>Promise.race([p,new Promise(r=>setTimeout(()=>r('no answer'),3000))])))""");
         log.accept("permission requests (geolocation, microphone, notifications): " + perms);
         check.accept(perms != null && !perms.contains("granted\""), "camera/mic/location/notification requests are denied by default");
 
