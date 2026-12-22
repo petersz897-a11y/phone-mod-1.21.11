@@ -88,6 +88,8 @@ public final class AccountApp extends PhoneApp {
             }
             y += 20;
         }
+        if (!b.sessionSaved() && b.sessionProblem() != null) // no secure store: say so instead of writing the token to a file
+            y += ui.wrapped(b.sessionProblem() + ", so you will need to sign in again after restarting Minecraft.", x, y, w, ui.theme.danger()) + 3;
         boolean mc = me.has("minecraftVerified") && me.get("minecraftVerified").getAsBoolean();
         ui.muted(ui.trim(mc ? "Minecraft: " + str(me, "minecraftName") + " \u2714" : "Minecraft account not linked", w), x, y); y += 12;
         ui.button(new Rect(x, y, w, 15), "Discover players", () -> os.open("discover")); y += 18;

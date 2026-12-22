@@ -59,6 +59,9 @@ public final class PhoneDisplay {
 
     public void blur() { ui.focus(null); }
 
+    /** Whether a text field on the phone has keyboard focus (push-to-talk is ignored while typing). */
+    public boolean typing() { return ui.focused() != null; }
+
     public void render(DrawContext ctx, Rect screen, int mx, int my, View view) {
         Theme t = os.theme();
         boolean live = view == View.LIVE;
@@ -228,11 +231,15 @@ public final class PhoneDisplay {
     private void goHome() { ui.focus(null); shadeOpen = false; recentsOpen = false; os.goHome(); }
 
     // ---- input, in the coordinates of the last drawn rectangle ----
-    public boolean click(double x, double y, int button, Runnable close) {
+    public boolean click(double x, double y, int button, Runnable close) { return click(x, y, button, false, close); }
+
+    public boolean click(double x, double y, int button, boolean doubled, Runnable close) {
         os.touch();
         this.close = close;
         try {
             ui.rightClick = button == 1;
+            ui.shift = Ui.shiftDown();
+            ui.doubleClick = doubled;
             ui.focus(null); // clicking anything but an input field ends typing; inputs re-focus themselves
             return ui.click(x, y);
         } finally {
@@ -242,6 +249,9 @@ public final class PhoneDisplay {
     }
 
     public boolean drag(double x, double y) { os.touch(); return ui.drag(x, y); }
+
+    /** Mouse released: ends whatever the press captured (a text selection, a dragged icon). */
+    public void release(double x, double y) { ui.release(x, y); }
 
     public void scroll(double x, double y, double amount) {
         os.touch();
@@ -263,7 +273,7 @@ public final class PhoneDisplay {
             if (input.key() == GLFW.GLFW_KEY_ENTER) { os.calls().accept(); return true; }
         }
         if (os.locked()) return lock.keyPressed(input) || closeOnToggle(input, close);
-        TextInput in = ui.focused();
+        Ui.Focusable in = ui.focused();
         if (in != null) {
             MinecraftClient client = MinecraftClient.getInstance();
             if (in.keyPressed(input, () -> client.keyboard.getClipboard(), s -> client.keyboard.setClipboard(s))) return true;
@@ -285,7 +295,7 @@ public final class PhoneDisplay {
     public boolean charTyped(CharInput input) {
         os.touch();
         if (os.locked()) return lock.charTyped(input);
-        TextInput in = ui.focused();
+        Ui.Focusable in = ui.focused();
         if (in != null) return in.charTyped(input);
         PhoneApp app = os.currentApp();
         if (app == null && !recentsOpen) return home.charTyped(input, ui);

@@ -86,7 +86,7 @@ public final class PhoneScreen extends Screen {
     @Override public boolean mouseClicked(Click click, boolean doubled) {
         double[] p = toDisplay(click.x(), click.y());
         if (p == null) return false;
-        display.click(p[0], p[1], click.button(), this::close);
+        display.click(p[0], p[1], click.button(), doubled, this::close);
         LiveScreen.markDirty();
         return true;
     }
@@ -96,6 +96,13 @@ public final class PhoneScreen extends Screen {
         if (p == null || !display.drag(p[0], p[1])) return false;
         LiveScreen.markDirty();
         return true;
+    }
+
+    @Override public boolean mouseReleased(Click click) {
+        double[] p = toDisplay(click.x(), click.y());
+        display.release(p == null ? -1 : p[0], p == null ? -1 : p[1]); // always ends a press, even off the screen
+        LiveScreen.markDirty();
+        return super.mouseReleased(click);
     }
 
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double h, double v) {
