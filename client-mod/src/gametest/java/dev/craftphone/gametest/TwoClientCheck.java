@@ -57,7 +57,7 @@ final class TwoClientCheck {
             ctx.runOnClient(c -> {
                 PhoneOS.get().settings().shareServerAddress = true;
                 PhoneOS.get().settings().callVolume = 0;
-                PhoneOS.get().calls().setTestSource(frame -> { java.util.Arrays.fill(frame, (short) 0); return true; });
+                PhoneOS.get().calls().setTestSource(TwoClients.TONE);
             });
             long aId = ctx.computeOnClient(c -> PhoneOS.get().backend().myId());
             try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
@@ -113,6 +113,14 @@ final class TwoClientCheck {
                 // Different servers: the call stays on the CraftPhone relay even though A's server has Simple Voice Chat.
                 check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE,
                         "A and B on different servers: A's call audio uses the CraftPhone relay");
+                if (TwoClients.restartDir() != null) {
+                    check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > 50, 400), "A hears B before the restart");
+                    sync.put("a-restart", "1");
+                    check.accept(sync.await(ctx, "b-restart-ready", 400) != null, "B is ready for the backend restart");
+                    new TwoClients.Sync(TwoClients.restartDir()).put("kill", "1");
+                    TwoClients.surviveBackendRestart(ctx, "A", check);
+                    check.accept(sync.await(ctx, "b-restart-ok", 2400) != null, "B got back into the call too");
+                }
                 if (SvcCheck.active()) {
                     check.accept(Boolean.TRUE.equals(ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.serverSvc())), "A's own server: companion with Simple Voice Chat");
                     String why = ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.detail());
