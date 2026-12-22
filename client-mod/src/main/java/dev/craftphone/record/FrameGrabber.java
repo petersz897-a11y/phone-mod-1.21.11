@@ -48,15 +48,15 @@ public final class FrameGrabber {
 
     private FrameGrabber() {}
 
-    /** Frames rendered while a recording was active (for the FPS comparison in tests). */
+    /** Every frame the game has rendered (for FPS comparisons with and without recording). */
     public static long frames() { return frames; }
 
     public static void onFrameRendered(MinecraftClient mc) {
+        frames++;
         reclaim();
         Recorder r = Recorder.active();
         if (r == null) { freeWhenIdle(); return; }
         idleSince = 0;
-        frames++;
         if (!r.wantFrame()) return;
         long t = r.clockNanos();
         Source src = source(mc, RecordingStudio.settings(), r.session().mode());

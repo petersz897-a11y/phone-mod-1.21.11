@@ -14,9 +14,13 @@ public final class RecordingIndicator implements HudElement {
     /** Whether a red recording dot belongs in the phone's status bar. */
     public static boolean showing() { return Recorder.active() != null || CallConsent.callRecorded(); }
 
+    /** Tests only: a white full-window flash for the first 100 ms of every recording second (A/V sync check). */
+    public static volatile boolean testFlash;
+
     @Override
     public void render(DrawContext ctx, RenderTickCounter tick) {
         Recorder r = Recorder.active();
+        if (testFlash && r != null && (r.clockNanos() / 1_000_000) % 1000 < 100) ctx.fill(0, 0, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight(), 0xFFFFFFFF);
         String text;
         if (r != null) {
             long s = r.clockNanos() / 1_000_000_000L;

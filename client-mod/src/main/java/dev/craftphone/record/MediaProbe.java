@@ -39,7 +39,7 @@ public final class MediaProbe {
         return new double[]{num(out, "mean_volume: (-?[\\d.]+) dB"), num(out, "max_volume: (-?[\\d.]+) dB")};
     }
 
-    /** Times (s) where the picture turns bright (mean luma crosses 128 upwards). */
+    /** Times (s) where the picture turns (almost) white: mean luma crosses 200 upwards (white is 235). */
     public static List<Double> flashOnsets(Path ffmpeg, Path file) throws IOException {
         String out = Ffmpeg.run(List.of(ffmpeg.toString(), "-hide_banner", "-nostats", "-i", file.toString(), "-an",
                 "-vf", "signalstats,metadata=print:key=lavfi.signalstats.YAVG", "-f", "null", "-"), 300).out();
@@ -47,7 +47,7 @@ public final class MediaProbe {
         Matcher m = Pattern.compile("pts_time:([\\d.]+)[\\s\\S]*?lavfi\\.signalstats\\.YAVG=([\\d.]+)").matcher(out);
         boolean bright = false;
         while (m.find()) {
-            boolean b = Double.parseDouble(m.group(2)) > 128;
+            boolean b = Double.parseDouble(m.group(2)) > 200;
             if (b && !bright) on.add(Double.parseDouble(m.group(1)));
             bright = b;
         }

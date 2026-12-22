@@ -46,7 +46,7 @@ public final class RecordingClock {
          * Gaps since the previous picture are filled by repeating the previous one (returned in {@code repeatPrevious[0]}).
          */
         public synchronized int place(long t, long[] repeatPrevious) {
-            long idx = Math.round(t / frameNanos);
+            long idx = (long) Math.floor(t / frameNanos); // same rule as wantCapture: one picture, one slot
             repeatPrevious[0] = 0;
             if (idx < next) { dropped++; return 0; }
             long gap = idx - next;
