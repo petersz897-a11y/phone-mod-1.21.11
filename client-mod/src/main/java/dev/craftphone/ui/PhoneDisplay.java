@@ -101,6 +101,7 @@ public final class PhoneDisplay {
             if (cm.active() && !callHidden) {
                 ui.setClip(screen);
                 callScreen.render(ui, screen);
+                dev.craftphone.record.CallConsent.render(ui, new Rect(screen.x(), screen.bottom() - 120, screen.w(), 60)); // recording question / notice, above the call buttons (the top has "Hide")
                 if (cm.state() != CallManager.State.INCOMING && !locked) {
                     ui.button(new Rect(screen.x() + 8, screen.y() + STATUS_H + 2, 40, 13), "Hide", () -> callHidden = true);
                 }
@@ -138,6 +139,7 @@ public final class PhoneDisplay {
             x -= w + 4;
         }
         Gfx.circle(ui.ctx, x - 3, r.y() + 7, 2, dot);
+        if (dev.craftphone.record.RecordingIndicator.showing()) Gfx.circle(ui.ctx, r.x() + 44, r.y() + 7, 3, 0xFFFF3B30); // recording
         if (os.settings().doNotDisturb) ui.right("DND", x - 8, r.y() + 4, fg);
         if (live && !locked && !(cm.active() && !callHidden)) ui.onClick(new Rect(r.x() + 50, r.y(), r.w() - 50, r.h()), () -> { shadeOpen = !shadeOpen; recentsOpen = false; });
     }

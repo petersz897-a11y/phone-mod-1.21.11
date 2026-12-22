@@ -46,6 +46,9 @@ public final class AudioEngine {
         Speaker() throws OpusException { decoder = new OpusDecoder(RATE, 1); }
     }
 
+    /** Recording Studio's tap on the decoded call mix (48 kHz mono, 20 ms frames); null when not recording. */
+    public static volatile java.util.function.Consumer<short[]> recordingTap;
+
     private final Map<Long, Speaker> speakers = new ConcurrentHashMap<>();
     private final PacketSink sink;
     private final FrameSource testSource;
@@ -244,6 +247,8 @@ public final class AudioEngine {
                 bytes[2 * i + 1] = (byte) (v >> 8);
             }
             aec.playback(played); // the echo canceller's reference: exactly what the speakers get
+            java.util.function.Consumer<short[]> tap = recordingTap;
+            if (tap != null) tap.accept(played.clone()); // Recording Studio: the call mix, only while a consented recording runs
             if (out != null && out.isOpen()) {
                 out.write(bytes, 0, FRAME_BYTES); // blocks: the sound card paces this loop
             } else {

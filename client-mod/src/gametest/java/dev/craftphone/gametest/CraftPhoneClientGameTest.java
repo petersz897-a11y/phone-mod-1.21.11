@@ -48,6 +48,15 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (browser checks only)");
                 return;
             }
+            if ("recording".equals(System.getProperty("craftphone.gametestOnly"))) { // Recording Studio checks only
+                try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+                    sp.getClientWorld().waitForChunksRender();
+                    ctx.waitTicks(20);
+                    recording(ctx);
+                }
+                log("RESULT: ALL CHECKS PASSED (recording checks only)");
+                return;
+            }
             titleScreenPhone(ctx);
             everyApp(ctx);
             calculatorTyping(ctx);
@@ -192,7 +201,14 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             new PhysicalPhoneCheck(ctx, sp, this::check, this::log).run();
             new LiveScreenCheck(ctx, this::check, this::log).run();
             new PhoneModelCheck(ctx, this::check, this::log).run();
+            recording(ctx);
         }
+    }
+
+    private void recording(ClientGameTestContext ctx) {
+        try { new RecordingCheck(ctx, this::check, this::log).run(); }
+        catch (RuntimeException | Error e) { throw e; }
+        catch (Exception e) { throw new RuntimeException(e); }
     }
 
     private static String read(Path p) {

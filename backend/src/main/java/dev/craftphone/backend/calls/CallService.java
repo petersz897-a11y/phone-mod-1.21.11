@@ -316,6 +316,7 @@ public class CallService {
         shared.leaseRemove(INDEX, String.valueOf(callId));
         presence.sendAll(c.invited(), "call.ended", Map.of("callId", callId, "conversationId", c.conversationId(), "reason", reason));
         voiceControl("E " + callId);
+        changed(callId);
     }
 
     /** Tells every replica's audio relay to drop a participant ("D call user") or a whole call ("E call"). */
@@ -324,7 +325,24 @@ public class CallService {
         catch (RuntimeException e) { LOG.warn("Voice control message lost ({}): {}", msg, e.toString()); }
     }
 
-    private void broadcast(CallState c, String type) { presence.sendAll(c.invited(), type, json(c)); }
+    private void broadcast(CallState c, String type) { presence.sendAll(c.invited(), type, json(c)); changed(c.id()); }
+
+    // ---- for call-recording consent (RecordingConsentService) ----
+    private final List<java.util.function.LongConsumer> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** Called on the replica that made the change, with the call id, after anyone joins, leaves or the call ends. */
+    public void onChange(java.util.function.LongConsumer l) { listeners.add(l); }
+
+    private void changed(long callId) {
+        for (var l : listeners) {
+            try { l.accept(callId); } catch (RuntimeException e) { LOG.warn("Call change listener failed for call {}: {}", callId, e.toString()); }
+        }
+    }
+
+    /** Who has joined a live call right now (empty when it has ended or doesn't exist). */
+    public java.util.Set<Long> joinedUsers(long callId) {
+        return load(callId).filter(c -> !c.ended()).map(c -> (java.util.Set<Long>) new java.util.LinkedHashSet<>(c.joined())).orElse(java.util.Set.of());
+    }
 
     Map<String, Object> json(CallState c) {
         Map<String, Object> m = new LinkedHashMap<>();

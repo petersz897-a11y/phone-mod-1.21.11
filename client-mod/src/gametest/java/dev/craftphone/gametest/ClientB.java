@@ -89,6 +89,7 @@ final class ClientB {
             ctx.waitTicks(20);
             check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE, "B's own world (no shared server): call audio uses the CraftPhone relay");
             check.accept(ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.serverSvc()) == null, "B's own world has no companion: nothing routed through Simple Voice Chat");
+            if ("true".equals(sync.await(ctx, "a-rec-available", 1200))) RecordingConsentCheck.runB(ctx, sync, check);
             if (TwoClients.restartDir() != null) {
                 check.accept(sync.await(ctx, "a-restart", 1200) != null, "A starts the backend restart");
                 sync.put("b-restart-ready", "1");

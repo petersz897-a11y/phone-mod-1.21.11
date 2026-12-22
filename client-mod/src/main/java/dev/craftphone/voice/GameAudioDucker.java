@@ -40,7 +40,7 @@ public final class GameAudioDucker {
         for (SoundCategory c : CATEGORIES) {
             int pct = c == SoundCategory.MASTER ? 0 : s.duckLevels == null ? 0 : s.duckLevels.getOrDefault(c.getName(), 0);
             next[c.ordinal()] = DuckRamp.multiplier(level, s.duckIntensity, pct);
-            changed |= Math.abs(next[c.ordinal()] - multipliers[c.ordinal()]) > 0.0005f;
+            changed |= next[c.ordinal()] != multipliers[c.ordinal()]; // exact: the last small step must land too
         }
         if (!changed) return;
         multipliers = next;
