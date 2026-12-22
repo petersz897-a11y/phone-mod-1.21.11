@@ -45,6 +45,8 @@ public final class PhoneDisplay {
     private CallManager.State lastCallState;
     private boolean recentsOpen, shadeOpen;
     private String shownApp; // app drawn last frame; focus is dropped whenever it changes
+    private String page;     // what fills the screen (an app, home, recents, the lock screen); a change fades and grows in
+    private float enter = 1, shade; // how far the page has come in, and how far the shade is pulled down (0..1)
 
     /** @param publishButtons whether button positions are published for game tests (only the live display does) */
     public PhoneDisplay(boolean publishButtons) { ui = new Ui(publishButtons); }
@@ -52,10 +54,14 @@ public final class PhoneDisplay {
     /** A fresh start when the phone is opened: no shade, switcher, half-typed PIN or focus left over. */
     public void reset() {
         recentsOpen = shadeOpen = callHidden = false;
+        shade = 0;
         home = new HomeScreen();
         lock = new LockScreen();
         ui.focus(null);
     }
+
+    /** Whether something on the screen is still gliding into place. */
+    public boolean moving() { return ui.moving(); }
 
     public void blur() { ui.focus(null); }
 
@@ -76,24 +82,46 @@ public final class PhoneDisplay {
         PhoneApp app = live ? os.currentApp() : null;
         boolean recents = live && recentsOpen;
 
-        Gfx.round(ctx, screen, 15, t.wallpaperBottom());
         ctx.enableScissor(screen.x(), screen.y(), screen.right(), screen.bottom());
         ui.begin(ctx, t, mx, my, screen);
+        dev.craftphone.app.Scroll.smooth = !os.settings().reducedMotion;
+        String nowOn = locked ? "\0lock" : recents ? "\0recents" : app == null ? "\0home" : os.currentId();
+        if (page != null && !nowOn.equals(page) && !locked) enter = 0;
+        page = nowOn;
+        enter = locked ? 1 : ui.glide(enter, 1, 0.004f);
         if (locked) {
             lock.render(ui, screen);
         } else {
             Rect content = new Rect(screen.x(), screen.y() + STATUS_H, screen.w(), screen.h() - STATUS_H - NAV_H);
-            if (app == null || recents) Gfx.vGradient(ctx, screen, t.wallpaperTop(), t.wallpaperBottom());
-            else Gfx.round(ctx, screen, 15, t.surface());
+            Gfx.vGradient(ctx, screen, t.wallpaperTop(), t.wallpaperBottom());
+            var m = ctx.getMatrices();
+            m.pushMatrix(); // grows from 92% to full size around the middle; clicks already count where things end up
+            float grow = 0.92f + 0.08f * enter;
+            m.translate(screen.cx() * (1 - grow), screen.cy() * (1 - grow));
+            m.scale(grow, grow);
+            if (app != null && !recents) Gfx.round(ctx, screen, enter < 1 ? 15 : 0, t.surface());
             ui.setClip(content);
             ctx.enableScissor(content.x(), content.y(), content.right(), content.bottom()); // apps never draw over the bars
             if (recents) renderRecents(content);
             else if (app == null) home.render(ui, content);
             else app.render(ui, content);
             ctx.disableScissor();
+            m.popMatrix();
+            int veil = Math.round(255 * (1 - enter));
+            if (veil > 0) Gfx.vGradient(ctx, screen, Theme.alpha(t.wallpaperTop(), veil), Theme.alpha(t.wallpaperBottom(), veil));
             ui.setClip(screen);
             renderNavBar(new Rect(screen.x(), screen.bottom() - NAV_H, screen.w(), NAV_H), app, recents);
-            if (live && shadeOpen) renderShade(new Rect(screen.x(), screen.y() + STATUS_H, screen.w(), screen.h() - STATUS_H - NAV_H));
+            shade = live ? ui.glide(shade, shadeOpen ? 1 : 0, 0.004f) : 0;
+            if (shade > 0) {
+                ctx.enableScissor(content.x(), content.y(), content.right(), content.bottom());
+                m.pushMatrix();
+                m.translate(0, (shade - 1) * content.h());
+                ui.setClip(shadeOpen ? content : new Rect(0, 0, 0, 0)); // on its way out it takes no clicks
+                renderShade(content);
+                ui.setClip(screen);
+                m.popMatrix();
+                ctx.disableScissor();
+            }
         }
         CallManager cm = os.calls();
         if (live) {
@@ -152,7 +180,8 @@ public final class PhoneDisplay {
         ui.centered("<", back.cx(), r.y() + 4, ui.hovered(back) ? t.accent() : fg);
         Gfx.round(ui.ctx, homeR.cx() - 16, r.y() + 7, 32, 3, 1, ui.hovered(homeR) ? t.accent() : fg);
         Rect box = new Rect(rec.cx() - 4, r.y() + 4, 8, 8);
-        ui.ctx.drawStrokedRectangle(box.x(), box.y(), box.w(), box.h(), ui.hovered(rec) ? t.accent() : fg);
+        Gfx.round(ui.ctx, box, 2, ui.hovered(rec) ? t.accent() : fg);
+        Gfx.round(ui.ctx, box.inset(1), 1, app == null || recents ? t.wallpaperBottom() : t.surface());
         ui.onClick(back, () -> back(null));
         ui.onClick(homeR, this::goHome);
         ui.onClick(rec, () -> { recentsOpen = !recentsOpen; shadeOpen = false; });

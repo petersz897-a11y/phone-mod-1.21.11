@@ -54,10 +54,10 @@ class LiveScreenTest {
     }
 
     @Test void qualityPresetsScaleTheTexture() {
-        assertEquals(1, LiveScreenPolicy.scale(0));
-        assertEquals(2, LiveScreenPolicy.scale(1));
-        assertEquals(3, LiveScreenPolicy.scale(2));
-        assertEquals(3, LiveScreenPolicy.scale(9), "clamped");
+        assertEquals(2, LiveScreenPolicy.scale(0));
+        assertEquals(3, LiveScreenPolicy.scale(1));
+        assertEquals(4, LiveScreenPolicy.scale(2));
+        assertEquals(4, LiveScreenPolicy.scale(9), "clamped");
     }
 
     @Test void thirdPersonShowsOnlyWhatPrivacyAllows() {
@@ -72,5 +72,26 @@ class LiveScreenTest {
         assertEquals(Content.PREVIEW, LiveScreenPolicy.thirdPerson(Privacy.PUBLIC, false, "weather", true), "calls are never public");
         assertEquals(Privacy.PREVIEW, Privacy.of("unknown"), "default is the privacy-safe preview");
         assertEquals(Privacy.BLANK, Privacy.PREVIEW.next(), "cycles through every option");
+    }
+
+    @Test void raisedPhoneStaysBetweenHotbarAndTopEdge() {
+        for (float[] win : new float[][]{{2, 480}, {4, 1080}, {3, 1080}, {2, 1080}, {6, 2160}, {1, 480}}) { // GUI scale, height
+            float hud = 50 * win[0];
+            float[] f = LiveScreenPolicy.raisedFrame(hud, win[1]);
+            assertTrue((f[1] - f[0] / 2) * win[1] >= hud, "above the hotbar at " + win[1]);
+            assertTrue(f[1] + f[0] / 2 <= 1, "top edge in view at " + win[1]);
+            assertTrue(f[0] > 0.7f, "still large at " + win[1]);
+        }
+    }
+
+    @Test void chatMakesRoomForThePhone() {
+        float[] stored = LiveScreenPolicy.chatBeside(10, 90, 480, 332, true, 0, 0);
+        assertArrayEquals(new float[]{0, 1}, stored, "untouched while the phone is away");
+        float[] held = LiveScreenPolicy.chatBeside(10, 90, 480, 332, true, 1, 0);
+        assertTrue(held[0] >= 90 && held[0] + 332 * held[1] <= 480, "right of a phone in the left hand, inside the window");
+        float[] right = LiveScreenPolicy.chatBeside(390, 470, 480, 332, false, 1, 0);
+        assertArrayEquals(new float[]{0, 1}, right, "a phone in the right hand is not in the way");
+        float[] open = LiveScreenPolicy.chatBeside(180, 300, 480, 332, true, 1, 1);
+        assertTrue(open[0] == 0 && 332 * open[1] <= 180, "left of the raised phone");
     }
 }

@@ -15,7 +15,7 @@ public final class AppRegistry {
         add(new AppInfo("messages", "Messages", "✉", 0xFF34C759, Category.COMMUNICATION, "Account", MessagesApp::new));
         add(new AppInfo("phone", "Phone", "\u260E", 0xFF30D158, Category.COMMUNICATION, "Account", PhoneCallApp::new));
         add(new AppInfo("friends", "Friends", "☺", 0xFF0A84FF, Category.COMMUNICATION, "Account", FriendsApp::new));
-        add(new AppInfo("discover", "Discover", "\u2316", 0xFF64D2FF, Category.COMMUNICATION, "Account", DiscoverApp::new));
+        add(new AppInfo("discover", "Discover", "⊕", 0xFF64D2FF, Category.COMMUNICATION, "Account", DiscoverApp::new));
         add(new AppInfo("profile", "Account", "@", 0xFF5E5CE6, Category.COMMUNICATION, null, AccountApp::new));
         add(new AppInfo("gifts", "Gifts", "★", 0xFFFF375F, Category.COMMUNICATION, "Account", GiftsApp::new));
         add(new AppInfo("browser", "Browser", "◎", 0xFF0A84FF, Category.SYSTEM, "Internet", BrowserApp::new));
@@ -28,10 +28,10 @@ public final class AppRegistry {
         add(new AppInfo("todo", "To-do", "✓", 0xFFFF9500, Category.PRODUCTIVITY, null, TodoApp::new));
         add(new AppInfo("calendar", "Calendar", "31", 0xFFFF3B30, Category.PRODUCTIVITY, null, CalendarApp::new));
         add(new AppInfo("calculator", "Calculator", "=", 0xFF636366, Category.PRODUCTIVITY, null, CalculatorApp::new));
-        add(new AppInfo("clock", "Clock", "⌚", 0xFF1C1C1E, Category.PRODUCTIVITY, null, ClockApp::new));
+        add(new AppInfo("clock", "Clock", "◷", 0xFF1C1C1E, Category.PRODUCTIVITY, null, ClockApp::new));
         add(new AppInfo("weather", "Weather", "☀", 0xFF32ADE6, Category.PRODUCTIVITY, "Internet", WeatherApp::new));
         add(new AppInfo("servers", "Servers", "≡", 0xFF30B0C7, Category.MINECRAFT, null, ServersApp::new));
-        add(new AppInfo("waypoints", "Waypoints", "⌖", 0xFF6ABE30, Category.MINECRAFT, null, WaypointsApp::new));
+        add(new AppInfo("waypoints", "Waypoints", "⚑", 0xFF6ABE30, Category.MINECRAFT, null, WaypointsApp::new));
         add(new AppInfo("screenshots", "Gallery", "▣", 0xFFAF52DE, Category.MINECRAFT, null, ScreenshotsApp::new));
         add(new AppInfo("search", "Search", "?", 0xFF8E8E93, Category.SYSTEM, null, SearchApp::new));
         add(new AppInfo("notifications", "Alerts", "!", 0xFFFF453A, Category.SYSTEM, null, NotificationsApp::new));

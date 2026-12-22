@@ -44,6 +44,7 @@ public final class Settings {
     public boolean phoneSounds = true;
     public boolean shareServerAddress = false; // never sent to the backend unless enabled
     // Live screen: the real interface on the 3D phone
+    public boolean smoothEdges = true;       // anti-aliased 3D phone in first person
     public boolean liveScreen = true;
     public int liveScreenQuality = 2;        // 0 low 180x380, 1 medium 360x760, 2 high 540x1140 (default: same refresh cost as medium)
     public int liveScreenFps = 30;           // texture refreshes per second (full rate during calls)

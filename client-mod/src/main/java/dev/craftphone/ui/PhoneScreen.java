@@ -40,7 +40,7 @@ public final class PhoneScreen extends Screen {
 
     @Override public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
         if (LiveScreen.physical()) return; // the world and the raised phone stay fully visible
-        ctx.fill(0, 0, width, height, 0x66000000); // dim the game without the blur pass, which is costly
+        ctx.fill(0, 0, width, height, 0x28000000); // barely dimmed: the game stays clearly visible around the phone
     }
 
     @Override public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {

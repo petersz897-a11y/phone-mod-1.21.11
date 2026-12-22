@@ -1,32 +1,37 @@
 package dev.craftphone.ui;
 
+import dev.craftphone.render.PhoneTextures;
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 
-/** Small drawing helpers on top of DrawContext. Everything is plain fills, so it is cheap. */
+/** Small drawing helpers on top of DrawContext. Curves come from a filtered disc texture, so their edges are smooth at any scale. */
 public final class Gfx {
     private Gfx() {}
 
-    /** Filled rectangle with rounded corners, built from horizontal strips. */
+    private static final int DISC = PhoneTextures.SIZE, HALF = DISC / 2;
+
+    /** Filled rectangle with smooth rounded corners: four quarter discs and three plain strips, all from one texture. */
     public static void round(DrawContext ctx, int x, int y, int w, int h, int r, int color) {
         r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
         if (r == 0) { ctx.fill(x, y, x + w, y + h, color); return; }
-        ctx.fill(x, y + r, x + w, y + h - r, color);
-        for (int i = 0; i < r; i++) {
-            double dy = r - i - 0.5;
-            int inset = r - (int) Math.round(Math.sqrt((double) r * r - dy * dy));
-            ctx.fill(x + inset, y + i, x + w - inset, y + i + 1, color);
-            ctx.fill(x + inset, y + h - 1 - i, x + w - inset, y + h - i, color);
-        }
+        part(ctx, x, y, r, r, 0, 0, HALF, color);
+        part(ctx, x + w - r, y, r, r, HALF, 0, HALF, color);
+        part(ctx, x, y + h - r, r, r, 0, HALF, HALF, color);
+        part(ctx, x + w - r, y + h - r, r, r, HALF, HALF, HALF, color);
+        part(ctx, x + r, y, w - 2 * r, r, HALF, HALF, 1, color);
+        part(ctx, x, y + r, w, h - 2 * r, HALF, HALF, 1, color);
+        part(ctx, x + r, y + h - r, w - 2 * r, r, HALF, HALF, 1, color);
+    }
+
+    private static void part(DrawContext ctx, int x, int y, int w, int h, int u, int v, int region, int color) {
+        if (w > 0 && h > 0) ctx.drawTexture(RenderPipelines.GUI_TEXTURED, PhoneTextures.disc(), x, y, u, v, w, h, region, region, DISC, DISC, color);
     }
 
     public static void round(DrawContext ctx, Rect r, int radius, int color) { round(ctx, r.x(), r.y(), r.w(), r.h(), radius, color); }
 
-    /** Soft drop shadow: a few expanding translucent rounded rects. */
+    /** Soft drop shadow: many faint expanding rounded rects that add up to a smooth falloff. */
     public static void shadow(DrawContext ctx, Rect r, int radius, int strength) {
-        for (int i = 4; i >= 1; i--) {
-            round(ctx, r.x() - i * 2, r.y() - i * 2 + 3, r.w() + i * 4, r.h() + i * 4, radius + i * 2,
-                    Theme.alpha(0, Math.max(0, strength / (i + 1))));
-        }
+        for (int i = 8; i >= 1; i--) round(ctx, r.x() - i, r.y() - i + 3, r.w() + i * 2, r.h() + i * 2, radius + i, Theme.alpha(0, Math.max(1, strength * (9 - i) / 36)));
     }
 
     public static void vGradient(DrawContext ctx, Rect r, int top, int bottom) {

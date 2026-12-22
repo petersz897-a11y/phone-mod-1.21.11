@@ -1,5 +1,6 @@
 package dev.craftphone.ui;
 
+import dev.craftphone.os.PhoneOS;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -7,7 +8,9 @@ import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -57,11 +60,14 @@ public final class Ui {
     public void begin(DrawContext ctx, Theme theme, int mouseX, int mouseY, Rect clip) {
         this.ctx = ctx;
         this.theme = theme;
-        this.font = MinecraftClient.getInstance().textRenderer;
+        this.font = PhoneFont.get();
         this.mouseX = mouseX;
         this.mouseY = mouseY;
         this.clip = clip;
-        this.now = System.currentTimeMillis();
+        long t = System.currentTimeMillis();
+        blend = PhoneOS.get().settings().reducedMotion ? 1 : (float) (1 - Math.exp(-Math.min(100, t - now) / EASE_MS));
+        this.now = t;
+        moving = false;
         pending.clear();
         if (publish) {
             lastButtons = drawnButtons;
@@ -140,6 +146,30 @@ public final class Ui {
         return x2 > x1 && y2 > y1 ? new Rect(x1, y1, x2 - x1, y2 - y1) : null;
     }
 
+    // ---- motion ----
+    private static final double EASE_MS = 55; // time constant: about 95% of the way after 165 ms
+    private final Map<String, float[]> eased = new HashMap<>();
+    private float blend = 1;
+    private boolean moving;
+
+    /** A value that glides to its target at the same speed at any frame rate (at once with reduced motion). */
+    public float ease(String key, float target) {
+        float[] v = eased.computeIfAbsent(key, k -> new float[]{target});
+        v[0] = glide(v[0], target, 0.004f);
+        return v[0];
+    }
+
+    /** One frame of the same movement for a value kept elsewhere; snaps when closer than eps. */
+    public float glide(float value, float target, float eps) {
+        float next = value + (target - value) * blend;
+        if (Math.abs(target - next) < eps) return target;
+        moving = true;
+        return next;
+    }
+
+    /** Whether anything eased is still on its way (the live screen then refreshes every frame). */
+    public boolean moving() { return moving; }
+
     // ---- focus ----
     public Focusable focused() { return focused; }
     public void focus(Focusable t) { focused = t; }
@@ -157,7 +187,7 @@ public final class Ui {
         m.pushMatrix();
         m.translate(x, y);
         m.scale(scale, scale);
-        ctx.drawText(font, s, 0, 0, color, false);
+        ctx.drawText(scale > 1.1f ? PhoneFont.big() : font, s, 0, 0, color, false);
         m.popMatrix();
     }
 
@@ -209,8 +239,13 @@ public final class Ui {
         Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
         text(trim(label, r.w() - 40), r.x() + 7, r.cy() - 4, theme.text());
         int pw = 22, ph = 12, px = r.right() - pw - 7, py = r.cy() - ph / 2;
-        Gfx.round(ctx, px, py, pw, ph, 6, on ? theme.accent() : Theme.mix(theme.card(), theme.muted(), 0.4f));
-        Gfx.circle(ctx, on ? px + pw - 6 : px + 6, py + 6, 5, 0xFFFFFFFF);
+        float p = ease("toggle:" + label, on ? 1 : 0);
+        Gfx.round(ctx, px, py, pw, ph, 6, Theme.mix(Theme.mix(theme.card(), theme.muted(), 0.4f), theme.accent(), p));
+        var m = ctx.getMatrices();
+        m.pushMatrix();
+        m.translate(p * (pw - 12), 0);
+        Gfx.circle(ctx, px + 6, py + 6, 5, 0xFFFFFFFF);
+        m.popMatrix();
         onClick(r, flip);
     }
 

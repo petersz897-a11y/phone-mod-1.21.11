@@ -60,7 +60,7 @@ public final class LiveScreen {
     public static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/live_screen");
     public static final int W = LiveScreenPolicy.W, H = LiveScreenPolicy.H;
     private static final int RELEASE_AFTER_TICKS = 40; // put away for 2 s: free the GPU memory
-    private static final float HAND_FOV = 70f;         // GameRenderer draws the hand with a fixed 70 degree projection
+    private static final long BUSY_NANOS = 400_000_000L; // after input the interface animates: refresh every frame
 
     private static SimpleFramebuffer target;
     private static GuiRenderer renderer;
@@ -70,7 +70,7 @@ public final class LiveScreen {
     private static int scale;
     private static boolean rendering, dirty = true, failed;
     private static PhoneDisplay.View shown; // what the texture holds now; null = nothing valid
-    private static long lastRefresh;
+    private static long lastRefresh, busyUntil;
     private static int idleTicks;
     private static final PhoneDisplay presentation = new PhoneDisplay(false); // privacy views (third person); never interactive
 
@@ -84,11 +84,12 @@ public final class LiveScreen {
     private static long statFrames, statRenderNanos, statRefreshes, statRefreshNanos;
 
     public static void register() {
+        PhoneLayer.register();
         ClientTickEvents.END_CLIENT_TICK.register(LiveScreen::tick);
         // The raised phone is the interface: no crosshair over its screen.
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, old -> (ctx, counter) -> { if (!physical()) old.render(ctx, counter); });
         ResourceLoader.get(ResourceType.CLIENT_RESOURCES).registerReloader(Identifier.of(CraftPhoneClient.MOD_ID, "live_screen"),
-                (SynchronousResourceReloader) manager -> release());
+                (SynchronousResourceReloader) manager -> { release(); PhoneLayer.release(); });
     }
 
     private static Settings settings() { return PhoneOS.get().settings(); }
@@ -130,17 +131,19 @@ public final class LiveScreen {
         return HeldPhoneController.get().hold().visible() && quad != null && frame - quadFrame <= 2;
     }
 
-    public static void markDirty() { dirty = true; }
+    /** Something was pressed, scrolled or typed: show it at once, and what it sets in motion smoothly. */
+    public static void markDirty() { dirty = true; busyUntil = System.nanoTime() + BUSY_NANOS; }
+
+    static long frame() { return frame; }
 
     // ---- projection and mouse mapping ----
     /**
      * Called by the first-person phone renderer with the pose of the phone and the screen quad's corners (phone space,
-     * y up). The hand is drawn with a fixed 70 degree perspective and the model-view set by GameRenderer.renderHand.
+     * y up), while the model-view set by GameRenderer.renderHand is active.
      */
     public static void recordQuad(Matrix4f pose, float x0, float y0, float x1, float y1, float z) {
         Window w = MinecraftClient.getInstance().getWindow();
-        Matrix4f mvp = new Matrix4f().perspective((float) Math.toRadians(HAND_FOV), (float) w.getFramebufferWidth() / w.getFramebufferHeight(), 0.05f, 100f)
-                .mul(RenderSystem.getModelViewMatrix()).mul(pose);
+        Matrix4f mvp = PhoneLayer.handProjection().mul(RenderSystem.getModelViewMatrix()).mul(pose);
         double[] p = new double[8];
         float[][] corners = {{x0, y1}, {x1, y1}, {x1, y0}, {x0, y0}}; // display TL, TR, BR, BL
         for (int i = 0; i < 4; i++) {
@@ -173,7 +176,7 @@ public final class LiveScreen {
     }
 
     // ---- per frame (GameRendererMixin) ----
-    public static void beginFrame() { frameStart = System.nanoTime(); }
+    public static void beginFrame() { frameStart = System.nanoTime(); PhoneLayer.beginFrame(); }
 
     public static void endFrame(FogRenderer fog) {
         long now = System.nanoTime();
@@ -185,7 +188,8 @@ public final class LiveScreen {
         PhoneDisplay.View v = wanted();
         if (v == null) return;
         Settings s = settings();
-        long interval = LiveScreenPolicy.intervalNanos(s.liveScreenFps, s.liveScreenAdaptive, frameMsEma, PhoneOS.get().calls().active());
+        long interval = LiveScreenPolicy.intervalNanos(s.liveScreenFps, s.liveScreenAdaptive, frameMsEma,
+                PhoneOS.get().calls().active() || now < busyUntil || PhoneDisplay.live().moving());
         if (!dirty && v == shown && now - lastRefresh < interval && LiveScreenPolicy.scale(s.liveScreenQuality) == scale) return;
         refresh(v, fog);
         lastRefresh = now;
@@ -270,6 +274,7 @@ public final class LiveScreen {
     }
 
     private static void tick(MinecraftClient c) {
+        PhoneLayer.tick(c.world != null && HeldPhoneController.get().hold().visible());
         boolean inUse = settings().liveScreen && c.world != null && HeldPhoneController.get().hold().visible();
         if (inUse) { idleTicks = 0; return; }
         failed = false; // try again next time the phone is taken out
@@ -296,7 +301,7 @@ public final class LiveScreen {
     public static void resetStats() { statFrames = statRenderNanos = statRefreshes = statRefreshNanos = 0; }
 
     /** The framebuffer's colour texture under {@link #TEXTURE}, so render layers can sample it. Owned by the framebuffer. */
-    private static final class LiveTexture extends AbstractTexture {
+    static final class LiveTexture extends AbstractTexture {
         LiveTexture(SimpleFramebuffer fb) {
             glTexture = fb.getColorAttachment();
             glTextureView = fb.getColorAttachmentView();

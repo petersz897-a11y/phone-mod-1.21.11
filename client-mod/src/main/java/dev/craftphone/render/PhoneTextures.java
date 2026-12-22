@@ -32,6 +32,9 @@ public final class PhoneTextures {
 
     public static Identifier lens() { return texture("lens", PhoneTextures::lensPixels); }
 
+    /** White disc filling the texture, transparent around it: the smooth corners of the phone's interface. */
+    public static Identifier disc() { return texture("disc", PhoneTextures::discPixels); }
+
     private static Identifier texture(String name, java.util.function.Supplier<int[]> pixels) {
         return CACHE.computeIfAbsent(name, n -> {
             Identifier id = Identifier.of("craftphone", "dynamic/" + n);
@@ -41,6 +44,16 @@ public final class PhoneTextures {
     }
 
     // ---- pixels (ARGB, SIZE x SIZE, row-major) ----
+
+    static int[] discPixels() {
+        int[] px = new int[SIZE * SIZE];
+        double c = SIZE / 2.0;
+        for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) {
+            double inside = c - Math.hypot(x + 0.5 - c, y + 0.5 - c) + 0.5; // about how much of the pixel the disc covers
+            px[y * SIZE + x] = (int) Math.round(255 * Math.max(0, Math.min(1, inside))) << 24 | 0xFFFFFF;
+        }
+        return px;
+    }
 
     static int[] casePixels(String pattern) {
         int[] px = new int[SIZE * SIZE];

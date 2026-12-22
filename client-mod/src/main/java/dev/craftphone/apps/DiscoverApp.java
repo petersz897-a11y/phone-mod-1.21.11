@@ -136,7 +136,7 @@ public final class DiscoverApp extends PhoneApp {
 
     /** Centred label in r, shrunk to 3/4 size when it doesn't fit (narrow phones). */
     private static void fit(Ui ui, String label, Rect r, int color) {
-        int w = net.minecraft.client.MinecraftClient.getInstance().textRenderer.getWidth(label);
+        int w = dev.craftphone.ui.PhoneFont.get().getWidth(label);
         if (w <= r.w() - 4) ui.centered(label, r.cx(), r.y() + (r.h() - 8) / 2, color);
         else ui.scaledCentered(ui.trim(label, (int) ((r.w() - 2) / 0.75f)), r.cx(), r.y() + (r.h() - 6) / 2, 0.75f, color);
     }

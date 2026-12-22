@@ -24,7 +24,7 @@ public final class NotificationToast implements HudElement {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.currentScreen instanceof PhoneScreen || mc.options.hudHidden) return;
         Theme t = os.theme();
-        var font = mc.textRenderer;
+        var font = PhoneFont.get();
         int w = 150, h = 28;
         int x = ctx.getScaledWindowWidth() - w - 6;
         float in = Math.min(1f, age / 150f), out = Math.min(1f, (SHOW_MS - age) / 250f);

@@ -1,0 +1,205 @@
+package dev.craftphone.render;
+
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.systems.ProjectionType;
+import com.mojang.blaze3d.systems.RenderSystem;
+import dev.craftphone.CraftPhoneClient;
+import dev.craftphone.hold.PhoneCosmetics;
+import dev.craftphone.os.PhoneOS;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gl.SimpleFramebuffer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.hud.ChatHud;
+import net.minecraft.client.gui.screen.ChatScreen;
+import net.minecraft.client.render.RawProjectionMatrix;
+import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.command.OrderedRenderCommandQueue;
+import net.minecraft.client.render.command.OrderedRenderCommandQueueImpl;
+import net.minecraft.client.render.command.RenderDispatcher;
+import net.minecraft.client.util.BufferAllocator;
+import net.minecraft.client.util.Window;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.Identifier;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Smooth edges for the first-person phone. Minecraft has no anti-aliasing, so the phone is drawn at twice the window's
+ * resolution into its own transparent texture (just the part of the window it covers) and then laid over the game,
+ * four samples per pixel, before the rest of the HUD. The world around and behind it is untouched. Off, or if it ever
+ * fails, the phone is drawn straight into the hand pass as before.
+ *
+ * <p>Also knows where the phone is in the window, so chat makes room for it.
+ */
+public final class PhoneLayer {
+    private PhoneLayer() {}
+
+    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/phone_layer");
+    private static final int SAMPLES = 2, STEP = 64;   // samples per pixel and axis; region sizes are rounded up to this
+    private static final int RELEASE_AFTER_TICKS = 40;
+    private static final float HAND_FOV = 70f;         // GameRenderer draws the hand with a fixed 70 degree projection
+
+    private static SimpleFramebuffer target;
+    private static OrderedRenderCommandQueueImpl queue;
+    private static VertexConsumerProvider.Immediate immediate;
+    private static BufferAllocator allocator;
+    private static RenderDispatcher dispatcher;
+    private static RawProjectionMatrix projection;
+    private static int regionX, regionY;
+    private static boolean pending, failed;
+    private static int idleTicks;
+
+    // the phone's bounding box in window pixels, and its pose, in the frame it was last drawn
+    private static float left, top, right, bottom, raise, open;
+    private static boolean leftHand;
+    private static long boundsFrame = -100;
+
+    public static void register() {
+        HudElementRegistry.attachElementAfter(VanillaHudElements.MISC_OVERLAYS, Identifier.of(CraftPhoneClient.MOD_ID, "phone_layer"), (ctx, counter) -> composite(ctx));
+        HudElementRegistry.replaceElement(VanillaHudElements.CHAT, old -> (ctx, counter) -> chat(old, ctx, counter));
+    }
+
+    static Matrix4f handProjection() {
+        Window w = MinecraftClient.getInstance().getWindow();
+        return new Matrix4f().perspective((float) Math.toRadians(HAND_FOV), (float) w.getFramebufferWidth() / w.getFramebufferHeight(), 0.05f, 100f);
+    }
+
+    /** Draws the own phone in first person: smooth when possible, else into the hand pass's queue. */
+    static void draw(MatrixStack m, OrderedRenderCommandQueue fallback, int light, float raise, float open, boolean leftHand) {
+        boolean inView = locate(m.peek().getPositionMatrix());
+        PhoneLayer.raise = raise;
+        PhoneLayer.open = open;
+        PhoneLayer.leftHand = leftHand;
+        if (!inView || failed || !PhoneOS.get().settings().smoothEdges) {
+            HeldPhoneRenderer.drawOwnPhone(m, fallback, light, true);
+            return;
+        }
+        GpuBufferSlice oldProjection = RenderSystem.getProjectionMatrixBuffer();
+        ProjectionType oldType = RenderSystem.getProjectionType();
+        try {
+            ensure((int) Math.ceil(right - left) + 2, (int) Math.ceil(bottom - top) + 2);
+            int rw = target.textureWidth / SAMPLES, rh = target.textureHeight / SAMPLES;
+            regionX = Math.round((left + right - rw) / 2);
+            regionY = Math.round((top + bottom - rh) / 2);
+            RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.getColorAttachment(), 0, target.getDepthAttachment(), 1);
+            RenderSystem.setProjectionMatrix(projection.set(crop(regionX, regionY, rw, rh).mul(handProjection())), ProjectionType.PERSPECTIVE);
+            RenderSystem.outputColorTextureOverride = target.getColorAttachmentView();
+            RenderSystem.outputDepthTextureOverride = target.getDepthAttachmentView();
+            HeldPhoneRenderer.drawOwnPhone(m, queue, light, true);
+            dispatcher.render();
+            immediate.draw();
+            pending = true;
+        } catch (RuntimeException e) {
+            LOG.error("[CraftPhone] Smooth phone edges failed; drawing the phone without them until it is put away", e);
+            failed = true;
+        } finally {
+            RenderSystem.outputColorTextureOverride = null;
+            RenderSystem.outputDepthTextureOverride = null;
+            RenderSystem.setProjectionMatrix(oldProjection, oldType);
+        }
+    }
+
+    /** Clip-space transform that makes the given window rectangle (pixels, y down) fill the whole target. */
+    private static Matrix4f crop(int x, int y, int w, int h) {
+        Window win = MinecraftClient.getInstance().getWindow();
+        float fw = win.getFramebufferWidth(), fh = win.getFramebufferHeight();
+        return new Matrix4f().scale(fw / w, fh / h, 1).translate(1 - (2 * x + w) / fw, (2 * y + h) / fh - 1, 0);
+    }
+
+    /** Finds the phone's bounding box in the window, clipped to it. False when it is not in view. */
+    private static boolean locate(Matrix4f pose) {
+        PhoneCosmetics.Model model = PhoneCosmetics.model(PhoneOS.get().settings().phoneModel);
+        Window win = MinecraftClient.getInstance().getWindow();
+        float fw = win.getFramebufferWidth(), fh = win.getFramebufferHeight();
+        Matrix4f mvp = handProjection().mul(RenderSystem.getModelViewMatrix()).mul(pose);
+        float hw = model.width() / 2 + 0.008f, hh = model.height() / 2 + 0.008f, hd = model.depth() / 2 + 0.012f; // buttons, camera module
+        float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
+        for (int i = 0; i < 8; i++) {
+            Vector4f v = new Vector4f((i & 1) == 0 ? -hw : hw, (i & 2) == 0 ? -hh : hh, (i & 4) == 0 ? -hd : hd, 1).mul(mvp);
+            if (v.w <= 0.01f) return false;
+            float x = (v.x / v.w * 0.5f + 0.5f) * fw, y = (0.5f - v.y / v.w * 0.5f) * fh;
+            x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+        left = Math.max(0, x0); top = Math.max(0, y0); right = Math.min(fw, x1); bottom = Math.min(fh, y1);
+        if (right - left < 1 || bottom - top < 1) return false;
+        boundsFrame = LiveScreen.frame();
+        return true;
+    }
+
+    private static void ensure(int w, int h) {
+        MinecraftClient c = MinecraftClient.getInstance();
+        if (dispatcher == null) {
+            allocator = new BufferAllocator(1 << 18);
+            immediate = VertexConsumerProvider.immediate(allocator);
+            queue = new OrderedRenderCommandQueueImpl();
+            dispatcher = new RenderDispatcher(queue, c.getBlockRenderManager(), immediate, c.getAtlasManager(),
+                    c.getBufferBuilders().getOutlineVertexConsumers(), c.getBufferBuilders().getEffectVertexConsumers(), c.textRenderer);
+            projection = new RawProjectionMatrix("CraftPhone phone layer");
+        }
+        int tw = target == null ? 0 : target.textureWidth, th = target == null ? 0 : target.textureHeight;
+        int nw = Math.max(tw, Math.ceilDiv(w, STEP) * STEP * SAMPLES), nh = Math.max(th, Math.ceilDiv(h, STEP) * STEP * SAMPLES);
+        if (nw == tw && nh == th) return;
+        if (target != null) { c.getTextureManager().destroyTexture(TEXTURE); target.delete(); }
+        target = new SimpleFramebuffer("CraftPhone phone layer", nw, nh, true);
+        c.getTextureManager().registerTexture(TEXTURE, new LiveScreen.LiveTexture(target));
+    }
+
+    private static void composite(DrawContext ctx) {
+        if (!pending) return;
+        pending = false;
+        int tw = target.textureWidth, th = target.textureHeight;
+        float px = 1f / MinecraftClient.getInstance().getWindow().getScaleFactor();
+        var m = ctx.getMatrices();
+        m.pushMatrix();
+        m.scale(px, px); // window pixels, so every pixel averages exactly its own four samples
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, TEXTURE, regionX, regionY, 0, th, tw / SAMPLES, th / SAMPLES, tw, -th, tw, th, -1);
+        m.popMatrix();
+    }
+
+    static void beginFrame() { pending = false; }
+
+    static void tick(boolean phoneVisible) {
+        if (phoneVisible) { idleTicks = 0; return; }
+        failed = false;
+        if (dispatcher != null && ++idleTicks > RELEASE_AFTER_TICKS) release();
+    }
+
+    static void release() {
+        pending = false;
+        if (target != null) { MinecraftClient.getInstance().getTextureManager().destroyTexture(TEXTURE); target.delete(); target = null; }
+        if (dispatcher != null) { dispatcher.close(); allocator.close(); projection.close(); dispatcher = null; }
+    }
+
+    // ---- making room ----
+    /** The phone's box in window GUI units {left, top, right, bottom}, or null when it was not drawn in first person just now. */
+    public static float[] bounds() {
+        if (LiveScreen.frame() - boundsFrame > 1) return null;
+        float k = 1f / MinecraftClient.getInstance().getWindow().getScaleFactor();
+        return new float[]{left * k, top * k, right * k, bottom * k};
+    }
+
+    /** Chat sits where the phone is: move it beside the phone, and shrink it when it would not fit, so both stay readable. */
+    private static void chat(HudElement chat, DrawContext ctx, RenderTickCounter counter) {
+        MinecraftClient c = MinecraftClient.getInstance();
+        float[] b = bounds();
+        if (b == null || c.currentScreen instanceof ChatScreen) { chat.render(ctx, counter); return; }
+        float w = ctx.getScaledWindowWidth(), chatW = ChatHud.getWidth(c.options.getChatWidth().getValue()) + 12;
+        float[] at = LiveScreenPolicy.chatBeside(b[0], b[2], w, chatW, leftHand, raise, open);
+        float baseline = ctx.getScaledWindowHeight() - 40; // vanilla's bottom line of chat
+        var m = ctx.getMatrices();
+        m.pushMatrix();
+        m.translate(at[0], baseline);
+        m.scale(at[1], at[1]);
+        m.translate(0, -baseline);
+        chat.render(ctx, counter);
+        m.popMatrix();
+    }
+}

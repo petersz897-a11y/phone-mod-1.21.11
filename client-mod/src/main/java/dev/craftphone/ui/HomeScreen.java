@@ -70,6 +70,7 @@ public final class HomeScreen {
     private Rect gridR = new Rect(0, 0, 0, 0), dockR = new Rect(0, 0, 0, 0), folderPanel;
     private HomeLayout.Metrics metrics = HomeLayout.metrics(100, 100);
     private int gridX0, pages = 1;
+    private float slide; // page change: the new page comes in from this side (1 right, -1 left), gliding to 0
     private List<HomeLayout.Slot> slots = List.of();
     private List<String> display = List.of(), dockDisplay = List.of();
 
@@ -141,6 +142,10 @@ public final class HomeScreen {
         if (page < 0) page = 0;
 
         ui.onPointer(gridR, backgroundPointer());
+        slide = ui.glide(slide, 0, 0.004f);
+        ui.ctx.enableScissor(area.x(), gridR.y() - 3, area.right(), gridR.bottom() + 4);
+        ui.ctx.getMatrices().pushMatrix();
+        ui.ctx.getMatrices().translate(slide * gridR.w(), 0);
         Map<String, Rect> items = new LinkedHashMap<>();
         Map<String, List<String>> labels = new LinkedHashMap<>();
         String tooltip = null;
@@ -165,6 +170,7 @@ public final class HomeScreen {
             Rect icon = animate(sl.id(), new Rect(cell.x() + (metrics.cellW() - metrics.icon()) / 2, cell.y() + 1 + wig, metrics.icon(), metrics.icon()), ui);
             boolean target = drop != null && drop.kind == Kind.FOLDER && sl.id().equals(drop.target);
             if (target) Gfx.round(ui.ctx, icon.inset(-3), Math.max(5, icon.w() / 4 + 3), Theme.alpha(t.accent(), 0xC0));
+            else if (sl.id().equals(selected)) Gfx.round(ui.ctx, icon.inset(-2), Math.max(4, icon.w() / 4) + 2, t.accent());
             String name;
             if (HomeLayout.isFolder(sl.id())) { folderTile(ui, m, sl.id(), icon, target); name = m.folderName(sl.id()); }
             else {
@@ -172,7 +178,6 @@ public final class HomeScreen {
                 drawIcon(ui, info, icon, ui.hovered(icon) && dragId == null);
                 name = info.name();
             }
-            if (sl.id().equals(selected)) ui.ctx.drawStrokedRectangle(icon.x() - 2, icon.y() - 2, icon.w() + 4, icon.h() + 4, t.accent());
             List<String> lines = HomeLayout.wrapLabel(name, Math.round((metrics.cellW() - 2) / HomeLayout.LABEL_SCALE), fm);
             for (int i = 0; i < lines.size(); i++)
                 ui.scaledCentered(lines.get(i), icon.cx(), icon.bottom() + 2 + i * HomeLayout.LABEL_LINE, HomeLayout.LABEL_SCALE, fg);
@@ -185,6 +190,8 @@ public final class HomeScreen {
             }
             register(ui, sl.id(), "grid", new Rect(cell.x(), cell.y(), metrics.cellW(), metrics.rowH()));
         }
+        ui.ctx.getMatrices().popMatrix();
+        ui.ctx.disableScissor();
         if (dragId != null && edgeDir != 0) {
             int ex = edgeDir < 0 ? gridR.x() : gridR.right() - 3;
             ui.ctx.fill(ex, gridR.y(), ex + 3, gridR.bottom(), Theme.alpha(t.accent(), 0x90));
@@ -205,8 +212,8 @@ public final class HomeScreen {
             if (id.isEmpty()) { Gfx.round(ui.ctx, r, 6, Theme.alpha(t.accent(), 0x50)); continue; }
             AppInfo info = AppRegistry.byId(id);
             Rect a = animate("dock:" + id, r, ui);
+            if (id.equals(selected)) Gfx.round(ui.ctx, a.inset(-2), Math.max(4, a.w() / 4) + 2, t.accent());
             drawIcon(ui, info, a, ui.hovered(a) && dragId == null);
-            if (id.equals(selected)) ui.ctx.drawStrokedRectangle(a.x() - 2, a.y() - 2, a.w() + 4, a.h() + 4, t.accent());
             dockRects.put(id, a);
             if (dragId == null && menuFor == null && ui.hovered(a)) { tooltip = info.name(); tooltipAt = a; } // the dock has no labels
             register(ui, id, "dock", a);
@@ -239,16 +246,19 @@ public final class HomeScreen {
 
     /** Moves drawn positions smoothly towards their slots (instant with reduced motion). */
     private Rect animate(String id, Rect target, Ui ui) {
-        if (s().reducedMotion) return target;
         float[] p = pos.computeIfAbsent(id, k -> new float[]{target.x(), target.y()});
-        p[0] += (target.x() - p[0]) * 0.35f;
-        p[1] += (target.y() - p[1]) * 0.35f;
-        if (Math.abs(target.x() - p[0]) < 0.5f) p[0] = target.x();
-        if (Math.abs(target.y() - p[1]) < 0.5f) p[1] = target.y();
+        p[0] = ui.glide(p[0], target.x(), 0.5f);
+        p[1] = ui.glide(p[1], target.y(), 0.5f);
         return new Rect(Math.round(p[0]), Math.round(p[1]), target.w(), target.h());
     }
 
-    private void setPage(int p) { page = Math.max(0, p); pos.clear(); selected = null; }
+    private void setPage(int p) {
+        p = Math.max(0, Math.min(pages - 1, p));
+        slide = Integer.compare(p, page);
+        page = p;
+        pos.clear();
+        selected = null;
+    }
 
     private void exitEdit() { editMode = false; menuFor = null; dragId = null; drop = null; }
 
@@ -270,8 +280,7 @@ public final class HomeScreen {
         int radius = Math.max(4, size / 4);
         Gfx.round(ui.ctx, x, y, size, size, radius, Theme.mix(c, 0xFF000000, 0.25f));
         Gfx.round(ui.ctx, x, y, size, size - 1, radius, c);
-        ui.ctx.fillGradient(x + radius, y + 1, x + size - radius, y + size / 2, 0x22FFFFFF, 0x00FFFFFF);
-        float scale = size >= 24 ? 1.5f : 1f;
+        float scale = size / 16f;
         int gw = Math.round(ui.font.getWidth(info.glyph()) * scale);
         ui.scaled(info.glyph(), x + (size - gw) / 2, y + Math.round((size - 8 * scale) / 2f), scale, Ui.contrastOn(c));
     }
