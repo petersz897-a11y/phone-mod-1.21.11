@@ -38,7 +38,8 @@ final class RecordingConsentCheck {
     }
 
     static void runA(ClientGameTestContext ctx, TwoClients.Sync sync, BiConsumer<Boolean, String> check, Recorder early) {
-        check.accept(TwoClients.waitFor(ctx, () -> !early.isActive(), 600), "a recording started before the call stops when the call connects: " + early.error());
+        check.accept(TwoClients.waitFor(ctx, () -> !early.isActive(), 600), "a recording started before the call stops when the call connects");
+        check.accept(TwoClients.waitFor(ctx, () -> RecordingStudio.message().startsWith("A call started"), 100), "A is told why: " + ctx.computeOnClient(c -> RecordingStudio.message()));
         check.accept(early.result() != null && Files.exists(early.result()), "what was recorded before the call is kept");
 
         ask(ctx, check);
@@ -53,7 +54,8 @@ final class RecordingConsentCheck {
         Recorder r = ctx.computeOnClient(c -> Recorder.active());
         ctx.waitTicks(40);
         sync.put("a-rec-on", "1");
-        check.accept(TwoClients.waitFor(ctx, () -> !r.isActive(), 900), "B withdrew: A's recording stops by itself (" + r.error() + ")");
+        check.accept(TwoClients.waitFor(ctx, () -> !r.isActive(), 900), "B withdrew: A's recording stops by itself");
+        check.accept(TwoClients.waitFor(ctx, () -> RecordingStudio.message().contains("withdrew consent"), 100), "A is told why: " + ctx.computeOnClient(c -> RecordingStudio.message()));
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL), "the call goes on");
         for (Recorder done : new Recorder[]{early, r}) delete(done.result());
     }
@@ -68,7 +70,7 @@ final class RecordingConsentCheck {
         answer(ctx, check, "Decline");
         sync.put("b-rec-declined", "1");
         check.accept(sync.await(ctx, "a-rec-2", 600) != null, "A asks again");
-        answer(ctx, check, "Allow recording");
+        answer(ctx, check, "Allow");
         check.accept(sync.await(ctx, "a-rec-on", 900) != null, "A is recording");
         check.accept(TwoClients.waitFor(ctx, CallConsent::callRecorded, 100), "B sees that the call is being recorded");
         ctx.takeScreenshot("craftphone-two-b-30-being-recorded");
@@ -78,6 +80,7 @@ final class RecordingConsentCheck {
 
     private static void answer(ClientGameTestContext ctx, BiConsumer<Boolean, String> check, String button) {
         check.accept(TwoClients.waitFor(ctx, () -> CallConsent.state() != null && CallConsent.state().askMe(), 200), "B is asked for permission");
+        check.accept(TwoClients.hasNotification("wants to record this call"), "B gets a notification, so the question is seen with the phone closed");
         TwoClients.openPhone(ctx, "phone", null);
         ctx.waitTicks(10);
         if (button.equals("Decline")) ctx.takeScreenshot("craftphone-two-b-29-record-question");

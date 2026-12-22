@@ -101,7 +101,7 @@ public final class PhoneDisplay {
             if (cm.active() && !callHidden) {
                 ui.setClip(screen);
                 callScreen.render(ui, screen);
-                dev.craftphone.record.CallConsent.render(ui, screen); // "recording" banner / consent question for every participant
+                dev.craftphone.record.CallConsent.render(ui, new Rect(screen.x(), screen.bottom() - 120, screen.w(), 60)); // recording question / notice, above the call buttons (the top has "Hide")
                 if (cm.state() != CallManager.State.INCOMING && !locked) {
                     ui.button(new Rect(screen.x() + 8, screen.y() + STATUS_H + 2, 40, 13), "Hide", () -> callHidden = true);
                 }

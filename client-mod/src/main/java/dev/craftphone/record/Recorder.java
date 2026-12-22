@@ -71,7 +71,7 @@ public final class Recorder {
     private volatile long endNanos = -1;
     private volatile long captured, dropQueue, fileBytes, freeBytes = Long.MAX_VALUE;
     private volatile double captureFps, gameCpu, ffmpegCpu;
-    private volatile String gpu = "", warning, error;
+    private volatile String gpu = "", warning, error, stopReason;
     private volatile Path result;
     private long lastCaptured, lastCpuNanos, lastFfmpegCpu, lastSample;
 
@@ -181,12 +181,15 @@ public final class Recorder {
     }
 
     /** Stops in the background; listeners get the finished recording. */
+    /** Why it stopped by itself (consent, a call, disk space), or null when the user stopped it. */
+    public String stopReason() { return stopReason; }
+
     public synchronized void stop(String reason) {
         if (state == State.STOPPING || state == State.DONE || state == State.FAILED) return;
         clock.pause();
         endNanos = clock.nanos();
         state = State.STOPPING;
-        if (reason != null) warning = reason;
+        stopReason = reason;
         daemon(this::finish, "CraftPhone-RecStop");
     }
 

@@ -59,6 +59,7 @@ public final class CallConsent {
             r.stop(what.equals("withdrawn") ? name(user) + " withdrew consent: recording stopped" : "Call recording stopped");
         }
         switch (what) {
+            case "request" -> { if (!state.iAmRequester()) PhoneOS.get().notify("phone", name(user) + " wants to record this call", "Open the phone to allow or decline.", null); }
             case "decline" -> RecordingStudio.cancelPending(name(user) + " declined. This call can't be recorded.");
             case "consent" -> { if (RecordingStudio.pendingCallStart() && state.iAmRequester() && state.everyoneAgreed()) send("started"); }
             case "started" -> { if (state.iAmRequester() && Recorder.active() == null) RecordingStudio.setMessage(RecordingStudio.begin(callId)); }
@@ -106,7 +107,7 @@ public final class CallConsent {
             Gfx.round(ui.ctx, r, 6, 0xF0202630);
             ui.text(ui.trim(name(c.requester()) + " wants to record this call", r.w() - 8), r.x() + 4, r.y() + 3, 0xFFFFFFFF);
             int half = (r.w() - 12) / 2;
-            ui.button(new Rect(r.x() + 4, r.y() + 15, half, 12), "Allow recording", true, () -> send("consent"));
+            ui.button(new Rect(r.x() + 4, r.y() + 15, half, 12), "Allow", true, () -> send("consent"));
             ui.button(new Rect(r.x() + 8 + half, r.y() + 15, half, 12), "Decline", () -> send("decline"));
         } else if (c.phase() == ConsentState.Phase.REQUESTED && c.iAmRequester()) {
             Gfx.round(ui.ctx, r.row(0, 16), 6, 0xF0202630);

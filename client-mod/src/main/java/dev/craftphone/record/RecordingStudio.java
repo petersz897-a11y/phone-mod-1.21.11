@@ -225,7 +225,7 @@ public final class RecordingStudio {
             if (r.session().callId() >= 0) CallConsent.send("stopped");
             Path p = r.result();
             message = r.error() != null ? "Problem: " + r.error() + (p != null ? " (kept " + p.getFileName() + ")" : "")
-                    : "Saved " + (p == null ? "" : p.getFileName());
+                    : (r.stopReason() == null ? "" : r.stopReason() + ". ") + "Saved " + (p == null ? "" : p.getFileName());
             PhoneOS.get().notify("recorder", r.error() != null ? "Recording problem" : "Recording saved", message, null);
             if (settings().autoCleanup) CompletableFuture.runAsync(() -> RecordingLibrary.cleanup(folder(), settings().keepDays));
         });
