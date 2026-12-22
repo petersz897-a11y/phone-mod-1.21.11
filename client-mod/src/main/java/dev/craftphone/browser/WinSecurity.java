@@ -74,12 +74,16 @@ public final class WinSecurity {
     public static void markOfTheWeb(Path file, String url) throws IOException {
         String referrer = url == null ? "" : url;
         String zone = "[ZoneTransfer]\r\nZoneId=3\r\n" + (referrer.isEmpty() ? "" : "HostUrl=" + referrer + "\r\n");
-        Files.writeString(Path.of(file.toAbsolutePath() + ":Zone.Identifier"), zone, StandardCharsets.US_ASCII);
+        // java.nio refuses ':' in paths; java.io passes the alternate data stream name through to Windows.
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(file.toAbsolutePath() + ":Zone.Identifier")) {
+            out.write(zone.getBytes(StandardCharsets.US_ASCII));
+        }
     }
 
     /** The Zone.Identifier stream of a file, or null if it has none. */
     public static String zoneIdentifier(Path file) {
-        try { return Files.readString(Path.of(file.toAbsolutePath() + ":Zone.Identifier"), StandardCharsets.US_ASCII); }
-        catch (IOException e) { return null; }
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file.toAbsolutePath() + ":Zone.Identifier")) {
+            return new String(in.readAllBytes(), StandardCharsets.US_ASCII);
+        } catch (IOException e) { return null; }
     }
 }
