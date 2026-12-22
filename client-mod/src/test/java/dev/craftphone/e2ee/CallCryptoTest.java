@@ -55,6 +55,19 @@ class CallCryptoTest {
         assertNull(cb.open(1, 100, f[100]), "older than the window");
     }
 
+    @Test void afterClearNothingIsSentOrHeardUntilThereAreKeysAgain() {
+        CallCrypto ca = call(a, "42"), cb = call(b, "42");
+        byte[] f = ca.seal(0, OPUS);
+        ca.clear();
+        cb.clear();
+        assertFalse(ca.ready());
+        assertNull(ca.seal(1, OPUS));
+        assertNull(cb.open(1, 0, f));
+        ca.update(new CallKeys(a, 1, "42"));
+        cb.update(new CallKeys(b, 1, "42"));
+        assertArrayEquals(OPUS, cb.open(1, 1, ca.seal(1, OPUS)));
+    }
+
     @Test void aNonceIsNeverUsedTwice() {
         Set<String> used = new HashSet<>();
         for (int restart = 0; restart < 20; restart++) { // each start counts from zero again

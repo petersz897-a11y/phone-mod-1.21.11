@@ -32,6 +32,11 @@ final class DeviceData {
         boolean changed, verified;
     }
 
+    /** A readable message with who really wrote it and what it answers, so the server can't present it differently. */
+    record Text(long from, Long replyTo, String text) {
+        @Override public String toString() { return "Text"; } // never the message
+    }
+
     /**
      * One conversation: the group, the readable messages (an encrypted message opens only once, so its text has to be
      * kept here) and how far the server's log was processed. One file, so these can never disagree after a crash.
@@ -43,8 +48,8 @@ final class DeviceData {
         byte[] group;
         long pendingGeneration, pendingEpoch;
         byte[] pendingGroup; // our own group change, until the server's log shows whether it was accepted
-        Map<Long, String> texts = new TreeMap<>();
-        Map<String, String> outbox = new HashMap<>(); // sent but not confirmed: clientId -> text
+        Map<Long, Text> texts = new TreeMap<>();
+        Map<String, Text> outbox = new HashMap<>(); // sent but not confirmed, by clientId
         transient long id, checked, checkedEdit;
         transient MlsGroup live;
 

@@ -117,6 +117,8 @@ if (project.hasProperty('withSvc')) {
 }
 // -PskipVideo: leave out the video-call checks (they open webcams).
 tasks.matching { it.name == 'runClientGameTest' }.configureEach { if (project.hasProperty('skipVideo')) jvmArgs '-Dcraftphone.skipVideo=true' }
+// -PnoWebcam: video calls with the synthetic pattern only; no real camera is opened.
+tasks.matching { it.name == 'runClientGameTest' }.configureEach { if (project.hasProperty('noWebcam')) jvmArgs '-Dcraftphone.noWebcam=true' }
 
 tasks.register('dist', Copy) {
     dependsOn remapJar

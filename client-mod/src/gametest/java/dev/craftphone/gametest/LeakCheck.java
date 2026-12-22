@@ -41,14 +41,16 @@ final class LeakCheck {
 
     LeakCheck(ClientGameTestContext ctx, BiConsumer<Boolean, String> check) {
         this.ctx = ctx; this.check = check;
-        for (String t : TEXTS) {
-            needles.add(t.getBytes(StandardCharsets.UTF_8));
-            needles.add(t.getBytes(StandardCharsets.UTF_16LE));
-            for (int shift = 0; shift < 3; shift++) { // base64 of the text at any position inside something longer
-                byte[] shifted = ("xxx".substring(0, shift) + t).getBytes(StandardCharsets.UTF_8);
-                String b64 = Base64.getEncoder().encodeToString(shifted);
-                needles.add(b64.substring(4, b64.length() - 4).getBytes(StandardCharsets.US_ASCII));
-            }
+        TEXTS.forEach(this::addText);
+    }
+
+    void addText(String t) {
+        needles.add(t.getBytes(StandardCharsets.UTF_8));
+        needles.add(t.getBytes(StandardCharsets.UTF_16LE));
+        for (int shift = 0; shift < 3; shift++) { // base64 of the text at any position inside something longer
+            byte[] shifted = ("xxx".substring(0, shift) + t).getBytes(StandardCharsets.UTF_8);
+            String b64 = Base64.getEncoder().encodeToString(shifted);
+            needles.add(b64.substring(4, b64.length() - 4).getBytes(StandardCharsets.US_ASCII));
         }
     }
 

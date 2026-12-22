@@ -77,6 +77,35 @@ class E2eeTest {
         }
     }
 
+    /** The message as the server presents it, with whatever sender and reply it claims. */
+    private static JsonObject shown(E2ee at, long id, long sender, Long replyTo) throws Exception {
+        JsonObject m = com.google.gson.JsonParser.parseString("{\"id\":" + id + ",\"conversationId\":" + CHAT + ",\"body\":\"\",\"encrypted\":true,\"deleted\":false,\"sender\":{\"id\":" + sender + "}"
+                + (replyTo == null ? "" : ",\"replyTo\":{\"id\":" + replyTo + ",\"body\":\"\"}") + "}").getAsJsonObject();
+        return get(at.reveal(m)).getAsJsonObject();
+    }
+
+    @Test void theServerCannotShowAMessageUnderAnotherNameOrAsAnAnswerToSomethingElse() throws Exception {
+        long question = send(alice, "Do you like creepers?"), other = send(alice, "Pizza?");
+        long answer = get(bob.send(CHAT, "r", "No!", question)).get("id").getAsLong();
+        for (E2ee at : List.of(alice, bob)) {
+            JsonObject ok = shown(at, answer, 2, question);
+            assertEquals("No!", ok.get("body").getAsString());
+            assertEquals("Do you like creepers?", ok.getAsJsonObject("replyTo").get("body").getAsString());
+            assertTrue(shown(at, answer, 1, question).has("unreadable"), "sent by bob, shown as alice");
+            assertFalse(shown(at, answer, 2, other).has("replyTo"), "an answer to the other question");
+            assertFalse(shown(at, other, 1, question).has("replyTo"), "not an answer at all");
+        }
+        get(bob.edit(CHAT, answer, "Never!"));
+        assertEquals("Do you like creepers?", shown(alice, read(alice, answer) == null ? 0 : answer, 2, question).getAsJsonObject("replyTo").get("body").getAsString(), "still an answer after the edit");
+    }
+
+    @Test void aMemberCannotEditSomeoneElsesMessageEvenWithTheServersHelp() throws Exception {
+        long id = send(alice, "I like cats");
+        assertEquals("I like cats", read(bob, id));
+        get(bob.edit(CHAT, id, "I like dogs")); // the real server refuses this; the fake one plays along
+        assertEquals("I like cats", read(alice, id));
+    }
+
     @Test void historyAndKeysSurviveARestart() throws Exception {
         long m1 = send(alice, "before"), m2 = send(bob, "answer");
         assertEquals("before", read(bob, m1));

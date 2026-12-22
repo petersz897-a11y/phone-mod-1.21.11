@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import dev.craftphone.e2ee.DeviceData.Chat;
 import dev.craftphone.e2ee.DeviceData.Pin;
 import dev.craftphone.e2ee.DeviceData.State;
+import dev.craftphone.e2ee.DeviceData.Text;
 import dev.craftphone.net.BackendClient.ApiException;
 import dev.craftphone.net.CredentialStore;
 import org.slf4j.Logger;
@@ -273,16 +274,20 @@ public final class E2ee implements AutoCloseable {
         long message = e.get("messageId").getAsLong();
         String clientId = e.get("clientId").getAsString(), kind = e.get("kind").getAsString();
         if (state.device.deviceId().equals(e.get("deviceId").getAsString())) { // our own can't be decrypted, but we know what we sent
-            String sent = c.outbox.remove(clientId);
+            Text sent = c.outbox.remove(clientId);
             if (sent != null) c.texts.put(message, sent);
             return;
         }
         if (c.live == null || c.generation != generation || c.live.epoch() != epoch) return;
         try {
-            byte[] context = kind.equals("edit") ? editContext(c.id, message, clientId) : messageContext(c.id, clientId, has(e, "replyToId") ? e.get("replyToId").getAsLong() : null);
+            boolean edit = kind.equals("edit");
+            Text before = c.texts.get(message);
+            Long replyTo = edit ? before == null ? null : before.replyTo() : has(e, "replyToId") ? (Long) e.get("replyToId").getAsLong() : null;
+            byte[] context = edit ? editContext(c.id, message, clientId) : messageContext(c.id, clientId, replyTo);
             MlsGroup.Opened o = c.live.decrypt(bytes(e, "data"), context);
             if (o.sender().userId() != e.get("senderId").getAsLong()) throw new E2eeException("The server named another sender");
-            c.texts.put(message, new String(o.data(), StandardCharsets.UTF_8));
+            if (before != null && (!edit || before.from() != o.sender().userId())) throw new E2eeException("It would replace someone's message");
+            c.texts.put(message, new Text(o.sender().userId(), replyTo, new String(o.data(), StandardCharsets.UTF_8)));
         } catch (E2eeException x) {
             LOG.warn("[CraftPhone] Message {} could not be decrypted: {}", message, x.getMessage());
         }
@@ -430,7 +435,11 @@ public final class E2ee implements AutoCloseable {
 
     public CompletableFuture<JsonObject> edit(long conv, long message, String text) {
         String clientId = UUID.randomUUID().toString();
-        return run(() -> submit(conv, clientId, text, "PATCH", "/api/v1/messages/" + message, editContext(conv, message, clientId), null));
+        return run(() -> {
+            ready();
+            Text before = chat(conv).texts.get(message);
+            return submit(conv, clientId, text, "PATCH", "/api/v1/messages/" + message, editContext(conv, message, clientId), before == null ? null : before.replyTo());
+        });
     }
 
     private JsonObject submit(long conv, String clientId, String text, String method, String path, byte[] context, Long replyTo) throws Exception {
@@ -441,16 +450,17 @@ public final class E2ee implements AutoCloseable {
             cipher.addProperty("generation", c.generation);
             cipher.addProperty("epoch", c.live.epoch());
             cipher.addProperty("data", b64(c.live.encrypt(text.getBytes(StandardCharsets.UTF_8), context)));
-            c.outbox.put(clientId, text);
+            Text mine = new Text(me, replyTo, text);
+            c.outbox.put(clientId, mine);
             save(c); // before it is sent: this message key must never be used again
             JsonObject b = new JsonObject();
             b.addProperty("clientId", clientId);
             b.add("e2ee", cipher);
-            if (replyTo != null) b.addProperty("replyToId", replyTo);
+            if (replyTo != null && method.equals("POST")) b.addProperty("replyToId", replyTo);
             try {
                 JsonObject m = http.call(method, path, b).getAsJsonObject();
                 c.outbox.remove(clientId);
-                c.texts.put(m.get("id").getAsLong(), text);
+                c.texts.put(m.get("id").getAsLong(), mine);
                 save(c);
                 fill(m);
                 return m;
@@ -501,14 +511,19 @@ public final class E2ee implements AutoCloseable {
         if (isTrue(m, "deleted")) {
             if (c.texts.remove(id) != null) save(c); // deleted for everyone also means here
         } else if (isTrue(m, "encrypted")) {
-            String text = c.texts.get(id);
-            m.addProperty("body", text != null ? text : "This message can't be read on this device");
-            if (text == null) m.addProperty("unreadable", true);
+            Text t = c.texts.get(id);
+            if (t != null && has(m, "sender") && m.getAsJsonObject("sender").get("id").getAsLong() != t.from()) {
+                LOG.warn("[CraftPhone] The server named another sender for message {}", id);
+                t = null;
+            }
+            m.addProperty("body", t != null ? t.text() : "This message can't be read on this device");
+            if (t == null) m.addProperty("unreadable", true);
+            else if (has(m, "replyTo") && !Long.valueOf(m.getAsJsonObject("replyTo").get("id").getAsLong()).equals(t.replyTo())) m.remove("replyTo");
         }
         if (has(m, "replyTo")) {
             JsonObject r = m.getAsJsonObject("replyTo");
-            String quoted = c.texts.get(r.get("id").getAsLong());
-            if (quoted != null) r.addProperty("body", quoted);
+            Text quoted = c.texts.get(r.get("id").getAsLong());
+            if (quoted != null) r.addProperty("body", quoted.text());
             else if (r.get("body").getAsString().isEmpty()) r.addProperty("body", "Encrypted message");
         }
     }

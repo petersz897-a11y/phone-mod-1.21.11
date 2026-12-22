@@ -46,6 +46,9 @@ public final class CallCrypto {
         counter = 0;
     }
 
+    /** The keys may not be used any more (someone's safety number changed, or we are no longer in the group). */
+    public synchronized void clear() { current = previous = null; sending = null; }
+
     public synchronized boolean ready() { return current != null; }
 
     /** The encrypted frame, or null while there are no keys: audio is then not sent at all. */

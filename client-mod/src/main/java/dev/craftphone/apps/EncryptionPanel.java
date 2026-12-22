@@ -58,6 +58,7 @@ final class EncryptionPanel {
 
     /** The line at the top of a chat: what protects new messages, in a few words. */
     static String status(E2ee.Info i, long me) {
+        if (i.changed().contains(me)) return "New phone on your account - tap to check";
         if (!i.changed().isEmpty()) return "Safety number changed - tap to check";
         if (i.problem() != null) return "Can't send yet - tap to see why";
         if (!i.active()) return "Setting up encryption...";
@@ -79,6 +80,14 @@ final class EncryptionPanel {
         y += info.problem() != null ? ui.wrapped(info.problem(), x, y, w, ui.theme.danger()) + 4
                 : ui.wrapped("New messages and calls in this chat can only be read and heard on the phones of its members, not by the server. The server still sees who writes to whom, and when. "
                         + "Messages from before this phone joined can't be read here.", x, y, w, ui.theme.muted()) + 4;
+        long me = os.backend().myId();
+        if (info.changed().contains(me)) { // nobody else can answer this one
+            y += ui.wrapped("Another phone or computer is signed in to your own account and can read new messages here.", x, y, w, ui.theme.danger()) + 3;
+            ui.button(new Rect(x, y, w / 2 - 2, 16), "That is me", () -> act(os.backend().encrypted(e -> e.accept(conv, me)), "Noted."));
+            ui.button(new Rect(x + w / 2 + 2, y, w / 2 - 2, 16), "Sign it out", true, () -> act(os.backend().post("/api/v1/auth/sessions/revoke-others", null)
+                    .thenCompose(r -> os.backend().encrypted(e -> e.accept(conv, me))).thenCompose(r -> os.backend().encrypted(e -> e.changed(conv))), "All your other devices were signed out."));
+            y += 19;
+        }
         for (JsonObject u : others()) {
             long who = id(u);
             ui.row(new Rect(x, y, w, 28), AccountApp.str(u, "displayName"), standing(info, who), null, () -> { person = who; message = null; loadNumber(); });

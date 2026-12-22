@@ -200,6 +200,7 @@ final class TwoClientCheck {
         Path captured = LeakCheck.captureDir();
         if (captured != null) {
             leaks.listenAtTheRelay(captured.resolve("wire"));
+            leaks.addText("a=fingerprint:sha-256"); // the video's keys are tied to these: the server must not see or swap them
             leaks.scan("everything the server received and sent", captured.resolve("wire"), LeakCheck.OLD_PLAIN_MESSAGE);
 
             Files.createFile(captured.resolve("stop-backend"));

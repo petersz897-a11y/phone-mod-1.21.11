@@ -3,6 +3,7 @@ package dev.craftphone.voice;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.craftphone.e2ee.CallCrypto;
+import dev.craftphone.e2ee.E2eeException;
 import dev.craftphone.net.BackendClient;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
@@ -11,6 +12,7 @@ import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.sound.SoundEvents;
 
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -81,6 +83,7 @@ public final class CallManager {
     private volatile CallCrypto crypto = new CallCrypto();
     private String keyProblem;
     private long keysAskedAt;
+    private int attempts; // a hang-up during start() makes its answer outdated
 
     public void keysChanged(long conversation) { if (call != null && call.get("conversationId").getAsLong() == conversation) loadKeys(); }
 
@@ -91,6 +94,8 @@ public final class CallManager {
             if (id != callId()) return;
             keyProblem = e == null ? null : BackendClient.message(e);
             if (e == null) crypto.update(k);
+            // Not just offline: the old keys may include someone who left, so the call goes silent instead.
+            else if (BackendClient.unwrap(e) instanceof E2eeException) crypto.clear();
         });
     }
 
@@ -120,8 +125,14 @@ public final class CallManager {
         if (video) b.addProperty("video", true);
         state = State.OUTGOING;
         lastError = null;
+        int attempt = ++attempts;
         // First make sure the call can be encrypted: otherwise the others would hear it ring and then nothing.
-        os.backend().encrypted(x -> x.prepare(conversationId)).thenCompose(x -> os.backend().post("/api/v1/calls", b)).whenComplete((r, e) -> {
+        os.backend().encrypted(x -> x.prepare(conversationId)).thenCompose(x -> attempt == attempts ? os.backend().post("/api/v1/calls", b)
+                : CompletableFuture.<JsonElement>failedFuture(new BackendClient.ApiException(0, "cancelled", "Call cancelled"))).whenComplete((r, e) -> {
+            if (attempt != attempts) { // hung up before the call existed
+                if (e == null) os.backend().post("/api/v1/calls/" + r.getAsJsonObject().get("id").getAsLong() + "/leave", null);
+                return;
+            }
             if (e != null) { state = State.IDLE; lastError = BackendClient.message(e); return; }
             update(r.getAsJsonObject());
         });
@@ -143,6 +154,7 @@ public final class CallManager {
 
     public void hangUp() {
         if (!active()) return;
+        if (call == null) { reset(); return; } // still being set up: start() cleans up
         if (state != State.INCOMING) os.backend().post("/api/v1/calls/" + callId() + "/leave", null);
         else os.backend().post("/api/v1/calls/" + callId() + "/decline", null);
         reset();
@@ -267,6 +279,7 @@ public final class CallManager {
     }
 
     private void reset() {
+        attempts++;
         stopAudio();
         audioWanted = false;
         svcRoute = false;
@@ -281,7 +294,7 @@ public final class CallManager {
     /** Client tick: ringtone while ringing, and another try while the call has no keys. */
     public void tick() {
         long now = System.currentTimeMillis();
-        if (audioWanted && call != null && !crypto.ready() && now - keysAskedAt > 3000) loadKeys();
+        if (audioWanted && call != null && (!crypto.ready() || keyProblem != null) && now - keysAskedAt > 3000) loadKeys();
         if (state != State.INCOMING && state != State.OUTGOING) return;
         if (now - lastRing < (state == State.INCOMING ? 1500 : 3000)) return;
         lastRing = now;

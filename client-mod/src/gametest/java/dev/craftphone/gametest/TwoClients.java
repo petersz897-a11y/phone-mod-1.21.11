@@ -172,6 +172,7 @@ final class TwoClients {
         cmd.add("-Dcraftphone.testBackend=" + backend);
         cmd.add("-Dcraftphone.bname=" + bName);
         cmd.add("-Dcraftphone.companion.disabled=true"); // B's own world runs without the server companion
+        if (Boolean.getBoolean("craftphone.noWebcam")) cmd.add("-Dcraftphone.noWebcam=true");
         if (Boolean.getBoolean("craftphone.skipVideo")) cmd.add("-Dcraftphone.skipVideo=true");
         // Simple Voice Chat (when loaded): same client config as A (mic muted, volume 0, onboarding done), see build.gradle.
         Path svcConfig = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("config/voicechat/voicechat-client.properties");
