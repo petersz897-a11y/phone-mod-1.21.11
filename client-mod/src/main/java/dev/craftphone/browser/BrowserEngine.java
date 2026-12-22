@@ -246,7 +246,7 @@ public final class BrowserEngine {
         switch (ev) {
             case "progress" -> stage = stageText(e.get("stage").getAsString(), e.get("pct").getAsFloat());
             case "ready" -> { state = State.READY; version = e.get("version").getAsString().replace('\n', ' '); stage = ""; }
-            case "fail" -> { state = State.FAILED; error = e.get("msg").getAsString(); }
+            case "fail" -> { state = State.FAILED; error = e.get("msg").getAsString(); LOG.warn("[CraftPhone] Browser could not start: {}", error); }
             case "exit" -> onExit(e.get("code").getAsInt(), e.get("pid").getAsLong());
             default -> {}
         }

@@ -200,14 +200,22 @@ public final class BrowserUi implements BrowserEngine.Listener {
     /** Draws a full-page state (engine starting/failed/crashed, page crashed or failed). True when the page is covered. */
     private boolean drawState(Ui ui, Rect r, WebTab t) {
         switch (engine.state()) {
-            case FAILED -> { message(ui, r, "The browser couldn't start", engine.error(), "Retry", engine::start, this::openExternally); return true; }
-            case CRASHED -> { message(ui, r, "Browser engine stopped", engine.error(), "Restart", engine::start, this::openExternally); return true; }
+            case FAILED -> { message(ui, r, "Browser can't start", friendly(engine.error()), "Retry", engine::start, this::openExternally); return true; }
+            case CRASHED -> { message(ui, r, "Browser stopped", engine.error(), "Restart", engine::start, this::openExternally); return true; }
             default -> {}
         }
         if (t == null) return false;
-        if (t.crashed != null) { message(ui, r, "This page crashed", "Chromium ended the page's process (" + t.crashed + "). Minecraft is unaffected.", "Reload", () -> engine.reload(t), null); return true; }
+        if (t.crashed != null) { message(ui, r, "Page crashed", "Chromium ended this page's process. Minecraft is unaffected.", "Reload", () -> engine.reload(t), null); return true; }
         if (t.error != null && !t.loading) { message(ui, r, "Can't open this page", t.error + "\n" + t.url, "Try again", () -> engine.reload(t), this::openExternally); return true; }
         return false;
+    }
+
+    /** A short reason for the phone screen; the full error is in the log and host.log. */
+    private static String friendly(String error) {
+        if (error == null) return null;
+        if (error.contains("UnsatisfiedLinkError")) return "Chromium's files couldn't be loaded (missing, damaged or blocked by antivirus).";
+        if (error.contains("IOException") || error.contains("UnknownHost")) return "Chromium couldn't be downloaded. Check the connection.";
+        return error.length() > 90 ? error.substring(0, 90) + "..." : error;
     }
 
     private void message(Ui ui, Rect r, String title, String detail, String action, Runnable onAction, Runnable external) {
