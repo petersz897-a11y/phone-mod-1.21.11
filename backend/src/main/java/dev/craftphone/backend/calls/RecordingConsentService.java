@@ -68,7 +68,8 @@ public class RecordingConsentService {
         Outcome o = mutate(callId, cur -> {
             State s = cur.orElse(null);
             return switch (what) {
-                case "request" -> s != null && s.recording() ? Outcome.err("already_recording") : new Outcome(new State(uid, false, Set.of()), null, what, null);
+                // Someone else is recording: refused. The recorder asking again starts over.
+                case "request" -> s != null && s.recording() && s.requester() != uid ? Outcome.err("already_recording") : new Outcome(new State(uid, false, Set.of()), null, what, null);
                 case "consent" -> {
                     if (s == null || s.requester() == uid) yield Outcome.err("no_request");
                     Set<Long> c = new LinkedHashSet<>(s.consented());

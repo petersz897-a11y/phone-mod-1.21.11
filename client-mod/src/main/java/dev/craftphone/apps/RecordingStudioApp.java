@@ -328,7 +328,7 @@ public final class RecordingStudioApp extends PhoneApp {
         });
         y += 20;
         y = cycle(ui, x, y, w, "Stop below", s.minFreeGb + " GB free", () -> { s.minFreeGb = nextInt(new int[]{1, 2, 5, 10, 20}, s.minFreeGb); save(); });
-        ui.toggle(new Rect(x, y, w, 16), "Auto-delete old recordings", s.autoCleanup, () -> { s.autoCleanup = !s.autoCleanup; save(); });
+        ui.toggle(new Rect(x, y, w, 16), "Auto-delete old (not renamed)", s.autoCleanup, () -> { s.autoCleanup = !s.autoCleanup; save(); });
         y += 18;
         if (s.autoCleanup) y = cycle(ui, x, y, w, "Keep", s.keepDays + " days", () -> { s.keepDays = nextInt(new int[]{7, 14, 30, 90, 365}, s.keepDays); save(); });
         return y;

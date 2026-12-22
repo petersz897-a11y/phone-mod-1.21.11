@@ -23,6 +23,8 @@ public final class RecordingLibrary {
         public String name() { return path.getFileName().toString(); }
     }
 
+    private static final Pattern OUR_NAME = Pattern.compile("CraftPhone_\\d{4}-\\d{2}-\\d{2}.*");
+
     private RecordingLibrary() {}
 
     public static List<Item> list(Path dir) {
@@ -114,11 +116,14 @@ public final class RecordingLibrary {
         return Files.exists(t) ? t : null;
     }
 
-    /** Optional (off by default): deletes recordings older than {@code days}. Returns how many. */
+    /**
+     * Optional (off by default): deletes recordings older than {@code days}. Returns how many. Only files that still have
+     * the name we gave them: the folder may hold the user's own videos, and a renamed recording is one they want to keep.
+     */
     public static int cleanup(Path dir, int days) {
         long cutoff = System.currentTimeMillis() - Math.max(1, days) * 86_400_000L;
         int n = 0;
-        for (Item i : list(dir)) if (i.modified() < cutoff && delete(i) == null) n++;
+        for (Item i : list(dir)) if (OUR_NAME.matcher(i.name()).matches() && i.modified() < cutoff && delete(i) == null) n++;
         return n;
     }
 }

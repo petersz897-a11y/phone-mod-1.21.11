@@ -128,16 +128,17 @@ public final class RecordingStudio {
 
     // ---- start / stop ----
 
-    public static boolean callRelated(RecordingSettings s) {
-        // Other people are only in the picture or the sound while a call is live.
-        return PhoneOS.get().calls().active() && (s.mode.equals("CALL") || (s.callAudio && testTracks == null));
-    }
+    /**
+     * During a call every recording needs everyone's consent, whatever the mode: faces show on the phone, the HUD and
+     * in full screen, and voices are in the speaker sound.
+     */
+    public static boolean inCall() { return PhoneOS.get().calls().state() == dev.craftphone.voice.CallManager.State.IN_CALL; }
 
     /** Starts (or asks the call for consent first). Returns a message for the user. */
     public static String start() {
         if (Recorder.active() != null) return "Already recording";
         RecordingSettings s = settings();
-        if (callRelated(s)) {
+        if (inCall()) {
             ConsentState c = CallConsent.state();
             if (c == null || !c.everyoneAgreed()) {
                 pendingCallStart = true;

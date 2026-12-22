@@ -104,7 +104,10 @@ final class TwoClientCheck {
                 check.accept(replyArrived(bId), "A received B's reply (shown in the open chat)");
                 ctx.takeScreenshot("craftphone-two-a-04-chat");
 
-                // Call B.
+                // Call B, while already recording gameplay.
+                dev.craftphone.record.Recorder early = RecordingConsentCheck.available() ? RecordingConsentCheck.startBeforeCall(ctx, check) : null;
+                if (early == null) log.accept("SKIPPED recording consent checks: no FFmpeg");
+                sync.put("a-rec-available", String.valueOf(early != null));
                 ctx.runOnClient(c -> PhoneOS.get().backend().post("/api/v1/conversations/direct", body("userId", bId))
                         .thenAccept(r -> PhoneOS.get().calls().start(r.getAsJsonObject().get("id").getAsLong())));
                 check.accept(sync.await(ctx, "b-in-call", 1500) != null, "B answered A's call");
@@ -113,6 +116,7 @@ final class TwoClientCheck {
                 // Different servers: the call stays on the CraftPhone relay even though A's server has Simple Voice Chat.
                 check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE,
                         "A and B on different servers: A's call audio uses the CraftPhone relay");
+                if (early != null) RecordingConsentCheck.runA(ctx, sync, check, early);
                 if (TwoClients.restartDir() != null) {
                     check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > 50, 400), "A hears B before the restart");
                     sync.put("a-restart", "1");

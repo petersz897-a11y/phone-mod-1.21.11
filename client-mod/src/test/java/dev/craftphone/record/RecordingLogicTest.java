@@ -124,6 +124,25 @@ class RecordingLogicTest {
         }
     }
 
+    @Test void aCallOrALostConnectionStopsARecordingWithoutValidConsent() {
+        assertNull(ConsentState.stopReason(-1, false, false), "gameplay without a call needs nobody, online or not");
+        assertNotNull(ConsentState.stopReason(-1, true, true), "started before the call: nobody was asked");
+        assertNull(ConsentState.stopReason(7, true, true), "call recording with consent");
+        assertNotNull(ConsentState.stopReason(7, true, false), "offline we can't hear a withdrawal");
+    }
+
+    @Test void autoDeleteOnlyTouchesOldFilesWeNamed(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        var old = java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 40L * 86_400_000);
+        for (String n : List.of("CraftPhone_2026-01-02_03-04-05.mp4", "Holiday.mp4", "CraftPhone best moments.mkv", "wedding.mkv")) {
+            java.nio.file.Files.writeString(dir.resolve(n), "x");
+            java.nio.file.Files.setLastModifiedTime(dir.resolve(n), old);
+        }
+        java.nio.file.Files.writeString(dir.resolve("CraftPhone_2026-12-20_03-04-05.mp4"), "new");
+        assertEquals(1, RecordingLibrary.cleanup(dir, 30));
+        assertFalse(java.nio.file.Files.exists(dir.resolve("CraftPhone_2026-01-02_03-04-05.mp4")));
+        try (var s = java.nio.file.Files.list(dir)) { assertEquals(4, s.count(), "the user's own and renamed videos stay"); }
+    }
+
     @Test void consentNeedsEveryoneAndDeclineOrWithdrawStops() {
         ConsentState a = new ConsentState(7, 1);
         a.apply("request", 1, Set.of(1L, 2L, 3L));

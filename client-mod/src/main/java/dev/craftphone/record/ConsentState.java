@@ -35,6 +35,12 @@ public final class ConsentState {
     /** True when every other participant in the call agreed (the condition the backend checks too). */
     public boolean everyoneAgreed() { return phase == Phase.REQUESTED && !others.isEmpty() && consented.containsAll(others); }
 
+    /** Why a running recording must stop now, or null. recordingCallId: the call it has consent for, -1 = none. */
+    static String stopReason(long recordingCallId, boolean inCall, boolean online) {
+        if (recordingCallId < 0) return inCall ? "A call started, so recording stopped. Start again to ask everyone for permission" : null;
+        return online ? null : "Connection lost, so recording the call stopped (a withdrawn consent could not reach you)";
+    }
+
     /** Applies one event (type without the "call.recording." prefix). Returns true if a recording must stop now. */
     public boolean apply(String type, long userId, Set<Long> participants) {
         if (type.equals("request")) { requester = userId; declinedBy = -1; consented.clear(); note = null; }

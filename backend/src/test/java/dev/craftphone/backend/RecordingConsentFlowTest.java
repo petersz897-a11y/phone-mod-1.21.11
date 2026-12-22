@@ -96,6 +96,16 @@ class RecordingConsentFlowTest extends TwoUserFlowTest {
         assertEquals(aId, next(bl.events(), "call.recording.started").path("data").path("userId").asLong());
         silent(cl.events(), 300);
 
+        // Ann's connection dropped, so her app stopped by itself without telling the server. Asking again starts over.
+        al.send("request", callId);
+        next(bl.events(), "call.recording.request");
+        al.send("started", callId);
+        assertEquals("consent_missing", next(al.events(), "call.recording.error").path("data").path("reason").asString());
+        bl.send("consent", callId);
+        next(al.events(), "call.recording.consent");
+        al.send("started", callId);
+        next(bl.events(), "call.recording.started");
+
         // Ben withdraws: Ann is told, and the recording can't simply restart.
         bl.send("withdrawn", callId);
         assertEquals(bId, next(al.events(), "call.recording.withdrawn").path("data").path("userId").asLong());

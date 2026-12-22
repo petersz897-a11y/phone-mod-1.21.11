@@ -69,6 +69,11 @@ public final class CallConsent {
     /** Client tick: a call that ended takes its consent (and any recording of it) with it. */
     static void tick() {
         var cm = PhoneOS.get().calls();
+        Recorder active = Recorder.active();
+        if (active != null) {
+            String why = ConsentState.stopReason(active.session().callId(), RecordingStudio.inCall(), PhoneOS.get().backend().state() == dev.craftphone.net.BackendClient.State.ONLINE);
+            if (why != null) active.stop(why);
+        }
         if (state != null && (!cm.active() || cm.callId() != state.callId())) {
             Recorder r = Recorder.active();
             if (r != null && r.session().callId() == state.callId()) r.stop("The call ended");
