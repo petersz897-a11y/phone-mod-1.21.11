@@ -76,6 +76,7 @@ public final class BrowserHost {
     public static void main(String[] args) throws Exception {
         out = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
         System.setOut(System.err); // library chatter must never corrupt the protocol
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> { System.err.println("[host] uncaught in " + t.getName()); e.printStackTrace(); System.err.flush(); });
         Path install = Path.of(args[0]), profile = Path.of(args[1]), frameFile = Path.of(args[2]), downloads = Path.of(args[3]);
         long parent = Long.parseLong(args[4]);
         ProcessHandle.of(parent).ifPresent(p -> p.onExit().thenRun(() -> Runtime.getRuntime().halt(0)));
@@ -191,7 +192,8 @@ public final class BrowserHost {
             case "move" -> b.mouse(new MouseEvent(b.component(), MouseEvent.MOUSE_MOVED, now, mods, x, y, 0, false, MouseEvent.NOBUTTON));
             case "leave" -> b.mouse(new MouseEvent(b.component(), MouseEvent.MOUSE_EXITED, now, 0, x, y, 0, false, MouseEvent.NOBUTTON));
             case "wheel" -> {
-                // JCEF turns WHEEL_UNIT_SCROLL into pixels as units * amount; 3 lines of 40 px per notch, like a desktop browser.
+                // d > 0 scrolls up. JCEF hands getUnitsToScroll() (amount x rotation) to Chromium as the pixel delta, keeping its
+                // sign, and Chromium scrolls up for positive deltas: so the "rotation" here is positive for up. 120 px per notch.
                 double d = c.get("d").getAsDouble();
                 int notches = (int) Math.signum(d) * Math.max(1, (int) Math.round(Math.abs(d)));
                 b.wheel(new MouseWheelEvent(b.component(), MouseEvent.MOUSE_WHEEL, now, mods, x, y, 0, false,

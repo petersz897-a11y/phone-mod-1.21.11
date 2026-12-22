@@ -133,7 +133,7 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
         WebTab t = engine.visible();
         if (t == null || !rect.contains(x, y)) return false;
         int[] p = page(x, y);
-        engine.mouse(t, "wheel", p[0], p[1], 0, 0, mods(), -amount);
+        engine.mouse(t, "wheel", p[0], p[1], 0, 0, mods(), amount); // same sign convention as Chromium: positive = up
         return true;
     }
 
