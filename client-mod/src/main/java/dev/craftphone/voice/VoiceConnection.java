@@ -28,6 +28,7 @@ final class VoiceConnection {
     private volatile WebSocket ws;
     private volatile boolean ready, closed;
     private volatile int attempts;
+    private volatile Runnable onLost = () -> { };
     private final Object sendLock = new Object();
     private boolean sending;
 
@@ -39,6 +40,9 @@ final class VoiceConnection {
     }
 
     boolean ready() { return ready; }
+
+    /** Called (on the socket's thread) each time the connection drops while the call lasts. */
+    void onLost(Runnable r) { onLost = r; }
 
     void connect() {
         if (closed) return;
@@ -72,6 +76,7 @@ final class VoiceConnection {
         ready = false;
         ws = null;
         if (closed) return;
+        onLost.run();
         long delay = Math.min(8000, 500L << Math.min(attempts++, 4));
         scheduler.schedule(this::connect, delay, TimeUnit.MILLISECONDS);
     }

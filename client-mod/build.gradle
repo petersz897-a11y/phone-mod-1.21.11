@@ -81,6 +81,8 @@ tasks.matching { it.name == 'runClientGameTest' }.configureEach {
     if (project.hasProperty('browserTest')) jvmArgs '-Dcraftphone.browserTest=true'
     if (project.hasProperty('testBackend')) {
         jvmArgs "-Dcraftphone.testBackend=${project.property('testBackend')}"
+        // Folder where the test asks an outside script to kill and restart the backend during a call.
+        if (project.hasProperty('restartDir')) jvmArgs "-Dcraftphone.restartDir=${project.property('restartDir')}"
         // The two-client test connects a second game over the network, which Fabric's test packet synchronizer can't follow.
         jvmArgs '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
     }

@@ -4,88 +4,165 @@ import dev.craftphone.backend.chat.ChatService;
 import dev.craftphone.backend.common.ApiException;
 import dev.craftphone.backend.common.Props;
 import dev.craftphone.backend.realtime.Presence;
+import dev.craftphone.backend.shared.SharedState;
 import dev.craftphone.backend.users.UserService;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.UnaryOperator;
 
 /**
- * Call signalling. A call belongs to a conversation; every member is invited. Live state is in memory (one backend
- * instance), and each start/join/leave/end is written to the calls tables for history. Audio flows through VoiceRelay.
+ * Call signalling. A call belongs to a conversation; every member is invited. The logical call (participants, ring
+ * deadline, mute, who is away) lives in the shared state with a TTL, so any replica can serve it and a restarted
+ * replica picks it up again; every change is a compare-and-set, so concurrent changes from several replicas never
+ * lose updates or add a participant twice. A sweeper (one replica per tick) ends unanswered calls, removes joined
+ * users who stayed offline longer than the grace period, keeps live calls' TTL fresh and closes out abandoned ones.
+ * Each start/join/leave/end is also written to the calls tables as history. Audio flows through VoiceRelay.
  */
 @Service
 public class CallService {
-    /** Live call state. Guarded by synchronizing on the instance. */
-    static final class Call {
-        final long id, conversationId, startedBy, createdAt;
-        final boolean direct;
-        boolean video;       // video call: media peer-to-peer over WebRTC, audio still through VoiceRelay
-        int limit;           // max participants for this call
-        final Set<Long> invited;
-        final Set<Long> joined = new LinkedHashSet<>();
-        final Set<Long> muted = new LinkedHashSet<>();
-        /** Shared secret for joined participants: lets a Minecraft server group exactly this call's players (Simple Voice Chat). */
-        final String routeKey = randomKey();
-        long answeredAt;
-        boolean ended;
+    private static final Logger LOG = LoggerFactory.getLogger(CallService.class);
+    static final String VOICE_CONTROL = "cp:voice-ctl";
+    private static final String INDEX = "cp:calls", SWEEP_LOCK = "cp:calls:sweep", PENDING = "pending";
+    private static final long CACHE_MS = 500, START_LOCK_MS = 10_000;
+    private static final int CAS_ATTEMPTS = 100;
 
-        Call(long id, long conversationId, long startedBy, boolean direct, Set<Long> invited, long createdAt) {
-            this.id = id; this.conversationId = conversationId; this.startedBy = startedBy; this.direct = direct;
-            this.invited = invited; this.createdAt = createdAt;
+    /**
+     * Logical call state, stored as JSON in the shared state. Immutable: each change makes a copy.
+     * routeKey: shared secret for joined participants, lets a Minecraft server group exactly this call's players (Simple Voice Chat).
+     */
+    record CallState(long id, long conversationId, long startedBy, boolean direct, boolean video, int limit, long createdAt, long ringDeadline,
+                     long answeredAt, boolean ended, List<Long> invited, List<Long> joined, List<Long> muted, Map<Long, Long> away, String routeKey) {
+        CallState with(List<Long> invited, List<Long> joined, List<Long> muted, Map<Long, Long> away, long answeredAt, boolean ended) {
+            return new CallState(id, conversationId, startedBy, direct, video, limit, createdAt, ringDeadline, answeredAt, ended,
+                    List.copyOf(invited), List.copyOf(joined), List.copyOf(muted), Map.copyOf(away), routeKey);
         }
+
+        String status() { return ended ? "ended" : answeredAt != 0 ? "active" : "ringing"; }
     }
 
-    private final Map<Long, Call> calls = new ConcurrentHashMap<>();
+    private record Change(CallState before, CallState after) {
+        boolean changed() { return before != after; }
+    }
+
+    private record Cached(CallState state, long at) {}
+
     private final JdbcClient db;
     private final ChatService chat;
     private final UserService users;
     private final Presence presence;
     private final Props props;
-    private VoiceRelay relay;
-    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "call-timeouts");
+    private final SharedState shared;
+    private final JsonMapper json;
+    private final long stateTtlMs, graceMs;
+    private final Map<Long, Cached> cache = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "call-sweeper");
         t.setDaemon(true);
         return t;
     });
+    private final long sweepMs;
 
-    public CallService(JdbcClient db, ChatService chat, UserService users, Presence presence, Props props) {
-        this.db = db; this.chat = chat; this.users = users; this.presence = presence; this.props = props;
+    public CallService(JdbcClient db, ChatService chat, UserService users, Presence presence, Props props, SharedState shared, JsonMapper json,
+                       @Value("${craftphone.calls.state-ttl-seconds:300}") long stateTtlSeconds,
+                       @Value("${craftphone.calls.offline-grace-seconds:20}") long graceSeconds,
+                       @Value("${craftphone.calls.sweep-ms:1000}") long sweepMs) {
+        this.db = db; this.chat = chat; this.users = users; this.presence = presence; this.props = props; this.shared = shared; this.json = json;
+        this.stateTtlMs = TimeUnit.SECONDS.toMillis(stateTtlSeconds);
+        this.graceMs = TimeUnit.SECONDS.toMillis(graceSeconds);
+        this.sweepMs = sweepMs;
+        sweeper.scheduleWithFixedDelay(this::sweep, sweepMs, sweepMs, TimeUnit.MILLISECONDS);
     }
 
-    void setRelay(VoiceRelay relay) { this.relay = relay; }
+    @PreDestroy
+    void stop() { sweeper.shutdownNow(); }
 
-    Call require(long callId) {
-        Call c = calls.get(callId);
-        if (c == null) throw ApiException.notFound("Call");
-        return c;
+    // ---- shared state access ----
+
+    private static String callKey(long id) { return "cp:call:" + id; }
+
+    private static String convKey(long conversationId) { return "cp:call-conv:" + conversationId; }
+
+    private CallState parse(String raw) { return json.readValue(raw, CallState.class); }
+
+    Optional<CallState> load(long id) { return shared.get(callKey(id)).map(this::parse); }
+
+    /** Applies fn with compare-and-set until it sticks. fn must be free of side effects; it may throw ApiException. */
+    private Change mutate(long id, UnaryOperator<CallState> fn) {
+        for (int i = 0; i < CAS_ATTEMPTS; i++) {
+            String raw = shared.get(callKey(id)).orElseThrow(() -> ApiException.notFound("Call"));
+            CallState before = parse(raw);
+            CallState after = fn.apply(before);
+            if (after == before) return new Change(before, before);
+            if (shared.compareAndSet(callKey(id), raw, json.writeValueAsString(after), stateTtlMs)) {
+                cache.remove(id);
+                return new Change(before, after);
+            }
+        }
+        throw ApiException.unavailable("The call is busy, try again");
     }
 
-    /** True if the user has joined this live call (used by the audio relay). */
+    private static List<Long> plus(List<Long> l, long v) {
+        List<Long> out = new ArrayList<>(l);
+        if (!out.contains(v)) out.add(v);
+        return out;
+    }
+
+    private static List<Long> minus(List<Long> l, long v) { return l.stream().filter(x -> x != v).toList(); }
+
+    private static Map<Long, Long> minus(Map<Long, Long> m, long k) {
+        Map<Long, Long> out = new HashMap<>(m);
+        out.remove(k);
+        return out;
+    }
+
+    private CallState cached(long callId) {
+        long now = System.currentTimeMillis();
+        Cached c = cache.get(callId);
+        if (c == null || now - c.at() > CACHE_MS) {
+            c = new Cached(load(callId).orElse(null), now);
+            cache.put(callId, c);
+        }
+        return c.state();
+    }
+
+    /** True if the user has joined this live call (checked fresh; used when an audio socket authenticates). */
     public boolean isJoined(long callId, long uid) {
-        Call c = calls.get(callId);
-        if (c == null) return false;
-        synchronized (c) { return !c.ended && c.joined.contains(uid); }
+        CallState c = load(callId).orElse(null);
+        return c != null && !c.ended() && c.joined().contains(uid);
     }
 
-    public boolean isMuted(long callId, long uid) {
-        Call c = calls.get(callId);
-        if (c == null) return true;
-        synchronized (c) { return c.muted.contains(uid); }
+    /** Per-packet check for the audio relay; may lag a change made on another replica by up to half a second. */
+    public boolean canSpeak(long callId, long uid) {
+        CallState c = cached(callId);
+        return c != null && !c.ended() && c.joined().contains(uid) && !c.muted().contains(uid);
     }
+
+    /** True while the call's state exists in the shared store (used by the cleanup job). */
+    public boolean isLive(long callId) { return load(callId).filter(c -> !c.ended()).isPresent(); }
+
+    // ---- signalling ----
 
     public Map<String, Object> start(long uid, long conversationId) { return start(uid, conversationId, false, props.maxCallParticipants()); }
 
-    /** Starts (or joins) the conversation's call. Video calls have their own, usually smaller, participant limit. */
+    /** Starts (or joins) the conversation's call. Video calls (media peer-to-peer over WebRTC, audio still through
+     * VoiceRelay) have their own, usually smaller, participant limit. */
     public Map<String, Object> start(long uid, long conversationId, boolean video, int limit) {
         String type = db.sql("SELECT type FROM conversations WHERE id = ?").param(conversationId).query(String.class).optional()
                 .orElseThrow(() -> ApiException.notFound("Conversation"));
@@ -96,92 +173,99 @@ public class CallService {
             throw ApiException.forbidden("not_friends", "You can only call friends");
         if (members.size() > limit && !direct)
             throw ApiException.badRequest("too_many_members", (video ? "Video calls" : "Group calls") + " are limited to " + limit + " people");
-        for (Call existing : calls.values()) {
-            if (existing.conversationId == conversationId && !existing.ended) return join(uid, existing.id); // already ringing or active
+
+        // One call per conversation, even when two replicas get a start at the same moment.
+        String convKey = convKey(conversationId);
+        boolean locked = false;
+        for (int i = 0; i < 200 && !locked; i++) {
+            Optional<String> cur = shared.get(convKey);
+            if (cur.isEmpty()) { locked = shared.putIfAbsent(convKey, PENDING, START_LOCK_MS); continue; }
+            if (cur.get().equals(PENDING)) { pause(); continue; }
+            long existing = Long.parseLong(cur.get());
+            if (load(existing).filter(c -> !c.ended()).isPresent()) return join(uid, existing); // already ringing or active
+            shared.compareAndSet(convKey, cur.get(), null, 0); // points at a finished call
         }
-        long now = System.currentTimeMillis();
-        db.sql("INSERT INTO calls (conversation_id, started_by, status, created_at) VALUES (?, ?, 'ringing', ?)").params(conversationId, uid, now).update();
-        long id = db.sql("SELECT MAX(id) FROM calls WHERE conversation_id = ?").param(conversationId).query(Long.class).single();
-        Call c = new Call(id, conversationId, uid, direct, new LinkedHashSet<>(members), now);
-        c.video = video;
-        c.limit = limit;
-        calls.put(id, c);
-        synchronized (c) { addJoined(c, uid, now); }
-        Map<String, Object> json = json(c);
-        for (Long m : members) if (m != uid) presence.send(m, "call.incoming", json);
-        presence.send(uid, "call.updated", json); // the caller's other devices
-        timer.schedule(() -> ringTimeout(id), props.callRingSeconds(), TimeUnit.SECONDS);
-        return json;
+        if (!locked) throw ApiException.unavailable("Could not start the call, try again");
+        try {
+            long now = System.currentTimeMillis();
+            db.sql("INSERT INTO calls (conversation_id, started_by, status, created_at) VALUES (?, ?, 'ringing', ?)").params(conversationId, uid, now).update();
+            long id = db.sql("SELECT MAX(id) FROM calls WHERE conversation_id = ?").param(conversationId).query(Long.class).single();
+            CallState c = new CallState(id, conversationId, uid, direct, video, limit, now, now + TimeUnit.SECONDS.toMillis(props.callRingSeconds()), 0, false,
+                    List.copyOf(members), List.of(uid), List.of(), Map.of(), randomKey());
+            shared.put(callKey(id), json.writeValueAsString(c), stateTtlMs);
+            shared.leaseAdd(INDEX, String.valueOf(id), stateTtlMs);
+            shared.put(convKey, String.valueOf(id), stateTtlMs);
+            recordJoin(id, uid, now);
+            Map<String, Object> out = json(c);
+            for (Long m : members) if (m != uid) presence.send(m, "call.incoming", out);
+            presence.send(uid, "call.updated", out); // the caller's other devices
+            return out;
+        } catch (RuntimeException e) {
+            shared.compareAndSet(convKey, PENDING, null, 0);
+            throw e;
+        }
     }
 
-    private void ringTimeout(long id) {
-        Call c = calls.get(id);
-        if (c == null) return;
-        synchronized (c) {
-            if (c.ended || c.answeredAt != 0) return;
-        }
-        end(c, "missed");
+    private static void pause() {
+        try { Thread.sleep(25); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw ApiException.unavailable("Interrupted"); }
     }
 
+    /** Joins, or rejoins after a reconnect: joining a call you are already in returns it unchanged (no duplicate participant). */
     public Map<String, Object> join(long uid, long callId) {
-        Call c = require(callId);
         long now = System.currentTimeMillis();
-        synchronized (c) {
-            if (c.ended) throw ApiException.conflict("call_ended", "The call has ended");
-            if (!c.invited.contains(uid)) throw ApiException.notFound("Call");
-            if (c.joined.contains(uid)) return json(c);
-            if (c.joined.size() >= c.limit) throw ApiException.conflict("call_full", "The call is full");
-            addJoined(c, uid, now);
-            if (c.answeredAt == 0 && c.joined.size() >= 2) {
-                c.answeredAt = now;
-                db.sql("UPDATE calls SET status = 'active', answered_at = ? WHERE id = ?").params(now, c.id).update();
-            }
+        Change ch = mutate(callId, s -> {
+            if (s.ended()) throw ApiException.conflict("call_ended", "The call has ended");
+            if (!s.invited().contains(uid)) throw ApiException.notFound("Call");
+            if (s.joined().contains(uid)) return s.away().containsKey(uid) ? s.with(s.invited(), s.joined(), s.muted(), minus(s.away(), uid), s.answeredAt(), false) : s;
+            if (s.joined().size() >= s.limit()) throw ApiException.conflict("call_full", "The call is full");
+            List<Long> joined = plus(s.joined(), uid);
+            long answered = s.answeredAt() == 0 && joined.size() >= 2 ? now : s.answeredAt();
+            return s.with(s.invited(), joined, s.muted(), minus(s.away(), uid), answered, false);
+        });
+        if (ch.changed() && !ch.before().joined().contains(uid)) {
+            recordJoin(callId, uid, now);
+            if (ch.before().answeredAt() == 0 && ch.after().answeredAt() != 0)
+                db.sql("UPDATE calls SET status = 'active', answered_at = ? WHERE id = ?").params(ch.after().answeredAt(), callId).update();
+            broadcast(ch.after(), "call.updated");
         }
-        broadcast(c, "call.updated");
-        return json(c);
+        return json(ch.after());
     }
 
-    private void addJoined(Call c, long uid, long now) {
-        c.joined.add(uid);
-        int n = db.sql("UPDATE call_participants SET left_at = NULL WHERE call_id = ? AND user_id = ?").params(c.id, uid).update();
-        if (n == 0) db.sql("INSERT INTO call_participants (call_id, user_id, joined_at) VALUES (?, ?, ?)").params(c.id, uid, now).update();
+    private void recordJoin(long callId, long uid, long now) {
+        int n = db.sql("UPDATE call_participants SET left_at = NULL WHERE call_id = ? AND user_id = ?").params(callId, uid).update();
+        if (n == 0) db.sql("INSERT INTO call_participants (call_id, user_id, joined_at) VALUES (?, ?, ?)").params(callId, uid, now).update();
     }
 
     public void decline(long uid, long callId) {
-        Call c = require(callId);
-        boolean endIt;
-        synchronized (c) {
-            if (!c.invited.contains(uid) || c.joined.contains(uid)) throw ApiException.badRequest("invalid_request", "Nothing to decline");
-            c.invited.remove(uid);
-            // A direct call ends when the other person declines; a group call ends when nobody is left to answer.
-            endIt = c.answeredAt == 0 && (c.direct || c.invited.size() <= c.joined.size());
-        }
-        if (endIt) end(c, "declined");
-        else broadcast(c, "call.updated");
+        Change ch = mutate(callId, s -> {
+            if (s.ended() || !s.invited().contains(uid) || s.joined().contains(uid)) throw ApiException.badRequest("invalid_request", "Nothing to decline");
+            return s.with(minus(s.invited(), uid), s.joined(), s.muted(), s.away(), s.answeredAt(), false);
+        });
+        CallState s = ch.after();
+        // A direct call ends when the other person declines; a group call ends when nobody is left to answer.
+        if (s.answeredAt() == 0 && (s.direct() || s.invited().size() <= s.joined().size())) end(callId, "declined");
+        else broadcast(s, "call.updated");
     }
 
     public void leave(long uid, long callId) {
-        Call c = require(callId);
+        Change ch = mutate(callId, s -> s.ended() || !s.joined().contains(uid) ? s
+                : s.with(s.invited(), minus(s.joined(), uid), minus(s.muted(), uid), minus(s.away(), uid), s.answeredAt(), false));
+        if (!ch.changed()) return;
+        db.sql("UPDATE call_participants SET left_at = ? WHERE call_id = ? AND user_id = ?").params(System.currentTimeMillis(), callId, uid).update();
+        CallState s = ch.after();
         String reason = null;
-        synchronized (c) {
-            if (!c.joined.remove(uid)) return;
-            c.muted.remove(uid);
-            db.sql("UPDATE call_participants SET left_at = ? WHERE call_id = ? AND user_id = ?").params(System.currentTimeMillis(), c.id, uid).update();
-            if (c.answeredAt == 0 && uid == c.startedBy) reason = "cancelled";
-            else if (c.answeredAt != 0 && c.joined.size() < 2) reason = "ended";
-        }
-        if (reason != null) end(c, reason);
-        else broadcast(c, "call.updated");
-        if (relay != null) relay.disconnect(callId, uid);
+        if (s.answeredAt() == 0 && uid == s.startedBy()) reason = "cancelled";
+        else if (s.answeredAt() != 0 && s.joined().size() < 2) reason = "ended";
+        if (reason != null) end(callId, reason);
+        else broadcast(s, "call.updated");
+        voiceControl("D " + callId + " " + uid);
     }
 
     /** The call's route key, only for users who joined it. Clients give it to a CraftPhone server companion to prove call membership. */
     public Map<String, Object> routeKey(long uid, long callId) {
-        Call c = require(callId);
-        synchronized (c) {
-            if (c.ended || !c.joined.contains(uid)) throw ApiException.forbidden("not_in_call", "You are not in this call");
-            return Map.of("callId", c.id, "key", c.routeKey);
-        }
+        CallState c = load(callId).orElseThrow(() -> ApiException.notFound("Call"));
+        if (c.ended() || !c.joined().contains(uid)) throw ApiException.forbidden("not_in_call", "You are not in this call");
+        return Map.of("callId", c.id(), "key", c.routeKey());
     }
 
     private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
@@ -193,60 +277,70 @@ public class CallService {
     }
 
     public Map<String, Object> setMuted(long uid, long callId, boolean muted) {
-        Call c = require(callId);
-        synchronized (c) {
-            if (!c.joined.contains(uid)) throw ApiException.forbidden("not_in_call", "You are not in this call");
-            if (muted) c.muted.add(uid); else c.muted.remove(uid);
-        }
-        broadcast(c, "call.updated");
-        return json(c);
+        Change ch = mutate(callId, s -> {
+            if (s.ended() || !s.joined().contains(uid)) throw ApiException.forbidden("not_in_call", "You are not in this call");
+            if (s.muted().contains(uid) == muted) return s;
+            return s.with(s.invited(), s.joined(), muted ? plus(s.muted(), uid) : minus(s.muted(), uid), s.away(), s.answeredAt(), false);
+        });
+        if (ch.changed()) broadcast(ch.after(), "call.updated");
+        return json(ch.after());
     }
 
-    /** Called when a user's last live connection drops. After a grace period for reconnects, they leave their calls. */
-    public void userWentOffline(long uid) {
-        timer.schedule(() -> { if (!presence.isConnected(uid)) leaveAll(uid); }, 20, TimeUnit.SECONDS);
-    }
-
-    private void leaveAll(long uid) {
-        for (Call c : calls.values()) {
-            boolean in;
-            synchronized (c) { in = c.joined.contains(uid); }
-            if (in) leave(uid, c.id);
+    /** Takes a user out of every live call (account deletion). */
+    public void removeUser(long uid) {
+        for (CallState s : liveCalls()) {
+            try {
+                if (s.joined().contains(uid)) leave(uid, s.id());
+                else if (s.invited().contains(uid)) decline(uid, s.id());
+            } catch (ApiException e) {
+                LOG.debug("Call {} changed while removing user {}: {}", s.id(), uid, e.getMessage());
+            }
         }
     }
 
-    void end(Call c, String reason) {
-        synchronized (c) {
-            if (c.ended) return;
-            c.ended = true;
+    /** Ends the call once: only the replica whose compare-and-set marks it ended writes history and notifies. */
+    void end(long callId, String reason) {
+        Change ch;
+        try {
+            ch = mutate(callId, s -> s.ended() ? s : s.with(s.invited(), s.joined(), s.muted(), s.away(), s.answeredAt(), true));
+        } catch (ApiException e) {
+            return; // already gone
         }
-        calls.remove(c.id);
+        if (!ch.changed()) return;
+        CallState c = ch.after();
         long now = System.currentTimeMillis();
-        db.sql("UPDATE calls SET status = 'ended', end_reason = ?, ended_at = ? WHERE id = ?").params(reason, now, c.id).update();
-        db.sql("UPDATE call_participants SET left_at = ? WHERE call_id = ? AND left_at IS NULL").params(now, c.id).update();
-        presence.sendAll(new ArrayList<>(c.invited), "call.ended", Map.of("callId", c.id, "conversationId", c.conversationId, "reason", reason));
-        if (relay != null) relay.closeCall(c.id);
+        db.sql("UPDATE calls SET status = 'ended', end_reason = ?, ended_at = ? WHERE id = ?").params(reason, now, callId).update();
+        db.sql("UPDATE call_participants SET left_at = ? WHERE call_id = ? AND left_at IS NULL").params(now, callId).update();
+        shared.delete(callKey(callId));
+        shared.compareAndSet(convKey(c.conversationId()), String.valueOf(callId), null, 0);
+        shared.leaseRemove(INDEX, String.valueOf(callId));
+        presence.sendAll(c.invited(), "call.ended", Map.of("callId", callId, "conversationId", c.conversationId(), "reason", reason));
+        voiceControl("E " + callId);
     }
 
-    private void broadcast(Call c, String type) { presence.sendAll(new ArrayList<>(c.invited), type, json(c)); }
+    /** Tells every replica's audio relay to drop a participant ("D call user") or a whole call ("E call"). */
+    private void voiceControl(String msg) {
+        try { shared.publish(VOICE_CONTROL, msg.getBytes(StandardCharsets.UTF_8)); }
+        catch (RuntimeException e) { LOG.warn("Voice control message lost ({}): {}", msg, e.toString()); }
+    }
 
-    Map<String, Object> json(Call c) {
-        synchronized (c) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", c.id);
-            m.put("conversationId", c.conversationId);
-            m.put("direct", c.direct);
-            m.put("video", c.video);
-            m.put("startedBy", users.summary(c.startedBy));
-            List<Map<String, Object>> parts = new ArrayList<>();
-            for (Long j : c.joined) parts.add(Map.of("user", users.summary(j), "muted", c.muted.contains(j)));
-            m.put("participants", parts);
-            m.put("invited", new ArrayList<>(c.invited));
-            m.put("status", c.ended ? "ended" : c.answeredAt != 0 ? "active" : "ringing");
-            m.put("createdAt", c.createdAt);
-            m.put("answeredAt", c.answeredAt == 0 ? null : c.answeredAt);
-            return m;
-        }
+    private void broadcast(CallState c, String type) { presence.sendAll(c.invited(), type, json(c)); }
+
+    Map<String, Object> json(CallState c) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.id());
+        m.put("conversationId", c.conversationId());
+        m.put("direct", c.direct());
+        m.put("video", c.video());
+        m.put("startedBy", users.exists(c.startedBy()) ? users.summary(c.startedBy()) : null);
+        List<Map<String, Object>> parts = new ArrayList<>();
+        for (Long j : c.joined()) if (users.exists(j)) parts.add(Map.of("user", users.summary(j), "muted", c.muted().contains(j)));
+        m.put("participants", parts);
+        m.put("invited", c.invited());
+        m.put("status", c.status());
+        m.put("createdAt", c.createdAt());
+        m.put("answeredAt", c.answeredAt() == 0 ? null : c.answeredAt());
+        return m;
     }
 
     /** Recent calls in the user's conversations; "missed" means someone else started it and the user never joined. */
@@ -271,13 +365,78 @@ public class CallService {
         }).toList();
     }
 
+    /** Live calls the user is invited to, from any replica. shortcut: scans all live calls; add a per-user index past a few thousand calls. */
     public List<Map<String, Object>> active(long uid) {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Call c : calls.values()) {
-            boolean invited;
-            synchronized (c) { invited = c.invited.contains(uid) && !c.ended; }
-            if (invited) out.add(json(c));
-        }
+        for (CallState c : liveCalls()) if (c.invited().contains(uid)) out.add(json(c));
         return out;
     }
+
+    private List<CallState> liveCalls() {
+        List<CallState> out = new ArrayList<>();
+        for (String m : shared.leaseMembers(INDEX)) load(Long.parseLong(m)).filter(c -> !c.ended()).ifPresent(out::add);
+        return out;
+    }
+
+    // ---- sweeper ----
+
+    private void sweep() {
+        try {
+            if (!shared.putIfAbsent(SWEEP_LOCK, shared.instanceId(), sweepMs)) return; // another replica sweeps this tick
+            long now = System.currentTimeMillis();
+            cache.values().removeIf(c -> now - c.at() > CACHE_MS);
+            for (String m : shared.leaseExpired(INDEX)) if (shared.leaseClaimExpired(INDEX, m)) abandon(Long.parseLong(m));
+            for (String m : shared.leaseMembers(INDEX)) {
+                try { sweepCall(Long.parseLong(m), now); }
+                catch (ApiException e) { LOG.debug("Call {} changed during sweep: {}", m, e.getMessage()); }
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("Call sweep failed: {}", e.toString());
+        }
+    }
+
+    private void sweepCall(long id, long now) {
+        Optional<String> raw = shared.get(callKey(id));
+        if (raw.isEmpty()) {
+            shared.leaseRemove(INDEX, String.valueOf(id));
+            abandon(id);
+            return;
+        }
+        CallState s = parse(raw.get());
+        if (s.ended()) return;
+        if (s.answeredAt() == 0 && now >= s.ringDeadline()) { end(id, "missed"); return; }
+
+        Map<Long, Long> away = new HashMap<>();
+        for (Long j : s.joined()) if (!presence.isConnected(j)) away.put(j, s.away().getOrDefault(j, now));
+        if (!away.equals(s.away())) {
+            s = mutate(id, cur -> {
+                if (cur.ended()) return cur;
+                Map<Long, Long> a = new HashMap<>(away);
+                a.keySet().retainAll(cur.joined());
+                return a.equals(cur.away()) ? cur : cur.with(cur.invited(), cur.joined(), cur.muted(), a, cur.answeredAt(), false);
+            }).after();
+        }
+        for (Map.Entry<Long, Long> e : s.away().entrySet()) {
+            if (now - e.getValue() < graceMs) continue;
+            LOG.info("User {} left call {}: offline for more than {} s", e.getKey(), id, graceMs / 1000);
+            leave(e.getKey(), id);
+        }
+        // Keep a running call's state alive; it expires stateTtl after the last replica stopped sweeping.
+        shared.get(callKey(id)).ifPresent(r -> shared.compareAndSet(callKey(id), r, r, stateTtlMs));
+        String conv = convKey(s.conversationId());
+        shared.get(conv).filter(v -> v.equals(String.valueOf(id))).ifPresent(v -> shared.compareAndSet(conv, v, v, stateTtlMs));
+        shared.leaseAdd(INDEX, String.valueOf(id), stateTtlMs);
+    }
+
+    /** The shared state of a call vanished (every replica was down longer than its TTL, or Redis lost it): close its record. */
+    private boolean abandon(long id) {
+        long now = System.currentTimeMillis();
+        int n = db.sql("UPDATE calls SET status = 'ended', end_reason = 'failed', ended_at = ? WHERE id = ? AND status <> 'ended'").params(now, id).update();
+        db.sql("UPDATE call_participants SET left_at = ? WHERE call_id = ? AND left_at IS NULL").params(now, id).update();
+        if (n > 0) LOG.info("Call {} was abandoned and is closed as failed", id);
+        return n > 0;
+    }
+
+    /** Closes the history row of a call that is not live anywhere (cleanup job). Returns true if a row was closed. */
+    public boolean closeIfAbandoned(long id) { return !isLive(id) && abandon(id); }
 }

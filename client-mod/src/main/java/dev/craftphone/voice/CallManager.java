@@ -29,6 +29,7 @@ public final class CallManager {
     private String lastError;
     private BooleanSupplier pushToTalkHeld = () -> false;
     private AudioEngine.FrameSource testSource; // set by tests instead of the microphone
+    private final CallRecovery recovery = new CallRecovery();
 
     public CallManager(PhoneOS os) { this.os = os; }
 
@@ -159,12 +160,28 @@ public final class CallManager {
         }
     }
 
+    /** Resyncs after a reconnect; rejoins the same call if the server dropped us meanwhile (see CallRecovery). */
     private void refreshActive() {
+        long id = callId();
+        boolean wasJoined = state == State.IN_CALL || state == State.OUTGOING && engine != null;
         os.backend().get("/api/v1/calls/active").whenComplete((r, e) -> {
-            if (e != null) return;
-            for (JsonElement c : r.getAsJsonArray()) if (c.getAsJsonObject().get("id").getAsLong() == callId()) { update(c.getAsJsonObject()); return; }
-            reset(); // our call is gone
+            if (e != null || id != callId()) return; // offline: the next reconnect tries again
+            JsonObject c = CallRecovery.find(r.getAsJsonArray(), id);
+            switch (CallRecovery.decide(c, os.backend().myId(), wasJoined)) {
+                case GONE -> reset();
+                case KEEP -> update(c);
+                case REJOIN -> os.backend().post("/api/v1/calls/" + id + "/join", null).whenComplete((j, je) -> {
+                    if (id != callId()) return;
+                    if (je == null) { update(j.getAsJsonObject()); return; }
+                    if (BackendClient.unwrap(je) instanceof BackendClient.ApiException a && (a.status == 404 || a.status == 409)) reset();
+                });
+            }
         });
+    }
+
+    /** The audio socket dropped (backend restart or replica change): media pauses until it reconnects. */
+    private void voiceLost() {
+        if (voice != null && recovery.due(System.currentTimeMillis())) refreshActive();
     }
 
     private void update(JsonObject c) {
@@ -192,6 +209,7 @@ public final class CallManager {
         engine.setMuted(muted);
         voice = new VoiceConnection(os.settings().backendUrl.replaceAll("/+$", ""), id, () -> os.backend().accessToken(),
                 (sender, seq, opus) -> { AudioEngine e = engine; if (e != null) { e.receive(sender, seq, opus); relayReceived++; } });
+        voice.onLost(() -> MinecraftClient.getInstance().execute(this::voiceLost));
         voice.connect();
         engine.start();
     }

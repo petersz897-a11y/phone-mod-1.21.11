@@ -48,7 +48,7 @@ final class ClientB {
         ctx.runOnClient(c -> {
             PhoneOS.get().settings().shareServerAddress = true;
             PhoneOS.get().settings().callVolume = 0;
-            PhoneOS.get().calls().setTestSource(frame -> { java.util.Arrays.fill(frame, (short) 0); return true; }); // never open the real microphone
+            PhoneOS.get().calls().setTestSource(TwoClients.TONE); // never open the real microphone
         });
         long myId = ctx.computeOnClient(c -> PhoneOS.get().backend().myId());
         long aId;
@@ -89,6 +89,12 @@ final class ClientB {
             ctx.waitTicks(20);
             check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE, "B's own world (no shared server): call audio uses the CraftPhone relay");
             check.accept(ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.serverSvc()) == null, "B's own world has no companion: nothing routed through Simple Voice Chat");
+            if (TwoClients.restartDir() != null) {
+                check.accept(sync.await(ctx, "a-restart", 1200) != null, "A starts the backend restart");
+                sync.put("b-restart-ready", "1");
+                TwoClients.surviveBackendRestart(ctx, "B", check);
+                sync.put("b-restart-ok", "1");
+            }
             check.accept(TwoClients.waitFor(ctx, () -> !PhoneOS.get().calls().active(), 1200), "call ended for B when A hung up");
             ctx.setScreen(() -> null);
             if (!Boolean.getBoolean("craftphone.skipVideo")) new VideoCallCheck(ctx, sync, check, log).runB(aId);
