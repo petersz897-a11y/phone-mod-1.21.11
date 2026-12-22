@@ -217,7 +217,7 @@ public final class Recorder {
             long owed = pacer.tail(endNanos);
             for (long i = 0; i < owed; i++) out.write(frame);
         } catch (Exception e) {
-            if (state != State.FAILED) fail("Video writer: " + e.getMessage());
+            if (state != State.FAILED) fail(ffmpegGone() ? "FFmpeg stopped unexpectedly; the part recorded so far was kept" : "Video writer: " + e.getMessage());
         } finally {
             writerDone = true;
             drainQueue();
@@ -262,11 +262,15 @@ public final class Recorder {
                 audioFrames = written;
             }
         } catch (Exception e) {
-            if (state != State.FAILED && !stopAudio) fail("Audio writer: " + e.getMessage());
+            if (state != State.FAILED && !stopAudio) fail(ffmpegGone() ? "FFmpeg stopped unexpectedly; the part recorded so far was kept" : "Audio writer: " + e.getMessage());
         } finally {
             for (Socket so : sockets) try { so.close(); } catch (IOException ignored) { }
             closeServers();
         }
+    }
+
+    private boolean ffmpegGone() {
+        try { return ffmpeg.waitFor(500, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
     }
 
     private void closeServers() { for (ServerSocket ss : servers) try { ss.close(); } catch (IOException ignored) { } }

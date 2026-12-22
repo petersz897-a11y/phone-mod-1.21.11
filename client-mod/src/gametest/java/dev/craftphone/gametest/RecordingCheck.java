@@ -139,7 +139,10 @@ final class RecordingCheck {
         Recorder r = start();
         check.accept(r.session().out().label().equals("Native 4K (3840x2160)"), "4K label is honest: " + r.session().out().label());
         ctx.takeScreenshot("craftphone-rec-01-recording-4k");
-        double fpsRec = fps(10_000);
+        play(1000);
+        Recorder.Stats early = r.stats();
+        log.accept("  after the first second: repeated " + early.duplicated() + ", dropped " + early.dropped() + " (FFmpeg and the encoder starting)");
+        double fpsRec = fps(9_000);
         Path k4 = stop(r);
         double fpsIdle2 = fps(5000);
         log.accept(String.format("PERF game FPS at 3840x2160: %.1f / %.1f without recording (before / after), %.1f while recording 4K60 (%s)", fpsIdle, fpsIdle2, fpsRec, r.session().encoder()));

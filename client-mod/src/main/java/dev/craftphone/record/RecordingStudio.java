@@ -247,5 +247,7 @@ public final class RecordingStudio {
             else message = start();
         }
         CallConsent.tick();
+        // Minecraft drops to 30 FPS after a minute without input ("AFK" limit); a 60 fps recording would stutter.
+        if (Recorder.active() != null) mc.getInactivityFpsLimiter().onInput();
     }
 }
