@@ -77,7 +77,7 @@ public final class VideoCalls {
         PhoneOS os = PhoneOS.get();
         if (os == null) return;
         CallManager cm = os.calls();
-        AudioRoute.set(cm.active() ? AudioRoute.CRAFTPHONE_VOICE : AudioRoute.NONE);
+        AudioRoute.set(cm.audioRoute());
         VideoKeys.tick(cm);
         CameraSettingsSection.tick();
         boolean want = cm.video() && (cm.state() == CallManager.State.IN_CALL || cm.state() == CallManager.State.OUTGOING);

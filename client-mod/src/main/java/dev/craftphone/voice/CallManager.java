@@ -39,11 +39,37 @@ public final class CallManager {
     public String lastError() { return lastError != null ? lastError : engine != null ? engine.error() : null; }
     public AudioEngine engine() { return engine; }
     public boolean active() { return state != State.IDLE; }
-    public boolean audioConnected() { return voice != null && voice.ready(); }
+    public boolean audioConnected() { return svcRoute || voice != null && voice.ready(); }
     public void setPushToTalk(BooleanSupplier held) { this.pushToTalkHeld = held; }
     public void setTestSource(AudioEngine.FrameSource source) { this.testSource = source; }
 
-    public boolean muted() { return engine != null && engine.muted(); }
+    public boolean muted() { return muted; }
+
+    /** Muted, or push-to-talk is on and not held: nothing from the microphone may reach the call, whichever audio route is used. */
+    public boolean micSilenced() { return muted || os.settings().pushToTalk && !pushToTalkHeld.getAsBoolean(); }
+
+    // ---- audio route: CraftPhone relay, or a Simple Voice Chat group formed by the server companion (dev.craftphone.svc) ----
+    private boolean muted, audioWanted, svcRoute;
+    private volatile long relaySent, relayReceived;
+
+    /** Which path carries this call's audio now (voice and video calls alike; video itself always goes over WebRTC). */
+    public dev.craftphone.video.AudioRoute audioRoute() {
+        return !active() ? dev.craftphone.video.AudioRoute.NONE : svcRoute ? dev.craftphone.video.AudioRoute.SVC_GROUP : dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE;
+    }
+
+    /** Opus packets this client actually handed to / got from the CraftPhone relay (all calls since start). */
+    public long relayPacketsSent() { return relaySent; }
+    public long relayPacketsReceived() { return relayReceived; }
+
+    public int joinedCount() { return call == null || !call.has("participants") ? 0 : call.getAsJsonArray("participants").size(); }
+
+    /** The companion moved this call into (true) or out of (false) a voice chat group: exactly one audio path runs. */
+    public void setSvcRoute(long id, boolean svc) {
+        if (id != callId() || svc == svcRoute) return;
+        svcRoute = svc;
+        if (svc) stopAudio();
+        else if (audioWanted) startAudio();
+    }
 
     /** True for a video call (the server's call carries "video": true). */
     public boolean video() { return call != null && call.has("video") && call.get("video").getAsBoolean(); }
@@ -87,9 +113,10 @@ public final class CallManager {
     }
 
     public void toggleMute() {
-        if (engine == null) return;
-        boolean m = !engine.muted();
-        engine.setMuted(m); // stop sending at once; the server also drops our audio once it knows
+        if (!active()) return;
+        boolean m = muted = !muted;
+        if (engine != null) engine.setMuted(m); // stop sending at once; the server also drops our audio once it knows
+        // in a voice chat group, the companion drops our microphone packets (announced by SvcClient)
         JsonObject b = new JsonObject();
         b.addProperty("muted", m);
         os.backend().post("/api/v1/calls/" + callId() + "/mute", b);
@@ -157,21 +184,30 @@ public final class CallManager {
     }
 
     private void startAudio() {
-        if (engine != null) return;
+        audioWanted = true;
+        if (engine != null || svcRoute) return; // in a voice chat group the relay stays off: no duplicate audio
         long id = callId();
-        engine = new AudioEngine(options(os.settings()), (seq, opus, len) -> { VoiceConnection v = voice; if (v != null) v.send(seq, opus, len); }, testSource);
+        engine = new AudioEngine(options(os.settings()), (seq, opus, len) -> { VoiceConnection v = voice; if (v != null) { v.send(seq, opus, len); relaySent++; } }, testSource);
         engine.setPushToTalk(pushToTalkHeld);
+        engine.setMuted(muted);
         voice = new VoiceConnection(os.settings().backendUrl.replaceAll("/+$", ""), id, () -> os.backend().accessToken(),
-                (sender, seq, opus) -> { AudioEngine e = engine; if (e != null) e.receive(sender, seq, opus); });
+                (sender, seq, opus) -> { AudioEngine e = engine; if (e != null) { e.receive(sender, seq, opus); relayReceived++; } });
         voice.connect();
         engine.start();
     }
 
-    private void reset() {
+    private void stopAudio() {
         if (voice != null) voice.close();
         if (engine != null) engine.stop();
         voice = null;
         engine = null;
+    }
+
+    private void reset() {
+        stopAudio();
+        audioWanted = false;
+        svcRoute = false;
+        muted = false;
         call = null;
         state = State.IDLE;
         joinedAt = 0;

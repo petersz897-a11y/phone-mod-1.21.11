@@ -232,6 +232,7 @@ public final class SettingsApp extends PhoneApp {
             y += 10;
             if (micTest.error() != null) y += ui.wrapped(micTest.error(), c.x(), y, c.w(), ui.theme.danger()) + 2;
         }
+        y = dev.craftphone.svc.SvcDiagnostics.render(ui, c, y + 4);
         y += ui.wrapped("Calls use Opus audio relayed by your CraftPhone server over the encrypted connection. Echo cancellation removes the call's own sound from your mic; Minecraft's sounds can still leak through, so headphones are best.", c.x(), y + 2, c.w(), ui.theme.muted());
         return y + 6;
     }
