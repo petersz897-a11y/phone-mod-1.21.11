@@ -197,3 +197,8 @@ in this stream.
   backend instance" too: state that limits fail open when Redis is down. TESTING can list the new suites, and
   DEPLOYMENT the redis service and `REDIS_PASSWORD`.
 - **REST/WS contracts:** unchanged. Nothing removed, and no new fields beyond main's `video`.
+
+## Live check: backend killed during a call (2026-12-23)
+`client-mod/restart-test.sh <work dir> -PskipVideo`: two real Minecraft clients in an audio call, backend process killed with `kill -9`, new process ready 8 s later (same H2 file, Redis stand-in jedis-mock kept running). Client A 346 checks, client B 24, 0 failed. Both returned to the same call id with two participants; audio was back 7.7 s (A) and 1.1 s (B) after each client had reconnected. Not covered: a real Redis server, Docker Compose, a video call during the restart (only covered by the two-instance backend test).
+
+Review changes: the call's route key (Simple Voice Chat) is part of the shared call state; if Redis is unreachable, rate limits are counted per instance instead of being switched off.
