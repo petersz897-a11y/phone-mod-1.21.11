@@ -33,6 +33,7 @@ public class RealtimeHandler extends TextWebSocketHandler {
     private final JdbcClient db;
     private final JsonMapper json;
     private final dev.craftphone.backend.calls.CallService calls;
+    private final dev.craftphone.backend.calls.RecordingConsentService recording;
     private final Map<String, WebSocketSession> wrapped = new ConcurrentHashMap<>();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "ws-auth-timeout");
@@ -41,7 +42,9 @@ public class RealtimeHandler extends TextWebSocketHandler {
     });
 
     public RealtimeHandler(TokenService tokens, Presence presence, UserService users, JdbcClient db, JsonMapper json,
-                           @org.springframework.context.annotation.Lazy dev.craftphone.backend.calls.CallService calls) {
+                           @org.springframework.context.annotation.Lazy dev.craftphone.backend.calls.CallService calls,
+                           @org.springframework.context.annotation.Lazy dev.craftphone.backend.calls.RecordingConsentService recording) {
+        this.recording = recording;
         this.calls = calls;
         this.tokens = tokens;
         this.presence = presence;
@@ -95,7 +98,7 @@ public class RealtimeHandler extends TextWebSocketHandler {
                         inGame && ev.path("holdingPhone").asBoolean(false));
                 if (presence.setActivity(uid, a)) broadcastPresence(uid, true);
             }
-            default -> { }
+            default -> { if (type.startsWith("call.recording.")) recording.handle(uid, type, ev.path("callId").asLong(-1)); }
         }
     }
 

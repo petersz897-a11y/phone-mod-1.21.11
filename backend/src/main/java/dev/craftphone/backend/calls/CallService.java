@@ -207,9 +207,25 @@ public class CallService {
         db.sql("UPDATE call_participants SET left_at = ? WHERE call_id = ? AND left_at IS NULL").params(now, c.id).update();
         presence.sendAll(new ArrayList<>(c.invited), "call.ended", Map.of("callId", c.id, "conversationId", c.conversationId, "reason", reason));
         if (relay != null) relay.closeCall(c.id);
+        changed(c.id);
     }
 
-    private void broadcast(Call c, String type) { presence.sendAll(new ArrayList<>(c.invited), type, json(c)); }
+    private void broadcast(Call c, String type) { presence.sendAll(new ArrayList<>(c.invited), type, json(c)); changed(c.id); }
+
+    // ---- for call-recording consent (RecordingConsentService) ----
+    private final List<java.util.function.LongConsumer> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** Called with the call id after anyone joins, leaves or the call ends. */
+    public void onChange(java.util.function.LongConsumer l) { listeners.add(l); }
+
+    private void changed(long callId) { for (var l : listeners) l.accept(callId); }
+
+    /** Who has joined a live call right now (empty when it has ended). */
+    public Set<Long> joinedUsers(long callId) {
+        Call c = calls.get(callId);
+        if (c == null) return Set.of();
+        synchronized (c) { return c.ended ? Set.of() : Set.copyOf(c.joined); }
+    }
 
     Map<String, Object> json(Call c) {
         synchronized (c) {
