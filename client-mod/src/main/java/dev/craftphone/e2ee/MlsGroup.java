@@ -56,20 +56,27 @@ final class MlsGroup {
         });
     }
 
-    /** Joins with whichever of our key packages the welcome was made for. */
-    static MlsGroup join(byte[] welcome, MlsKeys.Device me, List<MlsKeys.Package> packages) {
+    private static MLSMessage welcome(byte[] welcome) throws Exception {
+        MLSMessage m = (MLSMessage) MLSInputStream.decode(welcome, MLSMessage.class);
+        if (m.wireFormat != WireFormat.mls_welcome) throw new E2eeException("Not an invitation");
+        return m;
+    }
+
+    /** Which of our key packages a welcome was made for, or null when it is not for this device. */
+    static MlsKeys.Package packageFor(byte[] welcome, List<MlsKeys.Package> packages) {
         return guard("The invitation to the encrypted group is not valid", () -> {
-            MLSMessage m = (MLSMessage) MLSInputStream.decode(welcome, MLSMessage.class);
-            if (m.wireFormat != WireFormat.mls_welcome) throw new E2eeException("Not an invitation");
-            for (MlsKeys.Package p : packages) {
-                var kp = MlsKeys.decode(p.publicBytes());
-                if (m.welcome.find(kp) < 0) continue;
-                Group g = new Group(p.initPrivate(), MlsKeys.SUITE.getHPKE().deserializePrivateKey(p.leafPrivate(), null), me.signaturePrivate(),
-                        kp, m.welcome, null, Map.of(), Map.of());
-                verifyLeaves(g);
-                return new MlsGroup(g);
-            }
-            throw new E2eeException("The invitation is not for this device");
+            MLSMessage m = welcome(welcome);
+            for (MlsKeys.Package p : packages) if (m.welcome.find(MlsKeys.decode(p.publicBytes())) >= 0) return p;
+            return null;
+        });
+    }
+
+    static MlsGroup join(byte[] welcome, MlsKeys.Device me, MlsKeys.Package p) {
+        return guard("The invitation to the encrypted group is not valid", () -> {
+            Group g = new Group(p.initPrivate(), MlsKeys.SUITE.getHPKE().deserializePrivateKey(p.leafPrivate(), null), me.signaturePrivate(),
+                    MlsKeys.decode(p.publicBytes()), welcome(welcome).welcome, null, Map.of(), Map.of());
+            verifyLeaves(g);
+            return new MlsGroup(g);
         });
     }
 

@@ -1,0 +1,585 @@
+package dev.craftphone.e2ee;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import dev.craftphone.e2ee.DeviceData.Chat;
+import dev.craftphone.e2ee.DeviceData.Pin;
+import dev.craftphone.e2ee.DeviceData.State;
+import dev.craftphone.net.BackendClient.ApiException;
+import dev.craftphone.net.CredentialStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongConsumer;
+
+/**
+ * End-to-end encryption for one signed-in account on this device. The server orders and stores what this class sends,
+ * but only ciphertext and public keys reach it. Everything runs on one own thread; the methods return futures that
+ * complete there. There is no way to send plaintext: when encryption is not possible, these methods fail with a reason.
+ */
+public final class E2ee implements AutoCloseable {
+    /** A blocking authenticated request; throws {@link ApiException} for errors. */
+    public interface Http { JsonElement call(String method, String path, JsonObject body) throws Exception; }
+
+    /** What the UI shows about a chat. {@code users}: who can read new messages. {@code problem}: why encryption does not work now, or null. */
+    public record Info(boolean active, Set<Long> users, Set<Long> changed, Set<Long> verified, String problem) {}
+
+    private interface Step<T> { T run() throws Exception; }
+
+    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final int TRIES = 8, PACKAGES = 20, LOW = 10, MAX_KEPT = 100, MAX_TEXT = 4000;
+    private static final String GROUP_PREFIX = "CraftPhone/";
+    private static final Info UNKNOWN = new Info(false, Set.of(), Set.of(), Set.of(), null);
+
+    private final long me;
+    private final Path dir;
+    private final CredentialStore store;
+    private final String target;
+    private final Http http;
+    private final LongConsumer onKeysChanged;
+    private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "CraftPhone-E2EE"); t.setDaemon(true); return t; });
+    private final Map<Long, Chat> chats = new HashMap<>();
+    private final Map<Long, Info> infos = new ConcurrentHashMap<>();
+    private SecretFiles files;
+    private volatile State state;
+    private boolean registered;
+    private volatile String problem;
+
+    /** @param onKeysChanged called with a conversation id, on the encryption thread, whenever its group keys changed */
+    public E2ee(long me, Path dir, CredentialStore store, String target, Http http, LongConsumer onKeysChanged) {
+        this.me = me; this.dir = dir; this.store = store; this.target = target; this.http = http; this.onKeysChanged = onKeysChanged;
+    }
+
+    private <T> CompletableFuture<T> run(Step<T> step) {
+        return CompletableFuture.supplyAsync(() -> {
+            try { return step.run(); }
+            catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new E2eeException("Encryption failed", e); }
+        }, thread);
+    }
+
+    // ---- this device ----
+
+    /** Loads or creates the device's keys and registers them. Call again after every reconnect. */
+    public CompletableFuture<Void> start() { return run(() -> { registered = false; ready(); return null; }); }
+
+    /** Why encrypted chats and calls are off, or null. */
+    public String problem() { return problem; }
+    /** Something the user should know once (a new identity had to be made), or null. */
+    public String notice() { State s = state; return s == null ? null : s.notice; }
+    public CompletableFuture<Void> dismissNotice() { return run(() -> { state.notice = null; saveState(); return null; }); }
+
+    MlsKeys.Device device() { return state.device; }
+
+    private void ready() throws Exception {
+        if (registered) return;
+        try {
+            if (files == null) files = new SecretFiles(dir, store, target);
+            if (state == null) loadState();
+            register();
+            registered = true;
+            problem = null;
+        } catch (ApiException e) {
+            problem = e.status == 404 || e.status == 405 ? "This server does not support end-to-end encryption" : e.getMessage();
+            throw e;
+        } catch (E2eeException e) {
+            problem = e.getMessage();
+            throw e;
+        }
+    }
+
+    private void loadState() {
+        State s = null;
+        String notice = null;
+        try { s = DeviceData.load(files, "state", State.class); }
+        catch (E2eeException e) {
+            LOG.warn("[CraftPhone] The encryption keys on this device are damaged; starting with new ones");
+            files.setAside("state");
+            notice = "The encryption keys on this device were damaged, so it got new ones. Your contacts will see that your safety number changed.";
+        }
+        if (s == null || s.device == null || s.device.userId() != me) {
+            s = new State();
+            s.device = MlsKeys.newDevice(me, UUID.randomUUID().toString());
+            s.lastResort = MlsKeys.newPackage(s.device);
+            s.notice = notice;
+            DeviceData.save(files, "state", s);
+        }
+        state = s;
+    }
+
+    private void saveState() { DeviceData.save(files, "state", state); }
+
+    private void register() throws Exception {
+        if (put(List.of()) >= LOW) return;
+        List<MlsKeys.Package> fresh = new ArrayList<>();
+        for (int i = 0; i < PACKAGES; i++) fresh.add(MlsKeys.newPackage(state.device));
+        state.packages.addAll(fresh);
+        while (state.packages.size() > MAX_KEPT) state.packages.removeFirst();
+        saveState(); // before anyone can use them
+        put(fresh);
+    }
+
+    private int put(List<MlsKeys.Package> packages) throws Exception {
+        JsonObject b = new JsonObject();
+        b.addProperty("deviceId", state.device.deviceId());
+        b.addProperty("signatureKey", b64(state.device.signaturePublic()));
+        b.addProperty("lastResort", b64(state.lastResort.publicBytes()));
+        JsonArray a = new JsonArray();
+        packages.forEach(p -> a.add(b64(p.publicBytes())));
+        b.add("keyPackages", a);
+        return http.call("PUT", "/api/v1/e2ee/device", b).getAsJsonObject().get("keyPackages").getAsInt();
+    }
+
+    // ---- following the server's log ----
+
+    private Chat chat(long conv) {
+        return chats.computeIfAbsent(conv, k -> {
+            Chat c = null;
+            try { c = DeviceData.load(files, "chat-" + conv, Chat.class); }
+            catch (E2eeException e) {
+                LOG.warn("[CraftPhone] The saved messages of chat {} are damaged and were set aside", conv);
+                files.setAside("chat-" + conv);
+            }
+            if (c == null) c = new Chat();
+            c.id = conv;
+            if (state.device.deviceId().equals(c.device)) {
+                try { if (c.group != null) c.live = MlsGroup.restore(c.group); }
+                catch (E2eeException e) { LOG.warn("[CraftPhone] The saved keys of chat {} are damaged; they will be replaced", conv); }
+            } else {
+                c.device = state.device.deviceId();
+                c.group = c.pendingGroup = null;
+            }
+            return c;
+        });
+    }
+
+    private void save(Chat c) {
+        c.group = c.live == null ? null : c.live.save();
+        DeviceData.save(files, "chat-" + c.id, c);
+    }
+
+    private static String position(Chat c) { return c.live == null ? "" : c.generation + ":" + c.live.epoch(); }
+
+    /** Catches up with everything that happened in a conversation. Returns the server's latest answer. */
+    private JsonObject sync(Chat c) throws Exception {
+        String before = position(c);
+        JsonObject s;
+        while (true) {
+            s = http.call("GET", "/api/v1/e2ee/conversations/" + c.id + "?after=" + c.cursor, null).getAsJsonObject();
+            if (c.live == null && !s.get("since").isJsonNull() && s.get("since").getAsLong() - 1 > c.cursor) {
+                c.cursor = s.get("since").getAsLong() - 1; // what came before we were added is not for us
+                continue;
+            }
+            JsonArray entries = s.getAsJsonArray("entries");
+            for (JsonElement e : entries) {
+                process(c, e.getAsJsonObject());
+                c.cursor = e.getAsJsonObject().get("id").getAsLong();
+            }
+            if (!entries.isEmpty()) save(c);
+            if (!s.get("more").getAsBoolean()) break;
+        }
+        long generation = s.get("generation").getAsLong(), epoch = s.get("epoch").getAsLong();
+        if (c.live != null && (c.generation < generation || c.generation == generation && c.live.epoch() < epoch)) c.live = null; // lost track: a new group is made
+        if (!position(c).equals(before)) {
+            notePins(c);
+            onKeysChanged.accept(c.id);
+        }
+        remember(c, null);
+        return s;
+    }
+
+    private void process(Chat c, JsonObject e) {
+        long generation = e.get("generation").getAsLong(), epoch = e.get("epoch").getAsLong();
+        switch (e.get("kind").getAsString()) {
+            case "welcome", "commit" -> {
+                boolean ours = state.device.deviceId().equals(e.get("deviceId").getAsString()) && c.pendingGroup != null
+                        && c.pendingGeneration == generation && c.pendingEpoch == epoch;
+                MlsGroup next = ours ? MlsGroup.restore(c.pendingGroup) : follow(c, e, generation, epoch);
+                c.live = next;
+                c.generation = generation;
+                c.pendingGroup = null;
+            }
+            case "message", "edit" -> readMessage(c, e, generation, epoch);
+            default -> { } // from a newer version
+        }
+    }
+
+    /** The group after someone else's change, or null when this device is not (or no longer) part of it. */
+    private MlsGroup follow(Chat c, JsonObject e, long generation, long epoch) {
+        if (c.live != null && c.generation == generation && c.live.epoch() == epoch - 1 && has(e, "data")) {
+            try { return c.live.apply(bytes(e, "data")); }
+            catch (E2eeException x) { LOG.info("[CraftPhone] Chat {}: not part of key change {}: {}", c.id, epoch, x.getMessage()); }
+        }
+        if (!has(e, "welcome")) return null;
+        try {
+            byte[] welcome = bytes(e, "welcome");
+            List<MlsKeys.Package> mine = new ArrayList<>(state.packages);
+            mine.add(state.lastResort);
+            MlsKeys.Package p = MlsGroup.packageFor(welcome, mine);
+            if (p == null) return null;
+            MlsGroup g = MlsGroup.join(welcome, state.device, p);
+            if (g.epoch() != epoch || !new String(g.id(), StandardCharsets.UTF_8).startsWith(GROUP_PREFIX + c.id + "/")) throw new E2eeException("The invitation is for another chat");
+            // The group and the log position are saved together before the one-time key goes: a crash can't leave us with neither.
+            c.live = g;
+            c.generation = generation;
+            c.cursor = e.get("id").getAsLong();
+            save(c);
+            if (state.packages.remove(p)) saveState();
+            return g;
+        } catch (E2eeException x) {
+            LOG.warn("[CraftPhone] Chat {}: could not join the encrypted group: {}", c.id, x.getMessage());
+            return null;
+        }
+    }
+
+    private void readMessage(Chat c, JsonObject e, long generation, long epoch) {
+        long message = e.get("messageId").getAsLong();
+        String clientId = e.get("clientId").getAsString(), kind = e.get("kind").getAsString();
+        if (state.device.deviceId().equals(e.get("deviceId").getAsString())) { // our own can't be decrypted, but we know what we sent
+            String sent = c.outbox.remove(clientId);
+            if (sent != null) c.texts.put(message, sent);
+            return;
+        }
+        if (c.live == null || c.generation != generation || c.live.epoch() != epoch) return;
+        try {
+            byte[] context = kind.equals("edit") ? editContext(c.id, message, clientId) : messageContext(c.id, clientId, has(e, "replyToId") ? e.get("replyToId").getAsLong() : null);
+            MlsGroup.Opened o = c.live.decrypt(bytes(e, "data"), context);
+            if (o.sender().userId() != e.get("senderId").getAsLong()) throw new E2eeException("The server named another sender");
+            c.texts.put(message, new String(o.data(), StandardCharsets.UTF_8));
+        } catch (E2eeException x) {
+            LOG.warn("[CraftPhone] Message {} could not be decrypted: {}", message, x.getMessage());
+        }
+    }
+
+    private static byte[] messageContext(long conv, String clientId, Long replyTo) { return ("message|" + conv + "|" + clientId + "|" + (replyTo == null ? "" : replyTo)).getBytes(StandardCharsets.UTF_8); }
+    private static byte[] editContext(long conv, long message, String clientId) { return ("edit|" + conv + "|" + message + "|" + clientId).getBytes(StandardCharsets.UTF_8); }
+
+    // ---- keeping the group equal to the conversation's devices ----
+
+    /** Brings the group up to date and makes sure it is safe to send. */
+    private Chat ensure(long conv) throws Exception {
+        ready();
+        Chat c = chat(conv);
+        try {
+            Set<String> refused = new HashSet<>();
+            for (int i = 0; i < TRIES; i++) {
+                if (reconcile(c, sync(c), refused, true)) continue;
+                if (c.live == null || c.live.members().stream().allMatch(m -> m.userId() == me))
+                    throw new E2eeException("The others have not set up encryption yet. They need to open an up-to-date CraftPhone once");
+                for (MlsGroup.Member m : c.live.members()) {
+                    Pin p = state.pins.get(m.userId());
+                    if (p != null && p.verified && p.changed) throw new E2eeException("The safety number of someone you verified has changed. Check it before you write again");
+                }
+                remember(c, null);
+                return c;
+            }
+            throw new E2eeException("The group is changing too quickly. Try again");
+        } catch (E2eeException e) {
+            remember(c, e.getMessage());
+            throw e;
+        }
+    }
+
+    /** Adds missing and removes departed devices. Returns true when something was tried, so the log must be read again. */
+    private boolean reconcile(Chat c, JsonObject server, Set<String> refused, boolean add) throws Exception {
+        Map<String, JsonObject> active = new HashMap<>();
+        for (JsonElement d : server.getAsJsonArray("devices")) active.put(d.getAsJsonObject().get("id").getAsString(), d.getAsJsonObject());
+        List<MlsGroup.Member> members = c.live == null ? List.of() : c.live.members();
+        // A leaf with another key than the device registered was smuggled in by a member under a false name: it goes too.
+        List<Integer> gone = members.stream().filter(m -> m.leaf() != c.live.myLeaf() && !registered(active.get(m.deviceId()), m.userId(), m.signatureKey())).map(MlsGroup.Member::leaf).toList();
+        Set<String> missing = new HashSet<>(active.keySet());
+        members.stream().filter(m -> !gone.contains(m.leaf())).forEach(m -> missing.remove(m.deviceId()));
+        missing.remove(state.device.deviceId());
+        missing.removeAll(refused);
+        List<byte[]> packages = add && !missing.isEmpty() ? claim(c, missing, active, refused) : List.of();
+        if (packages.isEmpty() && (gone.isEmpty() || c.live == null)) return false;
+
+        boolean fresh = c.live == null;
+        MlsGroup base = fresh ? MlsGroup.create((GROUP_PREFIX + c.id + "/" + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8), state.device) : c.live;
+        MlsGroup.Commit commit = base.commit(packages, gone);
+        long generation = server.get("generation").getAsLong();
+        if (!fresh && c.generation != generation) return true;
+        c.pendingGroup = commit.next().save();
+        c.pendingGeneration = fresh ? generation + 1 : generation;
+        c.pendingEpoch = commit.next().epoch();
+        save(c); // before it is sent: if the answer gets lost we must still be able to follow our own change
+        JsonObject b = new JsonObject();
+        b.addProperty("generation", generation);
+        b.addProperty("epoch", base.epoch());
+        if (!fresh) b.addProperty("commit", b64(commit.message()));
+        if (commit.welcome() != null) b.addProperty("welcome", b64(commit.welcome()));
+        JsonArray roster = new JsonArray();
+        commit.next().members().forEach(m -> roster.add(m.deviceId()));
+        b.add("devices", roster);
+        try { http.call("POST", "/api/v1/e2ee/conversations/" + c.id + "/commits", b); }
+        catch (ApiException e) { if (e.status != 409) throw e; } // someone was faster: their change is in the log
+        return true;
+    }
+
+    private static boolean registered(JsonObject device, long user, byte[] key) {
+        return device != null && device.get("userId").getAsLong() == user && device.get("signatureKey").getAsString().equals(b64(key));
+    }
+
+    /** Key packages for new devices, checked against what the server says about them. */
+    private List<byte[]> claim(Chat c, Set<String> devices, Map<String, JsonObject> active, Set<String> refused) throws Exception {
+        JsonObject b = new JsonObject();
+        JsonArray ids = new JsonArray();
+        devices.forEach(ids::add);
+        b.add("devices", ids);
+        List<byte[]> out = new ArrayList<>();
+        refused.addAll(devices); // asked once per attempt, whatever comes back
+        for (JsonElement e : http.call("POST", "/api/v1/e2ee/conversations/" + c.id + "/key-packages", b).getAsJsonArray()) {
+            JsonObject o = e.getAsJsonObject();
+            String id = o.get("deviceId").getAsString();
+            try {
+                byte[] kp = bytes(o, "keyPackage");
+                MlsKeys.Claim k = MlsKeys.parse(kp);
+                if (!devices.contains(id) || !k.deviceId().equals(id) || !registered(active.get(id), k.userId(), k.signatureKey()))
+                    throw new E2eeException("The keys belong to another device");
+                out.add(kp);
+            } catch (E2eeException x) {
+                LOG.warn("[CraftPhone] Chat {}: a device was left out: {}", c.id, x.getMessage());
+            }
+        }
+        // A lost race means these devices are still missing, so allow another try for the usable ones.
+        if (!out.isEmpty()) out.forEach(kp -> refused.remove(MlsKeys.parse(kp).deviceId()));
+        return out;
+    }
+
+    private void notePins(Chat c) {
+        if (c.live == null) return;
+        boolean save = false;
+        Map<Long, List<MlsGroup.Member>> byUser = new HashMap<>();
+        c.live.members().forEach(m -> byUser.computeIfAbsent(m.userId(), k -> new ArrayList<>()).add(m));
+        for (var u : byUser.entrySet()) {
+            Pin p = state.pins.get(u.getKey());
+            boolean first = p == null;
+            if (first) state.pins.put(u.getKey(), p = new Pin());
+            for (MlsGroup.Member m : u.getValue()) {
+                String key = b64(m.signatureKey());
+                if (key.equals(p.keys.put(m.deviceId(), key))) continue;
+                if (!first && !m.deviceId().equals(state.device.deviceId())) p.changed = true;
+                save = true;
+            }
+        }
+        if (save) saveState();
+    }
+
+    private void remember(Chat c, String why) {
+        Set<Long> users = new HashSet<>(), changed = new HashSet<>(), verified = new HashSet<>();
+        if (c.live != null) for (MlsGroup.Member m : c.live.members()) users.add(m.userId());
+        for (long u : users) {
+            Pin p = state.pins.get(u);
+            if (p != null && p.changed) changed.add(u);
+            if (p != null && p.verified) verified.add(u);
+        }
+        infos.put(c.id, new Info(c.live != null, Set.copyOf(users), Set.copyOf(changed), Set.copyOf(verified), why));
+    }
+
+    // ---- messages ----
+
+    /** Sets up encryption for a chat the user opened, so problems show before they write. */
+    public CompletableFuture<Info> prepare(long conv) { return run(() -> { ensure(conv); return peek(conv); }); }
+
+    /** The last known encryption state; never blocks. */
+    public Info peek(long conv) { return infos.getOrDefault(conv, UNKNOWN); }
+
+    public CompletableFuture<Info> info(long conv) { return run(() -> { ready(); sync(chat(conv)); return peek(conv); }); }
+
+    /** Encrypts and sends. The result is the stored message with its text filled in. */
+    public CompletableFuture<JsonObject> send(long conv, String clientId, String text, Long replyTo) {
+        return run(() -> submit(conv, clientId, text, "POST", "/api/v1/conversations/" + conv + "/messages", messageContext(conv, clientId, replyTo), replyTo));
+    }
+
+    public CompletableFuture<JsonObject> edit(long conv, long message, String text) {
+        String clientId = UUID.randomUUID().toString();
+        return run(() -> submit(conv, clientId, text, "PATCH", "/api/v1/messages/" + message, editContext(conv, message, clientId), null));
+    }
+
+    private JsonObject submit(long conv, String clientId, String text, String method, String path, byte[] context, Long replyTo) throws Exception {
+        if (text.length() > MAX_TEXT) throw new E2eeException("Messages are limited to " + MAX_TEXT + " characters");
+        for (int i = 0; i < TRIES; i++) {
+            Chat c = ensure(conv);
+            JsonObject cipher = new JsonObject();
+            cipher.addProperty("generation", c.generation);
+            cipher.addProperty("epoch", c.live.epoch());
+            cipher.addProperty("data", b64(c.live.encrypt(text.getBytes(StandardCharsets.UTF_8), context)));
+            c.outbox.put(clientId, text);
+            save(c); // before it is sent: this message key must never be used again
+            JsonObject b = new JsonObject();
+            b.addProperty("clientId", clientId);
+            b.add("e2ee", cipher);
+            if (replyTo != null) b.addProperty("replyToId", replyTo);
+            try {
+                JsonObject m = http.call(method, path, b).getAsJsonObject();
+                c.outbox.remove(clientId);
+                c.texts.put(m.get("id").getAsLong(), text);
+                save(c);
+                fill(m);
+                return m;
+            } catch (ApiException e) {
+                if (e.code.equals("stale_epoch") || e.code.equals("members_changed")) continue;
+                if (e.status != 0) { c.outbox.remove(clientId); save(c); } // with no answer it may still have been stored
+                throw e;
+            }
+        }
+        throw new E2eeException("The group is changing too quickly. Try again");
+    }
+
+    /**
+     * Fills in the text of encrypted messages: one message, a conversation (its last message) or a list of either.
+     * Ones this device cannot read get {@code unreadable}. Always completes normally.
+     */
+    public CompletableFuture<JsonElement> reveal(JsonElement json) {
+        return run(() -> {
+            List<JsonObject> messages = new ArrayList<>();
+            collect(json, messages);
+            for (JsonObject m : messages) {
+                try { if (isTrue(m, "encrypted")) { ready(); catchUp(m); } }
+                catch (Exception e) { LOG.info("[CraftPhone] Encrypted messages are not available: {}", e instanceof E2eeException || e instanceof ApiException ? e.getMessage() : e.getClass().getSimpleName()); }
+                fill(m);
+            }
+            return json;
+        });
+    }
+
+    private static void collect(JsonElement e, List<JsonObject> out) {
+        if (e.isJsonArray()) e.getAsJsonArray().forEach(x -> collect(x, out));
+        else if (e.isJsonObject() && e.getAsJsonObject().has("conversationId")) out.add(e.getAsJsonObject());
+        else if (e.isJsonObject() && e.getAsJsonObject().has("lastMessage")) collect(e.getAsJsonObject().get("lastMessage"), out);
+    }
+
+    private void catchUp(JsonObject m) throws Exception {
+        Chat c = chat(m.get("conversationId").getAsLong());
+        long id = m.get("id").getAsLong(), edited = has(m, "editedAt") ? m.get("editedAt").getAsLong() : 0;
+        if ((c.texts.containsKey(id) || id <= c.checked) && edited <= c.checkedEdit) return;
+        sync(c);
+        c.checked = Math.max(c.checked, id);
+        c.checkedEdit = Math.max(c.checkedEdit, edited);
+    }
+
+    private void fill(JsonObject m) {
+        Chat c = state == null || files == null ? new Chat() : chat(m.get("conversationId").getAsLong());
+        long id = m.get("id").getAsLong();
+        if (isTrue(m, "deleted")) {
+            if (c.texts.remove(id) != null) save(c); // deleted for everyone also means here
+        } else if (isTrue(m, "encrypted")) {
+            String text = c.texts.get(id);
+            m.addProperty("body", text != null ? text : "This message can't be read on this device");
+            if (text == null) m.addProperty("unreadable", true);
+        }
+        if (has(m, "replyTo")) {
+            JsonObject r = m.getAsJsonObject("replyTo");
+            String quoted = c.texts.get(r.get("id").getAsLong());
+            if (quoted != null) r.addProperty("body", quoted);
+            else if (r.get("body").getAsString().isEmpty()) r.addProperty("body", "Encrypted message");
+        }
+    }
+
+    /** The server said members or keys changed: follow, and take the keys away from anyone who left right now. */
+    public CompletableFuture<Void> changed(long conv) {
+        return run(() -> {
+            ready();
+            Chat c = chat(conv);
+            for (int i = 0; i < TRIES && reconcile(c, sync(c), new HashSet<>(), false); i++) { }
+            return null;
+        });
+    }
+
+    // ---- trust ----
+
+    /** The number both people compare. It covers every device of both in this chat. */
+    public CompletableFuture<String> safetyNumber(long conv, long user) { return run(() -> number(ensureGroup(conv), user)); }
+
+    private Chat ensureGroup(long conv) throws Exception {
+        ready();
+        Chat c = chat(conv);
+        sync(c);
+        if (c.live == null) ensure(conv);
+        return c;
+    }
+
+    private String number(Chat c, long user) {
+        List<byte[]> mine = keys(c, me), theirs = keys(c, user);
+        if (theirs.isEmpty()) throw new E2eeException("This contact has not set up encryption yet");
+        return SafetyNumber.of(me, mine, user, theirs);
+    }
+
+    private static List<byte[]> keys(Chat c, long user) { return c.live.members().stream().filter(m -> m.userId() == user).map(MlsGroup.Member::signatureKey).toList(); }
+
+    /** Marks a contact as verified, but only for the number the user really compared. */
+    public CompletableFuture<Void> verify(long conv, long user, String number) {
+        return run(() -> {
+            Chat c = ensureGroup(conv);
+            if (!number(c, user).equals(number)) throw new E2eeException("The safety number changed while you were comparing it");
+            Pin p = state.pins.get(user);
+            p.verified = true;
+            p.changed = false;
+            saveState();
+            remember(c, null);
+            return null;
+        });
+    }
+
+    /** The user saw that a contact's keys changed and goes on without comparing; they are no longer verified. */
+    public CompletableFuture<Void> accept(long conv, long user) {
+        return run(() -> {
+            ready();
+            Pin p = state.pins.get(user);
+            if (p != null) { p.changed = p.verified = false; saveState(); }
+            remember(chat(conv), null);
+            return null;
+        });
+    }
+
+    // ---- calls ----
+
+    /** The current keys for a call in this conversation. Ask again when the keys changed. */
+    public CompletableFuture<CallKeys> callKeys(long conv, long callId) {
+        return run(() -> { Chat c = ensure(conv); return new CallKeys(c.live, c.generation, String.valueOf(callId)); });
+    }
+
+    public String sealSignal(CallKeys k, long to, String kind, String payload) { return k.sealSignal(state.device, to, kind, payload); }
+    public String openSignal(CallKeys k, long from, String kind, String sealed) { return k.openSignal(from, me, kind, sealed); }
+
+    // ---- end ----
+
+    /** Signing out: stops, and keeps the encrypted history for the next sign-in. */
+    @Override public void close() { finish(() -> { if (files != null) files.close(); }); }
+
+    /** The account was deleted: its keys and history on this device go too. */
+    public void destroy() { finish(() -> { if (files == null) files = new SecretFiles(dir, store, target); files.destroy(); }); }
+
+    private void finish(Runnable last) {
+        if (thread.isShutdown()) return;
+        thread.execute(() -> { try { last.run(); } catch (E2eeException e) { LOG.warn("[CraftPhone] {}", e.getMessage()); } });
+        thread.shutdown();
+        try { if (!thread.awaitTermination(2, TimeUnit.SECONDS)) LOG.info("[CraftPhone] Encryption is still finishing a request"); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    private static String b64(byte[] b) { return Base64.getEncoder().encodeToString(b); }
+    private static boolean has(JsonObject o, String key) { return o.has(key) && !o.get(key).isJsonNull(); }
+    private static boolean isTrue(JsonObject o, String key) { return has(o, key) && o.get(key).getAsBoolean(); }
+
+    private static byte[] bytes(JsonObject o, String key) {
+        try { return Base64.getDecoder().decode(o.get(key).getAsString()); }
+        catch (IllegalArgumentException e) { throw new E2eeException("The server sent unreadable data"); }
+    }
+}

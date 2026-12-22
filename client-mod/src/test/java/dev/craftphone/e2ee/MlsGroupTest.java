@@ -17,7 +17,7 @@ class MlsGroupTest {
             MlsKeys.Device d = MlsKeys.newDevice(user, device);
             return new Dev(d, MlsKeys.newPackage(d));
         }
-        MlsGroup join(byte[] welcome) { return MlsGroup.join(welcome, keys, List.of(pkg)); }
+        MlsGroup join(byte[] welcome) { return MlsGroup.join(welcome, keys, pkg); }
     }
 
     private static byte[] b(String s) { return s.getBytes(StandardCharsets.UTF_8); }
@@ -126,6 +126,28 @@ class MlsGroupTest {
         open(b, ct);
         assertThrows(E2eeException.class, () -> MlsGroup.restore(b.save()).decrypt(ct, AAD), "the receiver's file");
         assertThrows(E2eeException.class, () -> MlsGroup.restore(a.save()).decrypt(ct, AAD), "the sender's file");
+        int size = a.save().length; // the library keeps every key we sent with; the file must not
+        for (int i = 0; i < 5; i++) a.encrypt(b("more"), AAD);
+        assertEquals(size, a.save().length);
+    }
+
+    @Test void aMemberCannotPretendThatSomeoneElsesDeviceIsInTheGroup() throws Exception {
+        // Mallory puts a device they control in the group and relabels it with Carol's name and public key.
+        Dev mallory = Dev.of(9, "m1"), puppet = Dev.of(9, "m2");
+        MlsGroup evil = MlsGroup.create(GID, mallory.keys).commit(List.of(puppet.pkg.publicBytes()), List.of()).next();
+        var raw = MlsGroup.class.getDeclaredField("g");
+        raw.setAccessible(true);
+        var forged = ((org.bouncycastle.mls.protocol.Group) raw.get(evil)).getTree().getLeafNode(new org.bouncycastle.mls.TreeKEM.LeafIndex(1));
+        var real = MlsKeys.decode(carol.pkg.publicBytes()).getLeafNode();
+        for (String f : List.of("signature_key", "credential")) {
+            var field = forged.getClass().getDeclaredField(f);
+            field.setAccessible(true);
+            field.set(forged, field.get(real));
+        }
+        MlsGroup.Commit c = evil.commit(List.of(bob.pkg.publicBytes()), List.of());
+        assertEquals(3, c.next().members().get(1).userId(), "the forgery itself worked");
+        E2eeException e = assertThrows(E2eeException.class, () -> bob.join(c.welcome()));
+        assertTrue(e.getMessage().contains("forged"), e.getMessage());
     }
 
     @Test void aGroupOfFiftyDevicesStaysQuick() {

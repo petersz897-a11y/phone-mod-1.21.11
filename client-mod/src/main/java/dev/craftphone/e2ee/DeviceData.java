@@ -1,0 +1,71 @@
+package dev.craftphone.e2ee;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.TypeAdapter;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonWriter;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** What a device keeps between game sessions, stored only through {@link SecretFiles}. */
+final class DeviceData {
+    /** The device's identity, its unused key packages and whose keys it has seen. */
+    static final class State {
+        MlsKeys.Device device;
+        MlsKeys.Package lastResort;
+        List<MlsKeys.Package> packages = new ArrayList<>();
+        Map<Long, Pin> pins = new HashMap<>();
+        String notice;
+    }
+
+    /** The device keys seen for a user. The first ones are trusted; later ones set {@code changed}. */
+    static final class Pin {
+        Map<String, String> keys = new HashMap<>();
+        boolean changed, verified;
+    }
+
+    /**
+     * One conversation: the group, the readable messages (an encrypted message opens only once, so its text has to be
+     * kept here) and how far the server's log was processed. One file, so these can never disagree after a crash.
+     * shortcut: rewritten for every message; split off old messages when histories reach tens of thousands.
+     */
+    static final class Chat {
+        String device; // the device this group state belongs to
+        long generation, cursor;
+        byte[] group;
+        long pendingGeneration, pendingEpoch;
+        byte[] pendingGroup; // our own group change, until the server's log shows whether it was accepted
+        Map<Long, String> texts = new TreeMap<>();
+        Map<String, String> outbox = new HashMap<>(); // sent but not confirmed: clientId -> text
+        transient long id, checked, checkedEdit;
+        transient MlsGroup live;
+    }
+
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().registerTypeAdapter(byte[].class, new TypeAdapter<byte[]>() {
+        @Override public void write(JsonWriter out, byte[] v) throws IOException { if (v == null) out.nullValue(); else out.value(Base64.getEncoder().encodeToString(v)); }
+        @Override public byte[] read(JsonReader in) throws IOException {
+            if (in.peek() == com.google.gson.stream.JsonToken.NULL) { in.nextNull(); return null; }
+            return Base64.getDecoder().decode(in.nextString());
+        }
+    }).create();
+
+    private DeviceData() {}
+
+    /** Null when there is no such file; throws when it is damaged. */
+    static <T> T load(SecretFiles files, String name, Class<T> type) {
+        byte[] raw = files.read(name);
+        if (raw == null) return null;
+        try { return GSON.fromJson(new String(raw, StandardCharsets.UTF_8), type); }
+        catch (RuntimeException e) { throw new E2eeException("An encrypted file is damaged", e); }
+    }
+
+    static void save(SecretFiles files, String name, Object value) { files.write(name, GSON.toJson(value).getBytes(StandardCharsets.UTF_8)); }
+}

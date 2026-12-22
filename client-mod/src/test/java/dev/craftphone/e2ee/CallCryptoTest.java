@@ -19,7 +19,7 @@ class CallCryptoTest {
         MlsKeys.Package p = MlsKeys.newPackage(bob);
         MlsGroup.Commit c = MlsGroup.create(new byte[]{1}, alice).commit(List.of(p.publicBytes()), List.of());
         a = c.next();
-        b = MlsGroup.join(c.welcome(), bob, List.of(p));
+        b = MlsGroup.join(c.welcome(), bob, p);
     }
 
     private CallCrypto call(MlsGroup g, String id) { CallCrypto c = new CallCrypto(() -> now); c.update(new CallKeys(g, 1, id)); return c; }
@@ -71,7 +71,7 @@ class CallCryptoTest {
         byte[] before = ca.seal(1, OPUS);
         MlsKeys.Package p = MlsKeys.newPackage(carol);
         MlsGroup.Commit add = a.commit(List.of(p.publicBytes()), List.of());
-        CallCrypto cc = call(MlsGroup.join(add.welcome(), carol, List.of(p)), "42");
+        CallCrypto cc = call(MlsGroup.join(add.welcome(), carol, p), "42");
         ca.update(new CallKeys(add.next(), 1, "42"));
         cb.update(new CallKeys(b.apply(add.message()), 1, "42"));
         assertNull(cc.open(1, 1, before), "a new member cannot hear what was said before");
