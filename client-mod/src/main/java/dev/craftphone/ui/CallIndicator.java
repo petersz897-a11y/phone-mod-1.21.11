@@ -1,7 +1,6 @@
 package dev.craftphone.ui;
 
 import dev.craftphone.os.PhoneOS;
-import dev.craftphone.voice.AudioEngine;
 import dev.craftphone.voice.CallManager;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.MinecraftClient;
@@ -19,17 +18,17 @@ public final class CallIndicator implements HudElement {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.currentScreen instanceof PhoneScreen) return;
         var font = mc.textRenderer;
-        AudioEngine e = cm.engine();
+        boolean mic = cm.engine() != null || cm.audioRoute() == dev.craftphone.video.AudioRoute.SVC_GROUP;
         String text = switch (cm.state()) {
             case INCOMING -> "Incoming call - press " + dev.craftphone.CraftPhoneClient.toggleKey().getBoundKeyLocalizedText().getString();
             case OUTGOING -> "Calling...";
             default -> "Call " + CallScreen.duration(System.currentTimeMillis() - cm.joinedAt())
-                    + (e == null ? "" : "  " + dev.craftphone.voice.PushToTalk.label(dev.craftphone.voice.PushToTalk.micState(cm)));
+                    + (!mic ? "" : "  " + dev.craftphone.voice.PushToTalk.label(dev.craftphone.voice.PushToTalk.micState(cm)));
         };
         int w = font.getWidth(text) + 18, x = 6, y = 6;
         boolean blink = cm.state() == CallManager.State.INCOMING && (System.currentTimeMillis() / 500) % 2 == 0;
         Gfx.round(ctx, x, y, w, 13, 6, blink ? 0xE030D158 : 0xD0101418);
-        int dot = cm.state() == CallManager.State.IN_CALL && e != null ? dev.craftphone.voice.PushToTalk.color(dev.craftphone.voice.PushToTalk.micState(cm)) : 0xFF30D158;
+        int dot = cm.state() == CallManager.State.IN_CALL && mic ? dev.craftphone.voice.PushToTalk.color(dev.craftphone.voice.PushToTalk.micState(cm)) : 0xFF30D158;
         Gfx.circle(ctx, x + 7, y + 6, 3, dot); // microphone state: green talking, grey idle, red muted, orange no mic
         ctx.drawText(font, text, x + 13, y + 3, 0xFFFFFFFF, false);
     }

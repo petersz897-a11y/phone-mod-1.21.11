@@ -16,6 +16,13 @@ fabricApi {
     }
 }
 
+repositories {
+    maven { url = 'https://maven.maxhenkel.de/repository/public'; content { includeGroup 'de.maxhenkel.voicechat' } }
+    maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven'; content { includeGroup 'maven.modrinth' } }
+}
+
+configurations { svcRuntime }
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
@@ -35,6 +42,14 @@ dependencies {
         include "dev.onvoid.webrtc:webrtc-java:${project.webrtc_version}:${platform.strip()}"
     }
     testRuntimeOnly "dev.onvoid.webrtc:webrtc-java:${project.webrtc_version}:windows-x86_64"
+
+    // Simple Voice Chat integration: compiled against the official API only, never bundled. 2.6.0 is the oldest API
+    // with everything used here (group builder, connection events); newer SVC versions are API-compatible.
+    compileOnly "de.maxhenkel.voicechat:voicechat-api:${project.voicechat_api_version}"
+    // The real Simple Voice Chat mod, only for -PwithSvc dev/test runs (downloaded, never redistributed). It is added
+    // as a production jar through -Dfabric.addMods so Fabric Loader remaps it at runtime: it was built with a newer
+    // Loom than ours, which can't remap it at build time.
+    svcRuntime("maven.modrinth:simple-voice-chat:fabric-${project.voicechat_version}") { transitive = false }
 
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -70,6 +85,28 @@ tasks.matching { it.name == 'runClientGameTest' }.configureEach {
         jvmArgs '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
     }
 }
+
+// -PwithSvc: run the client (and the two-client test's second client, which copies these JVM arguments) with Simple Voice Chat.
+if (project.hasProperty('withSvc')) {
+    tasks.matching { it.name in ['runClient', 'runClientGameTest'] }.configureEach {
+        def svc = configurations.svcRuntime
+        inputs.files(svc)
+        doFirst {
+            jvmArgs "-Dfabric.addMods=${svc.singleFile.absolutePath}"
+            // Simple Voice Chat config for test clients (copied to the second client's folder by the test): microphone
+            // muted (voice activation + muted), voice chat volume 0 so nothing plays aloud, onboarding done (no screen).
+            // The dedicated-server test uses UDP port 24506 for voice.
+            if (name == 'runClientGameTest') {
+                def cfg = file('build/run/clientGameTest/config/voicechat')
+                cfg.mkdirs() // config_version=1, or voice chat's migration resets onboarding_finished
+                new File(cfg, 'voicechat-client.properties').text = 'config_version=1\nonboarding_finished=true\nmicrophone_activation_type=VOICE\nmuted=true\nvoice_chat_volume=0.0\n'
+                new File(cfg, 'voicechat-server.properties').text = 'port=24506\n'
+            }
+        }
+    }
+}
+// -PskipVideo: leave out the video-call checks (they open webcams).
+tasks.matching { it.name == 'runClientGameTest' }.configureEach { if (project.hasProperty('skipVideo')) jvmArgs '-Dcraftphone.skipVideo=true' }
 
 tasks.register('dist', Copy) {
     dependsOn remapJar

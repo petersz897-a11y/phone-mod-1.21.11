@@ -37,6 +37,8 @@ final class TwoClientCheck {
         this.ctx = ctx; this.base = base; this.check = check; this.log = log;
     }
 
+    private long bIdSeen;
+
     private DiscoverApp discover() { return (DiscoverApp) PhoneOS.get().currentApp(); }
 
     void run() throws Exception {
@@ -64,6 +66,7 @@ final class TwoClientCheck {
                 String bIdText = sync.await(ctx, "b-ready", 4000);
                 check.accept(bIdText != null, "client B started, registered and is in its own world");
                 long bId = Long.parseLong(bIdText.strip());
+                bIdSeen = bId;
 
                 // Discover B from a different server, through the CraftPhone backend.
                 TwoClients.openPhone(ctx, "discover", null);
@@ -107,12 +110,21 @@ final class TwoClientCheck {
                 check.accept(sync.await(ctx, "b-in-call", 1500) != null, "B answered A's call");
                 check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL, 200), "A is in the call with B");
                 ctx.waitTicks(40);
+                // Different servers: the call stays on the CraftPhone relay even though A's server has Simple Voice Chat.
+                check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE,
+                        "A and B on different servers: A's call audio uses the CraftPhone relay");
+                if (SvcCheck.active()) {
+                    check.accept(Boolean.TRUE.equals(ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.serverSvc())), "A's own server: companion with Simple Voice Chat");
+                    String why = ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.detail());
+                    check.accept(why.contains("not on this server"), "companion keeps the relay because B is elsewhere: '" + why + "'");
+                }
                 ctx.runOnClient(c -> PhoneOS.get().calls().hangUp());
                 check.accept(TwoClients.waitFor(ctx, () -> !PhoneOS.get().calls().active(), 100), "A hung up");
                 ctx.setScreen(() -> null);
 
                 // Video calls: synthetic pattern, group of three, then the real webcams.
-                new VideoCallCheck(ctx, sync, check, log).runA(bId, base);
+                if (!Boolean.getBoolean("craftphone.skipVideo")) new VideoCallCheck(ctx, sync, check, log).runA(bId, base);
+                else log.accept("SKIP video calls (-Dcraftphone.skipVideo)");
 
                 // Status changes are seen by friends.
                 TwoClients.patchMe(ctx, "{\"status\":\"busy\"}");
@@ -143,16 +155,38 @@ final class TwoClientCheck {
                 });
                 ctx.waitTicks(40);
                 ctx.takeScreenshot("craftphone-two-a-05-sees-b-holding-phone");
+                if (SvcCheck.active()) new SvcCheck(ctx, sync, check, log).runA("lan", sp.getServer(), bId);
                 sync.put("a-done", "1");
-                String bResult = sync.await(ctx, "b-result", 1200);
-                check.accept(bResult != null && bResult.startsWith("PASS"), "client B's own checks: " + bResult);
             }
+            if (SvcCheck.active()) dedicatedServer(sync, bIdSeen);
+            String bResult = sync.await(ctx, "b-result", 2400);
+            check.accept(bResult != null && bResult.startsWith("PASS"), "client B's own checks: " + bResult);
         } finally {
             if (!b.waitFor(90, TimeUnit.SECONDS)) b.destroy();
             ctx.runOnClient(c -> { PhoneOS.get().calls().setTestSource(null); PhoneOS.get().backend().logout(); });
             ctx.setScreen(() -> null);
         }
         log.accept("two-client checks done");
+    }
+
+    /** A real dedicated server (in this JVM) with Simple Voice Chat + the companion; A and B both connect over the network. */
+    private void dedicatedServer(TwoClients.Sync sync, long bId) throws java.io.IOException {
+        int port;
+        try (ServerSocket s = new ServerSocket(0)) { port = s.getLocalPort(); }
+        java.util.Properties props = new java.util.Properties();
+        props.setProperty("online-mode", "false"); // dev accounts
+        props.setProperty("server-port", String.valueOf(port));
+        props.setProperty("max-players", "4"); // the test server defaults to one slot
+        try (net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext ds = ctx.worldBuilder().createServer(props);
+             net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection conn = ds.connect()) {
+            conn.getClientWorld().waitForChunksRender();
+            check.accept(ds.computeOnServer(s -> s instanceof net.minecraft.server.dedicated.MinecraftDedicatedServer), "dedicated server running on port " + port + ", A connected");
+            sync.put("a-ded", String.valueOf(port));
+            check.accept(sync.await(ctx, "b-ded-joined", 3000) != null, "B connected to the dedicated server");
+            new SvcCheck(ctx, sync, check, log).runA("dedicated", ds, bId);
+            sync.put("a-ded-done", "1");
+            sync.await(ctx, "b-ded-left", 1200);
+        }
     }
 
     /** The chat with B is open on A's phone, so the reply shows there instead of as a notification: read the conversation. */

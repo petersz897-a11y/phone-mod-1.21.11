@@ -45,6 +45,7 @@ public final class CraftPhoneCommon implements ModInitializer {
         PHONE = Registry.register(Registries.ITEM, PHONE_KEY, new Item(new Item.Settings().registryKey(PHONE_KEY).maxCount(1)));
         PayloadTypeRegistry.playC2S().register(HeldC2S.ID, HeldC2S.CODEC);
         PayloadTypeRegistry.playS2C().register(HeldS2C.ID, HeldS2C.CODEC);
+        dev.craftphone.svc.CallRouter.registerPayloads();
         // Test hook: lets the client game test run a world whose server behaves as if the companion were absent.
         if (Boolean.getBoolean("craftphone.companion.disabled")) { LOG.info("[CraftPhone] Server companion disabled"); return; }
         ServerPlayNetworking.registerGlobalReceiver(HeldC2S.ID, (payload, ctx) -> {
@@ -61,6 +62,7 @@ public final class CraftPhoneCommon implements ModInitializer {
             if (HELD.remove(h.player.getUuid()) != null) broadcast(server, new HeldS2C(h.player.getUuid(), false, false));
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> HELD.clear()); // singleplayer worlds share the JVM
+        dev.craftphone.svc.CallRouter.initServer(); // call audio in a Simple Voice Chat group when everyone is here
         LOG.info("[CraftPhone] Server companion active: phone item and held-phone relay");
     }
 
