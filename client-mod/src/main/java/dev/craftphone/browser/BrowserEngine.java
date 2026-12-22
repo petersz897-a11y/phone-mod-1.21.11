@@ -341,7 +341,7 @@ public final class BrowserEngine {
     void ensure(WebTab t, int w, int h) {
         lastDrawn = System.currentTimeMillis();
         touch();
-        if (state == State.OFF) start();
+        if (state == State.OFF && playerIsUsingPhone()) start(); // not from the held phone's screen alone (e.g. while a world closes)
         if (state != State.READY) return;
         if (!t.live) {
             JsonObject o = cmd("create", t);
@@ -365,6 +365,11 @@ public final class BrowserEngine {
             o.addProperty("h", h);
             write(o);
         }
+    }
+
+    private static boolean playerIsUsingPhone() {
+        var screen = net.minecraft.client.MinecraftClient.getInstance().currentScreen;
+        return screen instanceof dev.craftphone.ui.PhoneScreen || screen instanceof BrowserFullScreen;
     }
 
     public void navigate(WebTab t, String url) {
