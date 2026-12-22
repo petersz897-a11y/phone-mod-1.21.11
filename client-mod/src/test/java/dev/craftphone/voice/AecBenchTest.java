@@ -36,32 +36,8 @@ class AecBenchTest {
         return s;
     }
 
-    /** The canceller as shipped before: reference = the call's own sound, handed over by the speaker thread. */
-    static AecSimulation.Chain before() {
-        EchoCanceller aec = new EchoCanceller();
-        return new AecSimulation.Chain() {
-            public void loopback(short[] mono, long t) { }
-            public void ownSound(short[] f, long t) { aec.playback(f); }
-            public void mic(short[] f, long t) { aec.process(f, true); }
-        };
-    }
-
-    static AecSimulation.Chain webrtc(boolean loopback, boolean noise, boolean gain) {
-        EchoReference ref = new EchoReference();
-        EchoReference.Clock mic = new EchoReference.Clock(), own = new EchoReference.Clock();
-        WebRtcProcessor p = new WebRtcProcessor(true, noise, gain);
-        short[] r = new short[AudioEngine.FRAME];
-        return new AecSimulation.Chain() {
-            public void loopback(short[] mono, long t) { if (loopback) ref.write(mono, 1, mono.length, t); }
-            public void ownSound(short[] f, long t) { if (!loopback) ref.write(f, 1, f.length, own.tick(t, 20_000_000) + 80_000_000); }
-            public void mic(short[] f, long t) { ref.read(r, mic.tick(t, 20_000_000)); p.process(f, r); }
-        };
-    }
-
-    private static AecSimulation.Chain chain(int i) {
-        return switch (i) { case 0 -> before(); case 1 -> webrtc(false, false, false); case 2 -> webrtc(true, false, false); default -> webrtc(true, true, true); };
-    }
-    private static final String[] NAMES = {"old Java, call sound", "WebRTC, call sound", "WebRTC, loopback", "WebRTC, loopback +NS+AGC"};
+    private static final String[] NAMES = {"Java, call sound", "Java, loopback", "WebRTC, call sound", "WebRTC, loopback", "WebRTC, loopback +NS", "WebRTC, loopback +NS+AGC"};
+    private static AecSimulation.Chain chain(int i) { return new AecSimulation.Processor(i > 1, i == 1 || i > 2, true, i > 3, i > 4); }
 
     @Test void table() {
         if (!RtcSupport.available()) throw new IllegalStateException(RtcSupport.error());
@@ -82,12 +58,6 @@ class AecBenchTest {
             alone.call = new float[AecSimulation.LOOP];
             alone.run(20, chain(i)); // the same voice through the same processing, nothing playing
             line.append(" | double talk ").append(compare(s.out, alone.out, 9, 16));
-            for (double to : new double[]{0.150, 0.010}) {
-                AecSimulation j = simulation(far, near);
-                j.ppm = 80; j.jumpAt = 10.0; j.latency = to > 0.1 ? 0.030 : 0.130; j.latencyAfter = to;
-                j.run(16, chain(i));
-                line.append(String.format(Locale.ROOT, " | jump %.0f->%.0f ms: realigned in %d ms", j.latency * 1000, to * 1000, j.realignMs(10.0)));
-            }
             System.out.println(line);
         }
     }
@@ -121,45 +91,23 @@ class AecBenchTest {
         });
     }
 
-    @Test void diagnose() {
-        RtcSupport.available();
+    @Test void jumps() {
         float[] far = speech("far.wav", 1), near = speech("near.wav", 8);
-        for (double ppm : new double[]{0, 80}) for (double lat : new double[]{0.03, 0.0}) for (boolean game : new boolean[]{true}) for (int c = 2; c < 3; c++) {
-            AecSimulation s = simulation(far, near);
-            s.ppm = ppm; s.gameOn = game; s.latency = lat;
-            if (game) s.call = new float[AecSimulation.LOOP];
-            s.run(30, chain(c));
-            System.out.printf(Locale.ROOT, "DIAG %s %s ppm %.0f lat %.2f: ERLE %.1f, echo %.1f -> %.1f; 5s steps", NAMES[c], game ? "GAME ONLY" : "call only", ppm, lat, s.erle(5, 30), s.level(s.echoE, 5, 30), s.level(s.outE, 5, 30));
-            for (int t = 0; t < 30; t += 5) System.out.printf(Locale.ROOT, " %.1f", s.erle(t, t + 5));
-            System.out.println();
-        }
-    }
-
-    @Test void freshInstanceAfterJump() {
-        RtcSupport.available();
-        float[] far = speech("far.wav", 1), near = speech("near.wav", 8);
-        for (double at : new double[]{10, 12.3, 15.1, 17.7}) for (double[] j : new double[][]{{0.03, 0.15}, {0.13, 0.01}}) {
-            StringBuilder l = new StringBuilder(String.format(Locale.ROOT, "FRESH at %.1f %.0f->%.0f:", at, j[0] * 1000, j[1] * 1000));
-            for (int wait : new int[]{-1, 0, 10, 15}) {
-                AecSimulation s = simulation(far, near);
-                s.ppm = 80; s.jumpAt = at; s.latency = j[0]; s.latencyAfter = j[1];
-                AecSimulation.Chain[] c = {webrtc(true, false, false)};
-                EchoReference ref = new EchoReference();
-                EchoReference.Clock mic = new EchoReference.Clock();
-                WebRtcProcessor[] p = {new WebRtcProcessor(true, false, false)};
-                short[] r = new short[AudioEngine.FRAME];
-                int[] n = {0};
-                s.run(at + 5, new AecSimulation.Chain() {
-                    public void loopback(short[] m, long t) { ref.write(m, 1, m.length, t); }
-                    public void ownSound(short[] f, long t) { }
-                    public void mic(short[] f, long t) {
-                        if (wait >= 0 && n[0]++ == (int) (at * 50) + wait) { p[0].close(); p[0] = new WebRtcProcessor(true, false, false); }
-                        ref.read(r, mic.tick(t, 20_000_000)); p[0].process(f, r);
-                    }
-                });
-                l.append(String.format(Locale.ROOT, "  reset after %d ms: %d ms", wait * 20, s.realignMs(at)));
-            }
-            System.out.println(l);
+        for (int i = 0; i < 4; i++) for (boolean game : new boolean[]{false, true}) {
+            int worst = 0, sum = 0, n = 0, quick = 0;
+            StringBuilder l = new StringBuilder();
+            for (double[] j : new double[][]{{0.03, 0.15}, {0.13, 0.01}, {0.05, 0.07}, {0.02, 0.30}})
+                for (double at : new double[]{8.5, 10, 12.3, 13.7, 15.1, 17.7, 19.2}) {
+                    AecSimulation s = simulation(far, near), steady = simulation(far, near);
+                    s.gameOn = steady.gameOn = game; s.ppm = steady.ppm = 80; s.jumpAt = at; s.latency = j[0]; s.latencyAfter = steady.latency = steady.latencyAfter = j[1];
+                    s.run(at + 3.2, chain(i));
+                    steady.run(at + 3.2, chain(i));
+                    int ms = s.realignMs(at, steady);
+                    worst = Math.max(worst, ms); sum += ms; n++;
+                    if (ms < 500) quick++;
+                    l.append(' ').append(ms);
+                }
+            System.out.printf(Locale.ROOT, "JUMP %-20s %s: %d of %d under 500 ms, mean %d ms, worst %d ms:%s%n", NAMES[i], game ? "call+game" : "call     ", quick, n, sum / n, worst, l);
         }
     }
 }

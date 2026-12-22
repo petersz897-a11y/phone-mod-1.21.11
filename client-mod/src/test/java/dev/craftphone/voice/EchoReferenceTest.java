@@ -38,7 +38,7 @@ class EchoReferenceTest {
             Random r = new Random(1);
             short[] packet = new short[480 * 2], out = new short[FRAME];
             long packets = 0;
-            double min = 9, max = -9;
+            double min = 9, max = -9, shake = 0, before = 0;
             for (long k = 1; k < 30_000; k++) { // microphone frames: 10 minutes
                 double t = k * FRAME / (RATE * (1 + ppm * 1e-6));
                 for (; (packets + 1) * 0.01 < t; packets++) { // the speaker clock is the true one here
@@ -47,10 +47,10 @@ class EchoReferenceTest {
                 }
                 long arrival = T0 + (long) (t * 1e9 + r.nextDouble() * 4e6 + (r.nextInt(500) == 0 ? 60e6 : 0)); // up to 4 ms late, sometimes 60
                 ref.read(out, clock.tick(arrival, 20_000_000));
-                if (k > 1500) { double late = lateMs(out, t); min = Math.min(min, late); max = Math.max(max, late); }
+                if (k > 1500) { double late = lateMs(out, t); min = Math.min(min, late); max = Math.max(max, late); if (k % 50 == 0) { if (before != 0) shake = Math.max(shake, Math.abs(late - before)); before = late; } }
             }
             assertEquals(0, ref.jumps(), ppm + " ppm: no jumps");
-            System.out.printf("%+.0f ppm: offset %.2f..%.2f ms over 10 minutes%n", ppm, min, max);
+            System.out.printf("%+.0f ppm: offset %.3f..%.3f ms over 10 minutes, largest change in 1 s %.4f ms, measured %.1f ppm%n", ppm, min, max, shake, ref.driftPpm());
             assertTrue(min > -2.4 && max < 2.4 && max - min < 0.4, ppm + " ppm: a small constant offset, " + min + ".." + max + " ms");
         }
     }

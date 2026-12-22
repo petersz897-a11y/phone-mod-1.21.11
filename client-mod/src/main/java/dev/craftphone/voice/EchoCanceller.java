@@ -3,42 +3,29 @@ package dev.craftphone.voice;
 import java.util.Arrays;
 
 /**
- * Acoustic echo canceller for calls on speakers: removes the other people's voices, played by the speakers and
- * picked up again by the microphone, before the microphone audio is encoded. Pure Java, no native code.
+ * Acoustic echo canceller in pure Java, used when WebRTC's native library can't load: removes what the speakers played
+ * and the microphone picked up again. {@link EchoAligner} keeps the reference in step with the echo.
  *
  * <ul>
  *   <li>Linear canceller: partitioned-block frequency-domain adaptive filter, 256-sample blocks x 32 partitions
  *       (170 ms of room echo at 48 kHz).</li>
  *   <li>Two filters: a background one that always adapts and a foreground one that only takes the background's
  *       coefficients once they are clearly better, so talking over each other can't wreck a converged filter.</li>
- *   <li>Bulk delay estimator (block-energy correlation, up to 0.5 s), so sound-card latency beyond the filter's
- *       170 ms still lands inside it.</li>
  *   <li>Residual echo suppressor: attenuates what is left only when the output is mostly leftover echo.</li>
  * </ul>
- * Echo of sounds this mod does not play (Minecraft itself, music, other apps) cannot be removed.
- * Threads: {@link #playback} is called by the speaker thread, {@link #process} by the microphone thread.
+ * Microphone thread only.
  */
 final class EchoCanceller {
     static final int B = 256, N = 2 * B, BINS = B + 1, PARTS = 32;
     private static final int FRAME = AudioEngine.FRAME;
-    private static final int MAX_LAG = 96, WINDOW = 300, HIST = 512, ESTIMATE_EVERY = 24;
     private static final double MU = 0.5, REG = PARTS * N * 1e-6, MIN_GAIN = 0.05, MAX_LEAK = 0.3, SILENT = B * 1e-8;
 
-    // ---- reference FIFO: what the speaker thread wrote, consumed in step with the microphone ----
-    private final float[] fifo = new float[AudioEngine.RATE];
-    private int fifoHead, fifoCount;
-    private boolean primed;
-
-    // ---- capture side (microphone thread only) ----
     private final float[] in = new float[B], ref = new float[B];
     private int inCount;
     private final float[] out = new float[B + FRAME];
     private int outCount = B; // one block of latency, so a whole frame is always ready
 
-    private final float[][] refHist = new float[HIST][B];
-    private final double[] refEnergy = new double[HIST], micEnergy = new double[HIST];
-    private long blocks;
-    private int delay, lastCandidate = -100;
+    private int blocks;
 
     private final double[][] xRe = new double[PARTS][BINS], xIm = new double[PARTS][BINS];
     private final double[][] wfRe = new double[PARTS][BINS], wfIm = new double[PARTS][BINS];
@@ -50,56 +37,16 @@ final class EchoCanceller {
     private final Fft fft = new Fft(N);
     private double sF, sB, leak = MAX_LEAK, gain = 1;
 
-    /** Speaker thread: the exact samples just handed to the sound card. */
-    void playback(short[] pcm) {
-        synchronized (fifo) {
-            for (short v : pcm) {
-                if (fifoCount == fifo.length) { fifoHead = (fifoHead + 1) % fifo.length; fifoCount--; }
-                fifo[(fifoHead + fifoCount) % fifo.length] = v / 32768f;
-                fifoCount++;
-            }
+    /** Removes the echo of {@code reference} (what the speakers played, already aligned) from the microphone frame. */
+    void process(short[] reference, short[] frame) {
+        for (int i = 0; i < frame.length; i++) {
+            ref[inCount] = reference[i] / 32768f;
+            in[inCount++] = frame[i] / 32768f;
+            if (inCount == B) { cancel(ref); inCount = 0; }
         }
-    }
-
-    /** Microphone thread: runs the canceller on one frame; replaces it with the echo-free audio when {@code apply}. */
-    void process(short[] frame, boolean apply) {
-        for (short v : frame) {
-            in[inCount++] = v / 32768f;
-            if (inCount == B) { processBlock(); inCount = 0; }
-        }
-        if (apply) {
-            for (int i = 0; i < frame.length; i++) frame[i] = (short) Math.max(-32768, Math.min(32767, Math.round(out[i] * 32768f)));
-        }
+        for (int i = 0; i < frame.length; i++) frame[i] = (short) Math.max(-32768, Math.min(32767, Math.round(out[i] * 32768f)));
         System.arraycopy(out, frame.length, out, 0, outCount - frame.length);
         outCount -= frame.length;
-    }
-
-    /** Current bulk delay in 256-sample blocks (for tests and diagnostics). */
-    int delayBlocks() { return delay; }
-
-    private void popRef() {
-        synchronized (fifo) {
-            // Keep the FIFO short: the speaker plays a sample ~60-80 ms after it is written, so the reference must not
-            // lag further behind than that or the echo would arrive before its reference.
-            if (fifoCount > 4 * FRAME) { int drop = fifoCount - 2 * FRAME; fifoHead = (fifoHead + drop) % fifo.length; fifoCount -= drop; }
-            if (!primed && fifoCount >= 2 * FRAME) primed = true;
-            if (!primed || fifoCount < B) { primed = false; Arrays.fill(ref, 0); return; } // underrun: delay estimator re-aligns
-            for (int i = 0; i < B; i++) ref[i] = fifo[(fifoHead + i) % fifo.length];
-            fifoHead = (fifoHead + B) % fifo.length;
-            fifoCount -= B;
-        }
-    }
-
-    private void processBlock() {
-        popRef();
-        int slot = (int) (blocks % HIST);
-        System.arraycopy(ref, 0, refHist[slot], 0, B);
-        refEnergy[slot] = logEnergy(ref);
-        micEnergy[slot] = logEnergy(in);
-        blocks++;
-        if (blocks % ESTIMATE_EVERY == 0 && blocks >= WINDOW + MAX_LAG) estimateDelay();
-        long src = blocks - 1 - delay;
-        cancel(src >= 0 ? refHist[(int) (src % HIST)] : new float[B]);
     }
 
     // ---- linear canceller ----
@@ -139,7 +86,7 @@ final class EchoCanceller {
                 wi[k] += s * (xr[k] * im[k] - xi[k] * re[k]);
             }
         }
-        int c = (int) (blocks % PARTS);
+        int c = blocks++ % PARTS;
         constrain(wbRe[c], wbIm[c]);
 
         // foreground takes the background when it is clearly better; background is reset when it diverged (double talk)
@@ -193,52 +140,6 @@ final class EchoCanceller {
 
     private static void copy(double[][] ar, double[][] ai, double[][] br, double[][] bi) {
         for (int m = 0; m < PARTS; m++) { System.arraycopy(ar[m], 0, br[m], 0, BINS); System.arraycopy(ai[m], 0, bi[m], 0, BINS); }
-    }
-
-    private void resetFilters() {
-        for (int m = 0; m < PARTS; m++) {
-            Arrays.fill(wfRe[m], 0); Arrays.fill(wfIm[m], 0); Arrays.fill(wbRe[m], 0); Arrays.fill(wbIm[m], 0);
-            Arrays.fill(xRe[m], 0); Arrays.fill(xIm[m], 0);
-        }
-        Arrays.fill(prevX, 0);
-        sF = sB = 0;
-        leak = MAX_LEAK;
-    }
-
-    // ---- bulk delay estimation ----
-    private static double logEnergy(float[] b) {
-        double e = 0;
-        for (float v : b) e += v * v;
-        return Math.log(e / b.length + 1e-9);
-    }
-
-    /** Correlates microphone and reference block-energy envelopes over the last 1.6 s to find where the echo sits. */
-    private void estimateDelay() {
-        long now = blocks - 1;
-        double rm = 0, rv = 0;
-        int span = WINDOW + MAX_LAG;
-        for (int t = 0; t < span; t++) rm += refEnergy[(int) ((now - t) % HIST)];
-        rm /= span;
-        for (int t = 0; t < span; t++) { double d = refEnergy[(int) ((now - t) % HIST)] - rm; rv += d * d; }
-        if (rv / span < 1.0) return; // the others were mostly silent: nothing to align on
-        double best = -1;
-        int bestLag = -1;
-        for (int lag = 0; lag <= MAX_LAG; lag++) {
-            double sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
-            for (int t = 0; t < WINDOW; t++) {
-                double a = micEnergy[(int) ((now - t) % HIST)], b = refEnergy[(int) ((now - t - lag) % HIST)];
-                sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b;
-            }
-            double cov = sab - sa * sb / WINDOW, va = saa - sa * sa / WINDOW, vb = sbb - sb * sb / WINDOW;
-            if (va <= 0 || vb <= 0) continue;
-            double corr = cov / Math.sqrt(va * vb);
-            if (corr > best) { best = corr; bestLag = lag; }
-        }
-        if (best > 0.5 && Math.abs(bestLag - lastCandidate) <= 1) {
-            int rel = bestLag - delay;
-            if (rel < 1 || rel > PARTS - 8) { delay = Math.max(0, bestLag - 3); resetFilters(); }
-        }
-        lastCandidate = best > 0.5 ? bestLag : -100;
     }
 
     /** In-place iterative radix-2 complex FFT. */

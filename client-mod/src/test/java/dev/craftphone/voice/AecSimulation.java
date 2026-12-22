@@ -9,11 +9,32 @@ import java.util.Random;
  */
 final class AecSimulation {
     static final int RATE = AudioEngine.RATE, FRAME = AudioEngine.FRAME, LOOP = 60 * RATE;
+    private static final java.util.Map<Long, float[]> ECHOES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final long T0 = 5_000_000_000L;
     private static final double CAPTURE_LATENCY = 0.040, PLAY_BUFFER = 0.080;
 
     /** The device under test. ownSound: the call frame as the speaker thread writes it (80 ms before it is heard). */
     interface Chain { void loopback(short[] mono, long startNanos); void ownSound(short[] frame, long writtenNanos); void mic(short[] frame, long arrivedNanos); }
+
+    /** The production class on simulated devices. */
+    static final class Processor extends VoiceProcessor implements Chain {
+        final boolean webrtc, loopback, echo, noise, gain;
+        Processor(boolean webrtc, boolean loopback, boolean echo, boolean noise, boolean gain) {
+            super(null);
+            this.webrtc = webrtc; this.loopback = loopback; this.echo = echo; this.noise = noise; this.gain = gain;
+        }
+        @Override boolean webRtcAvailable() { return webrtc && dev.craftphone.video.RtcSupport.available(); }
+        @Override LoopbackCapture openLoopback() { return null; }
+        @Override boolean loopbackActive() { return loopback; }
+        @Override public void loopback(short[] mono, long t) {
+            if (!loopback) return;
+            short[] stereo = new short[mono.length * 2];
+            for (int i = 0; i < stereo.length; i++) stereo[i] = mono[i / 2];
+            played(stereo, mono.length, t);
+        }
+        @Override public void ownSound(short[] f, long t) { playback(f, t); }
+        @Override public void mic(short[] f, long t) { process(f, t, echo, noise, gain); }
+    }
 
     float[] call = new float[LOOP], game = new float[LOOP], near = new float[LOOP];
     double ppm = 0, nearFrom = 1e9, nearTo = 1e9, jumpAt = 1e9, latency = 0.030, latencyAfter = 0.030, noise = 3e-4;
@@ -50,7 +71,8 @@ final class AecSimulation {
     void run(double seconds, Chain chain) {
         float[] speaker = new float[LOOP], echo;
         for (int i = 0; i < LOOP; i++) speaker[i] = Math.max(-1, Math.min(1, call[i] + (gameOn ? game[i] : 0)));
-        echo = echoOn ? convolveLooped(speaker, room) : new float[LOOP];
+        long key = java.util.Arrays.hashCode(speaker) * 31L + java.util.Arrays.hashCode(room);
+        echo = echoOn ? ECHOES.computeIfAbsent(key, k -> convolveLooped(speaker, room)) : new float[LOOP];
         int frames = (int) (seconds * RATE * (1 + ppm * 1e-6) / FRAME);
         echoE = new double[frames];
         outE = new double[frames];
@@ -101,15 +123,20 @@ final class AecSimulation {
         return 10 * Math.log10(o / Math.max(1, n) / FRAME + 1e-12);
     }
 
-    /** Milliseconds after {@code from} until the echo stays at least 20 dB down (100 ms windows, for the next 2 s). */
-    int realignMs(double from) {
-        int start = (int) (from * 50), last = start;
-        for (int m = start; m < start + 125 && m + 5 <= outE.length; m++) {
-            double e = 0, o = 0;
-            for (int k = m; k < m + 5; k++) { e += echoE[k]; o += outE[k]; }
-            if (e / (5 * FRAME) > 1e-5 && o > e / 100) last = m + 5;
+    /**
+     * How long the echo was let through after the jump: milliseconds in which something audible played, up to the last
+     * 100 ms window whose echo was neither 20 dB down, nor below -50 dBFS, nor as low (within 6 dB) as in the same run
+     * without the jump. Looks at 3 s after the jump.
+     */
+    int realignMs(double from, AecSimulation steady) {
+        int start = (int) (from * 50), heard = 0, last = 0;
+        for (int m = start; m < start + 150 && m + 5 <= outE.length; m++) {
+            if (echoE[m] / FRAME > 1e-5) heard++;
+            double e = 0, o = 0, s = 0;
+            for (int k = m; k < m + 5; k++) { e += echoE[k]; o += outE[k]; s += steady.outE[k]; }
+            if (o > Math.max(Math.max(e / 100, 1e-5 * 5 * FRAME), 4 * s)) last = heard;
         }
-        return (last - start) * 20;
+        return last * 20;
     }
 
     private static double interpolate(float[] x, double at) { // 16-tap windowed sinc: far more exact than what is tested

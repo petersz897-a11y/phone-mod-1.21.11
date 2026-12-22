@@ -211,7 +211,7 @@ public final class LoopbackCapture implements AutoCloseable {
                     call(p.getValue(), 2);
                 }
             } finally { call(all, 2); }
-            return defaultDevice(); // unplugged: the call plays on the default device too (AudioEngine.find)
+            throw new AudioException("the chosen speaker is not connected");
         }
 
         @Override public void close() {

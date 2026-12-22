@@ -219,7 +219,7 @@ public final class SettingsApp extends PhoneApp {
             if (os.calls().active()) { message = "Finish your call first."; return; }
             dev.craftphone.voice.AudioEngine[] self = new dev.craftphone.voice.AudioEngine[1];
             // Loopback: your encoded voice is decoded and played back locally. Nothing leaves this computer.
-            self[0] = new dev.craftphone.voice.AudioEngine(new dev.craftphone.voice.AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, false, false, false),
+            self[0] = new dev.craftphone.voice.AudioEngine(new dev.craftphone.voice.AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, false, false, false, s.noiseSuppression, s.autoGain),
                     (seq, opus, len) -> self[0].receive(-1, seq, java.util.Arrays.copyOf(opus, len)), null);
             micTest = self[0];
             micTest.start();

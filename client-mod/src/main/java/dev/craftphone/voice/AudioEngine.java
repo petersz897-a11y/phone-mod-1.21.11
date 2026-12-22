@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 
 /**
- * Microphone capture -> echo canceller -> noise gate -> Opus encode -> sender, and receiver -> per-speaker jitter buffer -> Opus decode
+ * Microphone capture -> echo, noise and gain processing -> noise gate -> Opus encode -> sender, and receiver -> per-speaker jitter buffer -> Opus decode
  * -> mix -> speakers. 48 kHz mono, 20 ms frames. Runs on two daemon threads, never on Minecraft's render thread.
  * All audio lines are closed in stop().
  */
@@ -36,7 +36,8 @@ public final class AudioEngine {
 
     public interface PacketSink { void send(int seq, byte[] opus, int len); }
 
-    public record Options(String micDevice, String speakerDevice, float volume, boolean noiseGate, boolean pushToTalk, boolean echoCancellation) {}
+    public record Options(String micDevice, String speakerDevice, float volume, boolean noiseGate, boolean pushToTalk, boolean echoCancellation,
+                          boolean noiseSuppression, boolean autoGain) {}
 
     private static final class Speaker {
         final JitterBuffer buffer = new JitterBuffer();
@@ -61,7 +62,7 @@ public final class AudioEngine {
     private TargetDataLine mic;
     private SourceDataLine out;
     private Thread captureThread, playbackThread;
-    private EchoCanceller aec;
+    private volatile VoiceProcessor processor;
 
     public AudioEngine(Options options, PacketSink sink, FrameSource testSource) {
         this.options = options;
@@ -93,9 +94,10 @@ public final class AudioEngine {
         if (running) return;
         running = true;
         error = null;
-        aec = new EchoCanceller();
+        Mixer.Info speaker = find(options.speakerDevice());
+        processor = new VoiceProcessor(speaker == null || speaker.equals(AudioSystem.getMixer(null).getMixerInfo()) ? null : speaker.getName());
         try {
-            out = (SourceDataLine) AudioSystem.getMixer(find(options.speakerDevice())).getLine(new DataLine.Info(SourceDataLine.class, FORMAT));
+            out = (SourceDataLine) AudioSystem.getMixer(speaker).getLine(new DataLine.Info(SourceDataLine.class, FORMAT));
             out.open(FORMAT, FRAME_BYTES * 4);
             out.start();
         } catch (Exception e) {
@@ -112,7 +114,8 @@ public final class AudioEngine {
                 LOG.warn("[CraftPhone] {}", error);
             }
         }
-        captureThread = new Thread(this::captureLoop, "CraftPhone-Mic");
+        VoiceProcessor p = processor;
+        captureThread = new Thread(() -> { try (p) { captureLoop(p); } }, "CraftPhone-Mic"); // its native parts are closed by the thread that uses them
         playbackThread = new Thread(this::playbackLoop, "CraftPhone-Speaker");
         captureThread.setDaemon(true);
         playbackThread.setDaemon(true);
@@ -144,6 +147,8 @@ public final class AudioEngine {
     public void setPushToTalk(BooleanSupplier held) { pushToTalkHeld = held; }
     public float micLevel() { return micLevel; }
     public String error() { return error; }
+    /** Which echo canceller runs and what it removes, for the user; null while it is off. */
+    public String echoStatus() { VoiceProcessor p = processor; return running && p != null ? p.status() : null; }
     public long packetsSent() { return packetsSent; }
     public long packetsReceived() { return packetsReceived; }
     public long framesPlayed() { return framesPlayed; }
@@ -171,7 +176,7 @@ public final class AudioEngine {
     public void forget(long sender) { speakers.remove(sender); }
 
     // ---- capture ----
-    private void captureLoop() {
+    private void captureLoop(VoiceProcessor processor) {
         OpusEncoder enc;
         try {
             enc = new OpusEncoder(RATE, 1, OpusApplication.OPUS_APPLICATION_VOIP);
@@ -197,7 +202,8 @@ public final class AudioEngine {
                 got = n == FRAME_BYTES;
             } else { sleepFrame(); continue; }
             if (!got) continue;
-            aec.process(pcm, options.echoCancellation()); // always runs, so it stays converged if switched back on
+            Options o = options;
+            processor.process(pcm, System.nanoTime(), o.echoCancellation(), o.noiseSuppression(), o.autoGain());
             float rms = rms(pcm);
             micLevel = micLevel * 0.7f + Math.min(1f, rms * 4f) * 0.3f;
             boolean open = !options.noiseGate() || gate.open(rms);
@@ -246,7 +252,7 @@ public final class AudioEngine {
                 bytes[2 * i] = (byte) v;
                 bytes[2 * i + 1] = (byte) (v >> 8);
             }
-            aec.playback(played); // the echo canceller's reference: exactly what the speakers get
+            processor.playback(played, System.nanoTime());
             java.util.function.Consumer<short[]> tap = recordingTap;
             if (tap != null) tap.accept(played.clone()); // Recording Studio: the call mix, only while a consented recording runs
             if (out != null && out.isOpen()) {

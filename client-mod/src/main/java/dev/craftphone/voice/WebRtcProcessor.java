@@ -6,7 +6,7 @@ import dev.onvoid.webrtc.media.audio.AudioProcessingStreamConfig;
 
 /**
  * WebRTC's Audio Processing Module, the one browsers use: echo cancellation (AEC3), noise suppression and automatic
- * gain. It works on 10 ms frames and finds the echo's delay by itself. Create it only after
+ * gain, on 10 ms frames. Create it only after
  * {@link dev.craftphone.video.RtcSupport#available()} returned true. Microphone thread only.
  */
 final class WebRtcProcessor implements AutoCloseable {
@@ -16,13 +16,22 @@ final class WebRtcProcessor implements AutoCloseable {
     private final AudioProcessing apm = new AudioProcessing();
     private final byte[] in = new byte[HALF * 2], ref = new byte[HALF * 2], out = new byte[HALF * 2];
 
+    private boolean noise, gain;
+
     WebRtcProcessor(boolean echo, boolean noise, boolean gain) { configure(echo, noise, gain); }
+
+    /** Forgets the learned echo path; noise suppression and gain keep what they learned. */
+    void restartEcho() {
+        configure(false, noise, gain);
+        configure(true, noise, gain);
+    }
 
     /** Can be called while running; only the parts that changed start afresh. */
     void configure(boolean echo, boolean noise, boolean gain) {
+        this.noise = noise; this.gain = gain;
         AudioProcessingConfig c = new AudioProcessingConfig();
         c.echoCanceller.enabled = echo;
-        c.highPassFilter.enabled = echo || noise || gain; // below 100 Hz there is only rumble
+        c.highPassFilter.enabled = true; // below 100 Hz there is only rumble
         c.noiseSuppression.enabled = noise;
         c.noiseSuppression.level = AudioProcessingConfig.NoiseSuppression.Level.MODERATE;
         c.gainControllerDigital.enabled = gain;
