@@ -411,10 +411,14 @@ public class CallService {
     }
 
     /** The shared state of a call vanished (every replica was down longer than its TTL, or Redis lost it): close its record. */
-    private void abandon(long id) {
+    private boolean abandon(long id) {
         long now = System.currentTimeMillis();
         int n = db.sql("UPDATE calls SET status = 'ended', end_reason = 'failed', ended_at = ? WHERE id = ? AND status <> 'ended'").params(now, id).update();
         db.sql("UPDATE call_participants SET left_at = ? WHERE call_id = ? AND left_at IS NULL").params(now, id).update();
         if (n > 0) LOG.info("Call {} was abandoned and is closed as failed", id);
+        return n > 0;
     }
+
+    /** Closes the history row of a call that is not live anywhere (cleanup job). Returns true if a row was closed. */
+    public boolean closeIfAbandoned(long id) { return !isLive(id) && abandon(id); }
 }
