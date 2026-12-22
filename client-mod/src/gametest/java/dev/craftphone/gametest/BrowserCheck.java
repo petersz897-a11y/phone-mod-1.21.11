@@ -258,14 +258,16 @@ final class BrowserCheck {
 
         // download with confirmation into craftphone/downloads
         Path downloads = ctx.computeOnClient(c -> BrowserEngine.downloadsDir());
-        Files.deleteIfExists(downloads.resolve("craftphone-test.txt"));
+        // Chromium already turns the hostile "../craftphone-test.txt" into "_craftphone-test.txt"; CraftPhone keeps it inside downloads.
+        Path saved = downloads.resolve("_craftphone-test.txt");
+        if (Files.isDirectory(downloads)) try (var old = Files.list(downloads)) { for (Path f : old.toList()) Files.deleteIfExists(f); }
         ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/file"));
         check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("Download") != null, 200), "download asks for confirmation");
         ctx.takeScreenshot("browser-04-download-ask");
         check.accept(TwoClients.click(ctx, "Download"), "clicked Download");
-        check.accept(waitFor(() -> Files.exists(downloads.resolve("craftphone-test.txt")), 300), "download saved under craftphone/downloads with a safe name");
+        check.accept(waitFor(() -> Files.exists(saved), 300), "download saved under craftphone/downloads with a safe name");
         check.accept(waitFor(() -> {
-            try { return Files.size(downloads.resolve("craftphone-test.txt")) == 25 * 4000; } catch (Exception e) { return false; }
+            try { return Files.size(saved) == 25 * 4000; } catch (Exception e) { return false; }
         }, 200), "downloaded file complete (100000 bytes)");
 
         // HTTPS + a real site
