@@ -29,12 +29,14 @@ public final class PhoneCallApp extends PhoneApp {
         });
     }
 
-    private void callFriend(long userId) {
+    private void callFriend(long userId) { callFriend(userId, false); }
+
+    private void callFriend(long userId, boolean video) {
         JsonObject b = new JsonObject();
         b.addProperty("userId", userId);
         os.backend().post("/api/v1/conversations/direct", b).whenComplete((r, e) -> {
             if (e != null) { message = BackendClient.message(e); return; }
-            os.calls().start(r.getAsJsonObject().get("id").getAsLong());
+            os.calls().start(r.getAsJsonObject().get("id").getAsLong(), video);
         });
     }
 
@@ -87,7 +89,10 @@ public final class PhoneCallApp extends PhoneApp {
                 Rect r = new Rect(list.x() + 8, y, list.w() - 16, 22);
                 ui.row(r, "   " + AccountApp.str(u, "displayName"), null, null, null);
                 Gfx.circle(ui.ctx, r.x() + 8, r.cy(), 3, online ? ui.theme.success() : ui.theme.muted());
-                if (!os.calls().active()) ui.button(new Rect(r.right() - 34, r.y() + 4, 30, 14), "Call", true, () -> callFriend(id));
+                if (!os.calls().active()) {
+                    ui.button(new Rect(r.right() - 34, r.y() + 4, 30, 14), "Call", true, () -> callFriend(id));
+                    ui.button(new Rect(r.right() - 70, r.y() + 4, 33, 14), "Video", true, () -> callFriend(id, true));
+                }
                 y += 25;
                 count++;
             }

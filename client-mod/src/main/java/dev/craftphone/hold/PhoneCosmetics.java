@@ -9,8 +9,11 @@ import java.util.List;
 public final class PhoneCosmetics {
     private PhoneCosmetics() {}
 
-    /** Sizes in blocks for the first-person model; third person scales them down. */
-    public record Model(String id, String name, float width, float height, float depth, float bezel, boolean bigCamera) {}
+    /**
+     * Sizes in blocks for the first-person model; third person scales them down. Width and height fit the display's
+     * 180:380 aspect plus even bezels. radius: corner radius of the outline. rugged: bumper corners, three lenses.
+     */
+    public record Model(String id, String name, float width, float height, float depth, float bezel, float radius, boolean rugged) {}
 
     /** pattern: grayscale texture generated at runtime and tinted with the body colour. */
     public record Case(String id, String name, String pattern) {}
@@ -20,10 +23,10 @@ public final class PhoneCosmetics {
     public record Wallpaper(String id, String name, int top, int bottom) {}
 
     public static final List<Model> MODELS = List.of(
-            new Model("classic", "Classic", 0.20f, 0.40f, 0.024f, 0.012f, false),
-            new Model("slim", "Slim", 0.19f, 0.42f, 0.016f, 0.008f, false),
-            new Model("mini", "Mini", 0.17f, 0.33f, 0.024f, 0.012f, false),
-            new Model("rugged", "Rugged", 0.22f, 0.41f, 0.036f, 0.020f, true));
+            new Model("classic", "Classic", 0.20f, 0.40f, 0.024f, 0.012f, 0.026f, false),
+            new Model("slim", "Slim", 0.20f, 0.405f, 0.016f, 0.008f, 0.022f, false),
+            new Model("mini", "Mini", 0.17f, 0.332f, 0.024f, 0.012f, 0.024f, false),
+            new Model("rugged", "Rugged", 0.22f, 0.42f, 0.036f, 0.020f, 0.034f, true));
 
     public static final List<Case> CASES = List.of(
             new Case("none", "No case", "plain"),

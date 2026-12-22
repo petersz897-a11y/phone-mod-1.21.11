@@ -16,12 +16,15 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Arm;
 import net.minecraft.util.math.RotationAxis;
+import org.joml.Matrix4f;
 
 /** Third person: the phone in a player's hand (yours in F5, and others who hold one, via the companion or the backend). */
 public final class PhoneFeatureRenderer extends FeatureRenderer<PlayerEntityRenderState, PlayerEntityModel> {
     public record Holding(Arm arm, boolean local, boolean screenOn, boolean open) {}
 
     private static final float THIRD_PERSON_SCALE = 0.7f;
+    /** Pose of the last phone drawn in third person (world-aligned, camera-relative); read by the game tests. */
+    public static Matrix4f lastPose = new Matrix4f();
 
     public PhoneFeatureRenderer(FeatureRendererContext<PlayerEntityRenderState, PlayerEntityModel> context) { super(context); }
 
@@ -40,7 +43,8 @@ public final class PhoneFeatureRenderer extends FeatureRenderer<PlayerEntityRend
         if (p.getMainHandStack().isOf(CraftPhoneCommon.PHONE)) return new Holding(p.getMainArm(), false, true, false);
         if (p.getOffHandStack().isOf(CraftPhoneCommon.PHONE)) return new Holding(p.getMainArm().getOpposite(), false, true, false);
         HeldPhones.Remote r = HeldPhones.get(p.getUuid());
-        return r == null ? null : new Holding(p.getMainArm(), false, r.screenOn(), false);
+        // shortcut: the companion/backend only report "holding", not which hand; drawn in the default (off) hand. Add the hand to the payload if needed.
+        return r == null ? null : new Holding(p.getMainArm().getOpposite(), false, r.screenOn(), false);
     }
 
     @Override
@@ -50,16 +54,17 @@ public final class PhoneFeatureRenderer extends FeatureRenderer<PlayerEntityRend
         if (h == null) return;
         m.push();
         getContextModel().setArmAngle(state, h.arm(), m);
-        m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-90));
-        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180));
         boolean left = h.arm() == Arm.LEFT;
-        m.translate((left ? -1 : 1) / 16f, 0.125f, -0.625f); // where vanilla puts a held item
-        // Stand the phone up in the fist with the screen turned towards the player's face.
+        // Arm space (+Y runs down the arm to the hand): the fist is where vanilla puts a held item.
+        m.translate((left ? 1 : -1) / 16f, 0.625f, -0.125f);
+        // Stand the phone up out of the fist (the arm is raised forward) with the screen facing back along the arm,
+        // towards the player's face; others see its back and camera module.
         m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-90));
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180));
-        m.translate(0, 0.09f, 0);
+        m.translate(0, 0.07f, 0);
         m.scale(THIRD_PERSON_SCALE, THIRD_PERSON_SCALE, THIRD_PERSON_SCALE);
-        if (h.local()) HeldPhoneRenderer.drawPhone(m, q, light, PhoneOS.get().settings(), HeldPhoneController.get().snapshot());
+        lastPose = new Matrix4f(m.peek().getPositionMatrix());
+        if (h.local()) HeldPhoneRenderer.drawOwnPhone(m, q, light, false);
         else HeldPhoneRenderer.drawOtherPhone(m, q, light, h.screenOn());
         m.pop();
     }

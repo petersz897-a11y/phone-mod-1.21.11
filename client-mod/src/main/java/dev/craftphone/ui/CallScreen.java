@@ -12,6 +12,7 @@ public final class CallScreen {
 
     public void render(Ui ui, Rect s) {
         CallManager cm = os.calls();
+        if (dev.craftphone.video.VideoCalls.get().showsVideo()) { dev.craftphone.video.VideoCallView.render(ui, s, false); return; }
         JsonObject call = cm.call();
         Theme t = ui.theme;
         Gfx.vGradient(ui.ctx, s, Theme.mix(t.wallpaperTop(), 0xFF000000, 0.3f), 0xFF050608);
@@ -19,7 +20,7 @@ public final class CallScreen {
         String title = title(call);
         ui.scaledCentered(ui.trim(title, (int) ((s.w() - 20) / 1.6f)), s.cx(), s.y() + 34, 1.6f, fg);
         String sub = switch (cm.state()) {
-            case INCOMING -> "Incoming call";
+            case INCOMING -> cm.video() ? "Incoming video call" : "Incoming call";
             case OUTGOING -> "Calling...";
             case IN_CALL -> cm.audioConnected() ? duration(System.currentTimeMillis() - cm.joinedAt()) : "Connecting audio...";
             default -> "";
@@ -58,7 +59,15 @@ public final class CallScreen {
             boolean muted = cm.muted();
             round(ui, s.cx() - btn - 16, bottom, btn, muted ? 0xFFFFFFFF : Theme.alpha(0xFFFFFFFF, 0x30), muted ? "Unmute" : "Mute", cm::toggleMute);
             round(ui, s.cx() + 16, bottom, btn, t.danger(), "End", cm::hangUp);
-            if (os.settings().pushToTalk) ui.centered("Push-to-talk is on", s.cx(), bottom - 14, Theme.alpha(fg, 0x90));
+            if (cm.engine() != null) { // microphone state pill
+                var st = dev.craftphone.voice.PushToTalk.micState(cm);
+                String label = dev.craftphone.voice.PushToTalk.label(st);
+                int pw = ui.font.getWidth(label) + 16;
+                Rect pill = new Rect(s.cx() - pw / 2, bottom - 18, pw, 12);
+                Gfx.round(ui.ctx, pill, 6, Theme.alpha(0xFFFFFFFF, 0x1A));
+                Gfx.circle(ui.ctx, pill.x() + 7, pill.cy(), 3, dev.craftphone.voice.PushToTalk.color(st));
+                ui.text(label, pill.x() + 12, pill.y() + 2, fg);
+            }
         }
     }
 

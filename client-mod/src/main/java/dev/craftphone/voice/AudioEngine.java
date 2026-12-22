@@ -133,6 +133,8 @@ public final class AudioEngine {
     }
 
     public boolean running() { return running; }
+    /** Whether audio can be captured: a microphone opened, or a test source. */
+    public boolean micAvailable() { return testSource != null || mic != null; }
     public void setMuted(boolean m) { muted = m; }
     public boolean muted() { return muted; }
     public void setOptions(Options o) { options = o; }

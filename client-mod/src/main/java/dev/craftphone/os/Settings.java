@@ -21,11 +21,15 @@ public final class Settings {
     public String homeLayout = "grid"; // grid | list
     public List<String> appOrder = new ArrayList<>();
     public List<String> dock = new ArrayList<>(List.of("messages", "browser", "notes", "settings"));
+    // Home screen editing (ui/HomeLayout): grid order across pages (apps, "widget:clock", "folder:N"); empty = from appOrder.
+    public List<String> homeItems = new ArrayList<>();
+    public java.util.Map<String, List<String>> folders = new java.util.LinkedHashMap<>();
+    public java.util.Map<String, String> folderNames = new java.util.LinkedHashMap<>();
     public boolean setupComplete = false;
     public String wallpaper = "theme";
 
     // Physical phone (held in the hand)
-    public boolean heldInOffHand = false;
+    public boolean phoneInMainHand = false; // default: off hand, so the selected hotbar item stays visible and usable
     public float heldX = 0, heldY = 0, heldZ = 0, heldScale = 1f, heldTilt = 0; // position (blocks), size, rotation (degrees)
     public String phoneModel = "classic";
     public int phoneColour = 0;
@@ -39,11 +43,32 @@ public final class Settings {
     public boolean autoPutAway = true;
     public boolean phoneSounds = true;
     public boolean shareServerAddress = false; // never sent to the backend unless enabled
+    // Live screen: the real interface on the 3D phone
+    public boolean liveScreen = true;
+    public int liveScreenQuality = 2;        // 0 low 180x380, 1 medium 360x760, 2 high 540x1140 (default: same refresh cost as medium)
+    public int liveScreenFps = 30;           // texture refreshes per second (full rate during calls)
+    public boolean liveScreenAdaptive = true; // performance mode: lower the rate when the game runs slowly
+    public String thirdPersonScreen = "preview"; // blank | lock | home | public | preview
     // Calls & audio
     public String micDevice = "";
     public String speakerDevice = "";
     public int callVolume = 100; // percent, 0..200
     public boolean noiseGate = true;
     public boolean pushToTalk = false;
+    public String pushToTalkMode = "hold"; // hold | toggle
+    public boolean pushToTalkInOtherScreens = true; // also while inventories/menus are open (never while typing)
+    // Lower Minecraft's sounds during calls (runtime multiplier; the game's own volume options are never changed)
+    public boolean duckGameAudio = true;
+    public int duckIntensity = 100; // percent, scales every category level below
+    public int duckSpeedMs = 400; // ramp time
+    public java.util.Map<String, Integer> duckLevels = dev.craftphone.voice.DuckRamp.defaultLevels(); // category -> percent lowered
     public boolean echoCancellation = true;
+    // Video calls
+    public String camera = "";              // camera descriptor; "" = first camera with capture modes
+    public String videoQuality = "HD@30";   // VideoProfile id; only modes the camera really has are offered
+    public boolean videoAutoQuality = true;
+    public String videoCodec = "auto";      // auto | VP8 | VP9 | H264 | AV1
+    public boolean videoHud = true;         // small overlay while playing with the phone put away
+    public int videoHudCorner = 0;          // 0 top-left (under the call pill), 1 top-right, 2 bottom-left, 3 bottom-right
+    public boolean mirrorSelfView = true;
 }

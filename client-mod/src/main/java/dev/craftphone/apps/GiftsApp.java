@@ -30,19 +30,40 @@ public final class GiftsApp extends PhoneApp {
     private int tab; // 0 inventory, 1 history
     private JsonObject selected;
     private long recipient = -1;
-    private String sendKey, message, nextDaily;
-    private boolean sending;
+    private String sendKey, sendFor, message, nextDaily, catalogError;
+    private boolean sending, sentOk;
+    private final java.util.function.Consumer<JsonObject> events = ev -> {
+        String type = ev.get("type").getAsString();
+        if (type.equals("gift.received")) reload(); // inventory and history update while the app is open
+        else if (type.startsWith("friend.")) FriendsApp.loadFriends(null);
+    };
     private long animStart;
     private JsonObject animGift;
 
-    @Override public void onOpen() { if (os.backend().signedIn()) reload(); }
+    @Override public void onOpen() {
+        os.backend().removeListener(events);
+        os.backend().addListener(events);
+        if (os.backend().signedIn()) reload();
+    }
+
+    @Override public void onClose() { os.backend().removeListener(events); }
+
+    /** For tests: the idempotency key a retry of the current send would use (null when none is pending). */
+    public String pendingKey() { return sendKey; }
+    public String message() { return message; }
+    public boolean sending() { return sending; }
+    public int owned(String giftId) { return owned.getOrDefault(giftId, 0); }
+    public int catalogSize() { return catalog.size(); }
+    public JsonArray history() { return history; }
+    public boolean sentOk() { return sentOk; }
 
     @Override public void openTarget(String target) {
         if (target != null && target.startsWith("user:")) recipient = Long.parseLong(target.substring(5));
     }
 
     private void reload() {
-        os.backend().get("/api/v1/gifts/catalog").whenComplete((r, e) -> { if (e == null) catalog = r.getAsJsonArray(); else message = BackendClient.message(e); });
+        catalogError = null;
+        os.backend().get("/api/v1/gifts/catalog").whenComplete((r, e) -> { if (e == null) catalog = r.getAsJsonArray(); else catalogError = BackendClient.message(e); });
         os.backend().get("/api/v1/gifts/inventory").whenComplete((r, e) -> {
             if (e != null) return;
             JsonObject inv = r.getAsJsonObject();
@@ -67,19 +88,25 @@ public final class GiftsApp extends PhoneApp {
     }
 
     private void send() {
-        if (sending || selected == null || recipient < 0) return;
-        if (sendKey == null) sendKey = UUID.randomUUID().toString(); // reused if this exact send is retried
+        if (sending || selected == null) return;
+        if (recipient < 0) { message = "Choose a friend first."; sentOk = false; return; }
+        // One key per distinct send: a retry of the same gift, recipient and message reuses it, so it can never go out twice.
+        String what = recipient + "|" + selected.get("id").getAsString() + "|" + note.get().strip();
+        if (sendKey == null || !what.equals(sendFor)) { sendKey = UUID.randomUUID().toString(); sendFor = what; }
         JsonObject b = new JsonObject();
         b.addProperty("toUserId", recipient);
         b.addProperty("giftId", selected.get("id").getAsString());
         b.addProperty("message", note.get().strip());
         b.addProperty("idempotencyKey", sendKey);
         sending = true;
+        message = null;
         JsonObject gift = selected;
         os.backend().post("/api/v1/gifts/send", b).whenComplete((r, e) -> {
             sending = false;
-            if (e != null) { message = BackendClient.message(e); return; } // keep sendKey: a retry is the same send
+            if (e != null) { message = BackendClient.message(e); sentOk = false; return; } // keep sendKey: a retry is the same send
             sendKey = null;
+            sendFor = null;
+            sentOk = true;
             note.clear();
             selected = null;
             animGift = gift;
@@ -92,7 +119,9 @@ public final class GiftsApp extends PhoneApp {
     @Override public void render(Ui ui, Rect a) {
         if (!os.backend().signedIn()) {
             Rect body = AppHeader.draw(ui, a, "Gifts", null, null, null);
-            AppHeader.empty(ui, body, "Sign in to send gifts", "Gifts are free cosmetic items you send to friends.");
+            String why = os.backend().lastError();
+            AppHeader.empty(ui, body, "Sign in to send gifts", why != null ? why : "Gifts are free cosmetic items you send to friends.");
+            ui.button(new Rect(body.x() + 20, body.bottom() - 24, body.w() - 40, 16), "Open Account", true, () -> os.open("profile"));
             return;
         }
         if (selected != null) { renderSend(ui, a); return; }
@@ -105,6 +134,7 @@ public final class GiftsApp extends PhoneApp {
             if (tab == i) Gfx.round(ui.ctx, r, 7, ui.theme.accent());
             ui.centered(tabs[i], r.cx(), r.y() + 3, tab == i ? Ui.contrastOn(ui.theme.accent()) : ui.theme.muted());
             ui.onClick(r, () -> { tab = idx; scroll.toTop(); });
+            ui.mark("tab:" + tabs[i], r);
         }
         Rect list = new Rect(body.x(), body.y() + 18, body.w(), body.h() - 30);
         if (tab == 0) renderCollection(ui, list); else renderHistory(ui, list);
@@ -115,6 +145,11 @@ public final class GiftsApp extends PhoneApp {
     }
 
     private void renderCollection(Ui ui, Rect list) {
+        if (catalog.isEmpty() && catalogError != null) {
+            AppHeader.empty(ui, list, "Couldn't load gifts", catalogError);
+            ui.button(new Rect(list.x() + 20, list.cy() + 26, list.w() - 40, 16), "Retry", true, this::reload);
+            return;
+        }
         if (catalog.isEmpty()) { AppHeader.empty(ui, list, "Loading gifts...", null); return; }
         int cols = 3, cw = (list.w() - 16) / cols, ch = 44;
         ui.setClip(list);
@@ -128,7 +163,7 @@ public final class GiftsApp extends PhoneApp {
             ui.scaledCentered(g.get("glyph").getAsString(), r.cx(), r.y() + 5, 1.8f, count > 0 ? color : Theme.alpha(color, 0x50));
             ui.centered(ui.trim(g.get("name").getAsString(), r.w() - 4), r.cx(), r.y() + 23, count > 0 ? ui.theme.text() : ui.theme.muted());
             ui.centered("x" + count, r.cx(), r.y() + 33, AccountApp.str(g, "rarity").equals("rare") ? 0xFFFFC233 : ui.theme.muted());
-            if (count > 0) ui.onClick(r, () -> { selected = g; message = null; });
+            if (count > 0) { ui.onClick(r, () -> { selected = g; message = null; }); ui.mark("gift:" + g.get("id").getAsString(), r); }
             i++;
         }
         scroll.measure(((catalog.size() + cols - 1) / cols) * (ch + 4), list.h());
@@ -156,17 +191,26 @@ public final class GiftsApp extends PhoneApp {
         int x = body.x() + 8, w = body.w() - 16, y = body.y();
         ui.muted("Choose a friend", x, y); y += 11;
         List<JsonElement> friends = FriendsApp.cachedFriends();
-        if (friends.isEmpty()) { ui.wrapped("You need a friend to send gifts to.", x, y, w, ui.theme.text()); return; }
+        boolean known = false;
+        for (JsonElement f : friends) if (f.getAsJsonObject().getAsJsonObject("user").get("id").getAsLong() == recipient) known = true;
+        if (recipient >= 0 && !known) { // came from a profile: show who it is going to, even if they're not a friend
+            ui.toggle(new Rect(x, y, w, 16), ui.trim("User #" + recipient + " (not in your friends)", w - 40), true, () -> recipient = -1);
+            y += 19;
+        }
+        if (friends.isEmpty() && recipient < 0) { ui.wrapped("You need a friend to send gifts to.", x, y, w, ui.theme.text()); return; }
         for (JsonElement f : friends) {
             JsonObject u = f.getAsJsonObject().getAsJsonObject("user");
             long id = u.get("id").getAsLong();
             if (y > body.bottom() - 60) break;
             ui.toggle(new Rect(x, y, w, 16), AccountApp.str(u, "displayName"), recipient == id, () -> recipient = id);
+            ui.mark("recipient:" + id, new Rect(x, y, w, 16));
             y += 19;
         }
         y += 4;
-        ui.input(new Rect(x, y, w, 16), note); y += 20;
-        ui.button(new Rect(x, y, w, 17), sending ? "Sending..." : "Send gift", true, this::send); y += 21;
+        ui.input(new Rect(x, y, w, 16), note);
+        ui.mark("gift-note", new Rect(x, y, w, 16));
+        y += 20;
+        ui.button(new Rect(x, y, w, 17), sending ? "Sending..." : "Send gift", true, sending ? null : this::send); y += 21; // disabled while sending
         if (message != null) ui.wrapped(message, x, y, w, ui.theme.danger());
     }
 

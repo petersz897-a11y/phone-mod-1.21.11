@@ -58,6 +58,10 @@ final class LiveBackendCheck {
         return false;
     }
 
+    private static String read(java.nio.file.Path p) {
+        try { return java.nio.file.Files.readString(p); } catch (Exception e) { return ""; }
+    }
+
     void run() {
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         String me = "mc_" + suffix, friend = "friend_" + suffix;
@@ -68,6 +72,11 @@ final class LiveBackendCheck {
         });
         check.accept(waitFor(() -> PhoneOS.get().backend().state() == BackendClient.State.ONLINE, 200), "phone registered and live connection is up");
         long myId = ctx.computeOnClient(c -> PhoneOS.get().backend().myId());
+        ctx.waitTicks(10); // account.json is written in the background
+        String accountJson = read(ctx.computeOnClient(c -> PhoneOS.get().dir().resolve("data/account.json")));
+        check.accept(accountJson.contains("\"user\"") && !accountJson.contains("\"refreshToken\": \""), "account.json holds the profile but no refresh token");
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().backend().sessionSaved()), "refresh token saved in the OS credential store (read back verified)");
+        check.accept(ctx.computeOnClient(c -> new BackendClient(PhoneOS.get()).signedIn()), "a fresh client (as after a restart) resumes the session from the credential store");
 
         JsonObject f = call("POST", "/api/v1/auth/register", null,
                 "{\"username\":\"" + friend + "\",\"displayName\":\"Steve\",\"password\":\"friend-password-1\"}").getAsJsonObject();
@@ -102,7 +111,11 @@ final class LiveBackendCheck {
         ctx.waitTicks(5);
         ctx.takeScreenshot("craftphone-12-live-chat");
         new LiveCallCheck(ctx, base, check, log, ft, conv, myId).run();
-        ctx.runOnClient(c -> { PhoneOS.get().backend().logout(); PhoneOS.get().settings().backendUrl = "http://localhost:8080"; PhoneOS.get().saveSettings(); });
+        new GiftsCheck(ctx, base, check, log, ft, f.getAsJsonObject("user").get("id").getAsLong(), myId).run();
+        ctx.runOnClient(c -> PhoneOS.get().backend().logout());
+        check.accept(ctx.computeOnClient(c -> !PhoneOS.get().backend().signedIn() && !new BackendClient(PhoneOS.get()).signedIn()),
+                "signing out removes the saved session (a fresh client is signed out)");
+        ctx.runOnClient(c -> { PhoneOS.get().settings().backendUrl = "http://localhost:8080"; PhoneOS.get().saveSettings(); });
         ctx.setScreen(() -> null);
         log.accept("Live backend checks done against " + base);
     }

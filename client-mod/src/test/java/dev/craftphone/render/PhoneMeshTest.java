@@ -1,0 +1,97 @@
+package dev.craftphone.render;
+
+import dev.craftphone.hold.PhoneCosmetics;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PhoneMeshTest {
+    private static final int S = PhoneMesh.STRIDE;
+
+    @Test void everyModelIsCheapAndMadeOfQuads() {
+        for (PhoneCosmetics.Model model : PhoneCosmetics.MODELS) {
+            PhoneMesh mesh = PhoneMesh.of(model);
+            assertTrue(mesh.vertexCount() < 6000, model.id() + ": " + mesh.vertexCount() + " vertices");
+            assertTrue(mesh.vertexCount() > 1000, model.id() + " is a real mesh, not a box");
+            for (PhoneMesh.Mat mat : PhoneMesh.Mat.values()) {
+                assertEquals(0, mesh.vertices(mat).length % (4 * S), model.id() + " " + mat + " whole quads");
+                assertEquals(mesh.vertices(mat).length / S, mesh.colours(mat).length);
+            }
+            assertSame(mesh, PhoneMesh.of(model), "built once and cached");
+        }
+    }
+
+    /** Winding agrees with the normals everywhere: nothing is culled from the outside or lit black. */
+    @Test void windingMatchesNormals() {
+        for (PhoneCosmetics.Model model : PhoneCosmetics.MODELS) {
+            PhoneMesh mesh = PhoneMesh.of(model);
+            for (PhoneMesh.Mat mat : PhoneMesh.Mat.values()) {
+                float[] v = mesh.vertices(mat);
+                for (int q = 0; q < v.length; q += 4 * S) {
+                    double[] face = faceNormal(v, q);
+                    for (int k = 0; k < 4; k++) {
+                        int i = q + k * S;
+                        double nx = v[i + 5], ny = v[i + 6], nz = v[i + 7];
+                        assertEquals(1, Math.sqrt(nx * nx + ny * ny + nz * nz), 1e-4, "unit normal");
+                        if (face != null) assertTrue(face[0] * nx + face[1] * ny + face[2] * nz > 0.05,
+                                model.id() + " " + mat + " quad " + q / (4 * S) + " faces against its normal: " + java.util.Arrays.toString(java.util.Arrays.copyOfRange(v, q, q + 4 * S)));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test void displayHasTheInterfaceAspectAndEvenBezels() {
+        for (PhoneCosmetics.Model model : PhoneCosmetics.MODELS) {
+            PhoneMesh mesh = PhoneMesh.of(model);
+            assertEquals((double) LiveScreenPolicy.W / LiveScreenPolicy.H, mesh.displayHalfW / mesh.displayHalfH, 1e-4, model.id());
+            float side = model.width() / 2 - mesh.displayHalfW, top = model.height() / 2 - mesh.displayHalfH;
+            assertTrue(side >= model.bezel() - 1e-5 && side > 0.005, model.id() + " side bezel " + side);
+            assertTrue(Math.abs(top - side) < 0.004, model.id() + " bezels even: side " + side + " top " + top);
+            assertTrue(mesh.screenZ > model.depth() / 2, "screen in front of the body");
+            // The front glass is the highest part of the body: the screen quad must sit just above it.
+            float glassTop = -Float.MAX_VALUE;
+            float[] v = mesh.vertices(PhoneMesh.Mat.PLAIN);
+            for (int i = 0; i < v.length; i += S) if (Math.abs(v[i]) < mesh.displayHalfW && Math.abs(v[i + 1]) < mesh.displayHalfH * 0.5f) glassTop = Math.max(glassTop, v[i + 2]);
+            assertTrue(mesh.screenZ - glassTop > 0.0004 && mesh.screenZ - glassTop < 0.002, model.id() + " screen over glass: " + (mesh.screenZ - glassTop));
+        }
+    }
+
+    @Test void ruggedCornersBulgeAndCameraStandsOut() {
+        PhoneCosmetics.Model rugged = PhoneCosmetics.model("rugged"), classic = PhoneCosmetics.model("classic");
+        assertTrue(maxAbs(PhoneMesh.of(rugged).vertices(PhoneMesh.Mat.FRAME), 0) > rugged.width() / 2 + 0.004, "rugged bumper corners stick out");
+        float[] lens = PhoneMesh.of(classic).vertices(PhoneMesh.Mat.LENS);
+        assertTrue(lens.length > 0, "lens glass");
+        for (int i = 0; i < lens.length; i += S) assertTrue(lens[i + 2] < -classic.depth() / 2, "lenses sit on the back module");
+    }
+
+    @Test void texturesTileAndMipmapsAverage() {
+        for (String p : new String[]{"plain", "carbon", "leather", "grid", "stripes", "sparkle", "white"}) {
+            int[] px = PhoneTextures.casePixels(p);
+            assertEquals(PhoneTextures.SIZE * PhoneTextures.SIZE, px.length);
+            for (int c : px) assertEquals(0xFF, c >>> 24, "opaque");
+        }
+        assertEquals(0xFF7F7F7F, PhoneTextures.half(new int[]{0xFF000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF000000}, 2)[0]);
+        int[] lens = PhoneTextures.lensPixels();
+        assertEquals(0xFF09090B, lens[0], "lens corners are the dark barrel");
+    }
+
+    private static double maxAbs(float[] v, int axis) {
+        double m = 0;
+        for (int i = 0; i < v.length; i += S) m = Math.max(m, Math.abs(v[i + axis]));
+        return m;
+    }
+
+    /** Normal of the quad's first non-degenerate triangle (counter-clockwise), or null if it has no area. */
+    private static double[] faceNormal(float[] v, int q) {
+        int[][] tris = {{0, 1, 2}, {0, 2, 3}};
+        for (int[] t : tris) {
+            int a = q + t[0] * S, b = q + t[1] * S, c = q + t[2] * S;
+            double ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2];
+            double wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+            double nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+            if (l > 1e-12) return new double[]{nx / l, ny / l, nz / l};
+        }
+        return null;
+    }
+}
