@@ -180,10 +180,10 @@ public final class Recorder {
         state = State.RECORDING;
     }
 
-    /** Stops in the background; listeners get the finished recording. */
     /** Why it stopped by itself (consent, a call, disk space), or null when the user stopped it. */
     public String stopReason() { return stopReason; }
 
+    /** Stops in the background; listeners get the finished recording. */
     public synchronized void stop(String reason) {
         if (state == State.STOPPING || state == State.DONE || state == State.FAILED) return;
         clock.pause();

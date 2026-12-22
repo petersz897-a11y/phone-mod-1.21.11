@@ -196,3 +196,8 @@ A full two-client game test of the consent UI during a real call was **not** run
 ## Sample
 `client-mod/build/run/clientGameTest/recordings/Phone sample.mp4` (540x1140 phone window, ~51 KB) is the one test
 recording kept; all others were deleted by the test.
+
+## Integration review (2026-12-23)
+Fixed: every recording during a call needs consent, whatever the mode (before, "Minecraft screen" modes could film a video call unasked, and a recording started before the call kept running); a call recording stops when the recorder goes offline; auto-delete only removes files that still have the `CraftPhone_<date>` name (it used to delete any old .mp4/.mkv in the chosen folder); the recorder can ask again after a dropped connection; the consent question is no longer covered by "Hide", arrives as a notification, and the user is told why a recording stopped.
+
+Live, two real clients through the Redis code path (jedis-mock), `client-mod/restart-test.sh <dir> -PskipVideo`: client A 403 checks, client B 35, 0 failed: decline, allow, withdraw, recording started before the call, backend killed during the call. Not covered live: a third person joining during a recording, consent in a video call.
