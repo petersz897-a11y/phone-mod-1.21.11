@@ -38,7 +38,8 @@ PageView: DrawContext.drawTexture         <--stdout JSON lines--  events (url/ti
 - **Resource release.** Closing the Browser app closes its tabs (renderers exit). Tabs not drawn for 2 minutes
   (phone put away) are suspended (closed in Chromium, address kept; private tabs are discarded). With no tab open
   for 60 s the helper JVM and every Chromium process stop. Leaving a world and quitting the game stop it at once.
-  Up to 4 tabs; renderer processes capped at 4; V8 heap 512 MB per renderer.
+  Up to 4 tabs; renderer processes capped at 4; V8 heap 512 MB per renderer. World exit is detected in the client tick
+  (world becomes null), because the disconnect event was seen stopping the helper while a test world was being joined.
 - **Rendering.** `PageView` draws the page with `DrawContext.drawTexture` through the normal phone UI, so it also
   appears on the held 3D phone (`LiveScreen` is marked dirty when a new frame arrives). The page is laid out
   360 CSS px wide with the app area's aspect (mobile layout); full screen uses one page pixel per window pixel.
@@ -94,7 +95,9 @@ Unit: `WebPolicyTest` 7/7 (page size, coordinate mapping, scheme allow-list, Goo
 
 Game test `./gradlew runClientGameTest -PgametestOnly=browser` (or full run with `-PbrowserTest`), real Minecraft
 window, real mouse/keyboard input through Fabric's test input, local page served by the test on 127.0.0.1:18107.
-Last run: **50/50 checks passed**. Actual output, abridged:
+Final run (after merging main 4e80b2e; full game test with `-PbrowserTest`): **325/325 game-test checks passed, 49 of
+them browser checks**; client unit tests 124 run, 0 failed, 1 skipped (pre-existing); backend tests 33/33. The live-backend
+and two-client game checks were skipped (no `-PtestBackend`). Actual browser output, abridged:
 
 ```
 PASS Chromium helper started (JCEF Version = 152.0.6.359 CEF Version = 152.0.6 Chromium Version = 152.0.7977.83)
@@ -134,8 +137,9 @@ home, "Me at the zoo" playing in the phone, full screen, page-crashed state, bro
 held 3D phone in a world, start-failure state.
 
 Sites tested: local test page, https://example.com, https://m.youtube.com (home and a video page).
-FPS: the test window is capped at 60 by the game's settings, so 60 vs 59 only shows that a page doesn't drop the
-frame rate below the cap on this machine; it is not an uncapped benchmark.
+FPS: measured on the title screen, where Minecraft caps menus at 60 FPS: 59-60 with YouTube open vs 58-59 on the
+phone's home screen (three runs). So a page does not pull the game below that cap on this machine (RTX-class GPU);
+it is not an uncapped benchmark, and in-world FPS with a page open was not measured separately.
 
 ## Limits and what was not verified
 
