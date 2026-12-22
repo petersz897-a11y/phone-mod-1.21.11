@@ -123,7 +123,12 @@ class E2eeFlowTest {
 
         // Deleting removes the ciphertext too; nothing readable was ever stored.
         assertEquals(200, call("DELETE", "/messages/" + id, a.token(), null).status());
-        assertEquals(List.of("welcome"), kinds(call("GET", e2ee + "?after=0", b.token(), null).body()));
+        JsonNode after = call("GET", e2ee + "?after=0", b.token(), null).body();
+        assertEquals(List.of("welcome", "erased", "erased"), kinds(after));
+        assertTrue(after.path("entries").get(1).path("data").isNull());
+        JsonNode last = after.path("entries").get(2);
+        assertEquals(last.path("at"), call("GET", e2ee + "?after=" + last.path("id").asLong(), b.token(), null).body().path("afterAt"), "a device can check its place in the log");
+        assertTrue(call("GET", e2ee + "?after=999999", b.token(), null).body().path("afterAt").isNull());
         assertEquals(0, db.sql("SELECT COUNT(*) FROM messages WHERE body LIKE '%sneaky%' OR (encrypted = TRUE AND body <> '')").query(Long.class).single());
     }
 

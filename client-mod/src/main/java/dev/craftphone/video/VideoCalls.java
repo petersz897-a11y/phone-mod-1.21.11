@@ -2,6 +2,7 @@ package dev.craftphone.video;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.craftphone.net.BackendClient;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
@@ -92,6 +93,7 @@ public final class VideoCalls {
 
     private void start(PhoneOS os, long callId) {
         startingFor = callId;
+        long conversation = os.calls().call().get("conversationId").getAsLong();
         error = null;
         lastParticipants = Set.of();
         if (!RtcSupport.available()) { error = RtcSupport.error(); return; } // stays a voice call; startingFor blocks retries
@@ -110,7 +112,7 @@ public final class VideoCalls {
             daemon("CraftPhone-VideoSetup", () -> {
                 VideoCall call;
                 try {
-                    call = new VideoCall(cfg, (to, kind, payload) -> mc.execute(() -> send(callId, to, kind, payload)));
+                    call = new VideoCall(cfg, (to, kind, payload) -> mc.execute(() -> send(conversation, callId, to, kind, payload)));
                 } catch (RuntimeException ex) {
                     LOG.error("[CraftPhone] video call setup failed", ex);
                     mc.execute(() -> { if (startingFor == callId) error = "Video unavailable: " + ex.getMessage(); });
@@ -151,15 +153,17 @@ public final class VideoCalls {
         }
     }
 
-    private void send(long callId, long to, String kind, JsonObject payload) {
-        JsonObject b = new JsonObject();
-        b.addProperty("to", to);
-        b.addProperty("kind", kind);
-        b.add("payload", payload);
+    /** Signals carry the fingerprints of the video encryption, so they are encrypted and signed with the chat's keys. */
+    private void send(long conversation, long callId, long to, String kind, JsonObject payload) {
         BackendClient backend = PhoneOS.get().backend();
         // One at a time, in order: an answer must not overtake its offer, nor a candidate its description.
-        sendChain = sendChain.handle((r, e) -> null).thenCompose(x -> backend.post("/api/v1/calls/" + callId + "/signal", b)
-                .handle((r, e) -> { if (e != null) LOG.debug("[CraftPhone] signal {} to {} failed: {}", kind, to, BackendClient.message(e)); return null; }));
+        sendChain = sendChain.handle((r, e) -> null).thenCompose(x -> backend.encrypted(k -> k.sealSignal(conversation, callId, to, kind, payload.toString()))).thenCompose(sealed -> {
+            JsonObject b = new JsonObject();
+            b.addProperty("to", to);
+            b.addProperty("kind", kind);
+            b.add("payload", JsonParser.parseString(sealed));
+            return backend.post("/api/v1/calls/" + callId + "/signal", b);
+        }).handle((r, e) -> { if (e != null) LOG.debug("[CraftPhone] signal {} to {} failed: {}", kind, to, BackendClient.message(e)); return null; });
     }
 
     private void onEvent(JsonObject ev) {
@@ -177,8 +181,14 @@ public final class VideoCalls {
     }
 
     private static void deliver(VideoCall v, JsonObject d) {
-        if (!d.has("payload") || !d.get("payload").isJsonObject()) return;
-        v.onSignal(d.get("from").getAsLong(), d.get("kind").getAsString(), d.getAsJsonObject("payload"));
+        JsonObject call = PhoneOS.get().calls().call();
+        if (call == null || !d.has("payload") || !d.get("payload").isJsonObject()) return;
+        long from = d.get("from").getAsLong(), conversation = call.get("conversationId").getAsLong();
+        String kind = d.get("kind").getAsString();
+        PhoneOS.get().backend().encrypted(k -> k.openSignal(conversation, v.callId(), from, kind, d.get("payload").toString())).whenComplete((payload, e) -> {
+            if (e != null) LOG.warn("[CraftPhone] A video signal was refused: {}", BackendClient.message(e));
+            else v.onSignal(from, kind, JsonParser.parseString(payload).getAsJsonObject());
+        });
     }
 
     private void stop() {

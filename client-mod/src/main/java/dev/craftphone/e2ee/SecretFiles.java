@@ -23,6 +23,7 @@ import java.util.Base64;
 final class SecretFiles implements AutoCloseable {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final byte VERSION = 1;
+    private static final int LOCK_TRIES = 20; // 100 ms apart
     private final Path dir;
     private final CredentialStore store;
     private final String target;
@@ -34,8 +35,9 @@ final class SecretFiles implements AutoCloseable {
         this.dir = dir;
         this.store = store;
         this.target = target;
-        this.key = loadKey();
-        this.lockFile = lock();
+        this.lockFile = lock(); // first, or two games starting together could replace each other's new key
+        try { this.key = loadKey(); }
+        catch (E2eeException e) { close(); throw e; }
     }
 
     private byte[] loadKey() {
@@ -58,7 +60,17 @@ final class SecretFiles implements AutoCloseable {
         }
     }
 
+    /** Waits a moment, because a session that was just signed out may still be finishing a step. */
     private FileChannel lock() {
+        for (int i = 0; ; i++) {
+            try { return tryLock(); }
+            catch (E2eeException e) { if (i == LOCK_TRIES) throw e; }
+            try { Thread.sleep(100); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new E2eeException("Interrupted", e); }
+        }
+    }
+
+    private FileChannel tryLock() {
         FileChannel c = null;
         try {
             Files.createDirectories(dir);
@@ -117,16 +129,6 @@ final class SecretFiles implements AutoCloseable {
         catch (IOException e) { throw new E2eeException("An encrypted file could not be replaced", e); }
     }
 
-    /** Erases the key and with it everything in the files, then the files. */
-    void destroy() {
-        try { store.delete(target); } catch (Throwable e) { throw new E2eeException(store.name() + " is not available", e); }
-        close();
-        try (var files = Files.list(dir)) {
-            for (Path p : files.toList()) Files.deleteIfExists(p);
-        } catch (IOException e) {
-            throw new E2eeException("Old encrypted files could not be removed", e);
-        }
-    }
 
     @Override public void close() {
         if (key != null) java.util.Arrays.fill(key, (byte) 0);

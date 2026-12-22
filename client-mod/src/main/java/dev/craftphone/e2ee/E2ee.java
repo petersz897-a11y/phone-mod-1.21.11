@@ -13,8 +13,10 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -25,7 +27,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.RejectedExecutionException;
+
 import java.util.function.LongConsumer;
 
 /**
@@ -43,9 +46,9 @@ public final class E2ee implements AutoCloseable {
     private interface Step<T> { T run() throws Exception; }
 
     private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
-    private static final int TRIES = 8, PACKAGES = 20, LOW = 10, MAX_KEPT = 100, MAX_TEXT = 4000;
+    private static final int TRIES = 8, PACKAGES = 20, LOW = 10, MAX_KEPT = 100, MAX_TEXT = 4000, MAX_CALL_KEYS = 4;
     private static final String GROUP_PREFIX = "CraftPhone/";
-    private static final Info UNKNOWN = new Info(false, Set.of(), Set.of(), Set.of(), null);
+    public static final Info UNKNOWN = new Info(false, Set.of(), Set.of(), Set.of(), null);
 
     private final long me;
     private final Path dir;
@@ -56,6 +59,7 @@ public final class E2ee implements AutoCloseable {
     private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "CraftPhone-E2EE"); t.setDaemon(true); return t; });
     private final Map<Long, Chat> chats = new HashMap<>();
     private final Map<Long, Info> infos = new ConcurrentHashMap<>();
+    private final Deque<CallKeys> recentCallKeys = new ArrayDeque<>(); // a signal sent just before a key change still opens
     private SecretFiles files;
     private volatile State state;
     private boolean registered;
@@ -67,11 +71,15 @@ public final class E2ee implements AutoCloseable {
     }
 
     private <T> CompletableFuture<T> run(Step<T> step) {
-        return CompletableFuture.supplyAsync(() -> {
-            try { return step.run(); }
-            catch (RuntimeException e) { throw e; }
-            catch (Exception e) { throw new E2eeException("Encryption failed", e); }
-        }, thread);
+        try {
+            return CompletableFuture.supplyAsync(() -> {
+                try { return step.run(); }
+                catch (RuntimeException e) { throw e; }
+                catch (Exception e) { throw new E2eeException("Encryption failed", e); }
+            }, thread);
+        } catch (RejectedExecutionException e) {
+            return CompletableFuture.failedFuture(new E2eeException("Signed out"));
+        }
     }
 
     // ---- this device ----
@@ -182,14 +190,22 @@ public final class E2ee implements AutoCloseable {
         JsonObject s;
         while (true) {
             s = http.call("GET", "/api/v1/e2ee/conversations/" + c.id + "?after=" + c.cursor, null).getAsJsonObject();
-            if (c.live == null && !s.get("since").isJsonNull() && s.get("since").getAsLong() - 1 > c.cursor) {
+            if (c.cursorAt != 0 && !(has(s, "afterAt") && s.get("afterAt").getAsLong() == c.cursorAt)) {
+                // The server was reset or restored: its message numbers now mean something else, so old texts must not be shown under them.
+                LOG.warn("[CraftPhone] Chat {}: the server's history changed; the local copy was set aside", c.id);
+                files.setAside("chat-" + c.id);
+                c.reset();
+                continue;
+            }
+            if (c.live == null && has(s, "since") && s.get("since").getAsLong() - 1 > c.cursor) {
                 c.cursor = s.get("since").getAsLong() - 1; // what came before we were added is not for us
+                c.cursorAt = 0;
                 continue;
             }
             JsonArray entries = s.getAsJsonArray("entries");
             for (JsonElement e : entries) {
                 process(c, e.getAsJsonObject());
-                c.cursor = e.getAsJsonObject().get("id").getAsLong();
+                advance(c, e.getAsJsonObject());
             }
             if (!entries.isEmpty()) save(c);
             if (!s.get("more").getAsBoolean()) break;
@@ -202,6 +218,11 @@ public final class E2ee implements AutoCloseable {
         }
         remember(c, null);
         return s;
+    }
+
+    private static void advance(Chat c, JsonObject entry) {
+        c.cursor = entry.get("id").getAsLong();
+        c.cursorAt = entry.get("at").getAsLong();
     }
 
     private void process(Chat c, JsonObject e) {
@@ -238,7 +259,7 @@ public final class E2ee implements AutoCloseable {
             // The group and the log position are saved together before the one-time key goes: a crash can't leave us with neither.
             c.live = g;
             c.generation = generation;
-            c.cursor = e.get("id").getAsLong();
+            advance(c, e);
             save(c);
             if (state.packages.remove(p)) saveState();
             return g;
@@ -456,7 +477,7 @@ public final class E2ee implements AutoCloseable {
                 fill(m);
             }
             return json;
-        });
+        }).exceptionally(e -> json);
     }
 
     private static void collect(JsonElement e, List<JsonObject> out) {
@@ -552,26 +573,56 @@ public final class E2ee implements AutoCloseable {
 
     /** The current keys for a call in this conversation. Ask again when the keys changed. */
     public CompletableFuture<CallKeys> callKeys(long conv, long callId) {
-        return run(() -> { Chat c = ensure(conv); return new CallKeys(c.live, c.generation, String.valueOf(callId)); });
+        return run(() -> { Chat c = ensure(conv); return remembered(c, callId); });
     }
 
-    public String sealSignal(CallKeys k, long to, String kind, String payload) { return k.sealSignal(state.device, to, kind, payload); }
-    public String openSignal(CallKeys k, long from, String kind, String sealed) { return k.openSignal(from, me, kind, sealed); }
+    private CallKeys remembered(Chat c, long callId) {
+        String call = String.valueOf(callId);
+        for (CallKeys k : recentCallKeys) if (k.callId.equals(call) && k.generation == c.generation && k.epoch == c.live.epoch()) return k;
+        CallKeys k = new CallKeys(c.live, c.generation, call);
+        recentCallKeys.addFirst(k);
+        if (recentCallKeys.size() > MAX_CALL_KEYS) recentCallKeys.removeLast();
+        return k;
+    }
+
+    /** Encrypts and signs a video signal. It carries the WebRTC fingerprints, so this is what makes the video end-to-end. */
+    public CompletableFuture<String> sealSignal(long conv, long callId, long to, String kind, String payload) {
+        return run(() -> {
+            ready();
+            Chat c = chat(conv);
+            boolean known = c.live != null && recentCallKeys.stream().anyMatch(k -> k.callId.equals(String.valueOf(callId)) && k.generation == c.generation && k.epoch == c.live.epoch());
+            if (!known) ensure(conv); // otherwise the group was checked when these keys were made
+            return remembered(c, callId).sealSignal(state.device, to, kind, payload);
+        });
+    }
+
+    /** Opens a video signal; fails unless a current member really made it for this device's user and this call. */
+    public CompletableFuture<String> openSignal(long conv, long callId, long from, String kind, String sealed) {
+        return run(() -> {
+            ready();
+            Chat c = chat(conv);
+            CallKeys k = madeWith(sealed, callId);
+            if (k == null) {
+                sync(c); // made with keys from a change we have not seen yet
+                if (c.live != null) remembered(c, callId);
+                k = madeWith(sealed, callId);
+            }
+            if (k == null || c.live == null || c.live.members().stream().noneMatch(m -> m.userId() == from)) throw new E2eeException("The call signal was not made with this chat's keys");
+            return k.openSignal(from, me, kind, sealed);
+        });
+    }
+
+    private CallKeys madeWith(String sealed, long callId) {
+        return recentCallKeys.stream().filter(k -> k.callId.equals(String.valueOf(callId)) && CallKeys.madeWith(sealed, k.generation, k.epoch)).findFirst().orElse(null);
+    }
 
     // ---- end ----
 
-    /** Signing out: stops, and keeps the encrypted history for the next sign-in. */
-    @Override public void close() { finish(() -> { if (files != null) files.close(); }); }
-
-    /** The account was deleted: its keys and history on this device go too. */
-    public void destroy() { finish(() -> { if (files == null) files = new SecretFiles(dir, store, target); files.destroy(); }); }
-
-    private void finish(Runnable last) {
+    /** Signing out: stops after the current step without waiting for it. The encrypted history stays for the next sign-in. */
+    @Override public void close() {
         if (thread.isShutdown()) return;
-        thread.execute(() -> { try { last.run(); } catch (E2eeException e) { LOG.warn("[CraftPhone] {}", e.getMessage()); } });
+        thread.execute(() -> { if (files != null) files.close(); });
         thread.shutdown();
-        try { if (!thread.awaitTermination(2, TimeUnit.SECONDS)) LOG.info("[CraftPhone] Encryption is still finishing a request"); }
-        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
     private static String b64(byte[] b) { return Base64.getEncoder().encodeToString(b); }

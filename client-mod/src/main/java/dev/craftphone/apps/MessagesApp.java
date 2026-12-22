@@ -61,6 +61,7 @@ public final class MessagesApp extends PhoneApp {
     private String error;
     private String pendingTarget;
     private boolean focusCompose;
+    private final EncryptionPanel encryption = new EncryptionPanel();
 
     @Override public void onOpen() {
         os.backend().addListener(listener);
@@ -122,11 +123,14 @@ public final class MessagesApp extends PhoneApp {
     private void openChat(JsonObject c) {
         open = c;
         viewing = c.get("id").getAsString();
+        long id = c.get("id").getAsLong();
+        os.backend().encrypted(e -> e.prepare(id)); // the status line under the title shows how it went
         messages.clear();
         seenIds.clear();
         replyTo = editing = menu = null;
         error = null;
         focusCompose = true;
+        encryption.close();
         os.notifications().markAppRead("messages");
         os.backend().get("/api/v1/conversations/" + viewing + "/messages?limit=60").whenComplete((r, e) -> {
             if (e != null) { error = BackendClient.message(e); return; }
@@ -201,10 +205,8 @@ public final class MessagesApp extends PhoneApp {
         String text = compose.get().strip();
         if (text.isEmpty() || open == null) return;
         if (editing != null) {
-            JsonObject b = new JsonObject();
-            b.addProperty("body", text);
-            long id = editing.get("id").getAsLong();
-            os.backend().patch("/api/v1/messages/" + id, b).whenComplete((r, e) -> { if (e != null) error = BackendClient.message(e); else add(r.getAsJsonObject(), null); });
+            long id = editing.get("id").getAsLong(), conv = open.get("id").getAsLong();
+            os.backend().encrypted(x -> x.edit(conv, id, text)).whenComplete((r, e) -> { if (e != null) error = BackendClient.message(e); else add(r, null); });
             editing = null;
             compose.clear();
             return;
@@ -230,17 +232,14 @@ public final class MessagesApp extends PhoneApp {
     }
 
     private void post(Msg m) {
-        JsonObject b = new JsonObject();
-        b.addProperty("clientId", m.clientId);
-        b.addProperty("body", m.data.get("body").getAsString());
-        if (m.data.has("replyTo")) b.addProperty("replyToId", m.data.getAsJsonObject("replyTo").get("id").getAsLong());
+        Long reply = m.data.has("replyTo") ? m.data.getAsJsonObject("replyTo").get("id").getAsLong() : null;
         m.pending = true;
         m.failed = false;
         String conv = viewing;
-        os.backend().post("/api/v1/conversations/" + conv + "/messages", b).whenComplete((r, e) -> {
+        os.backend().encrypted(x -> x.send(Long.parseLong(conv), m.clientId, m.data.get("body").getAsString(), reply)).whenComplete((r, e) -> {
             if (!conv.equals(viewing)) return;
             if (e != null) { m.pending = false; m.failed = true; error = BackendClient.message(e); }
-            else add(r.getAsJsonObject(), m.clientId);
+            else add(r, m.clientId);
         });
     }
 
@@ -253,7 +252,8 @@ public final class MessagesApp extends PhoneApp {
             ui.button(new Rect(body.x() + 20, body.bottom() - 30, body.w() - 40, 16), "Open Account", true, () -> os.open("profile"));
             return;
         }
-        if (open != null) renderChat(ui, a);
+        if (open != null && encryption.open()) encryption.render(ui, a);
+        else if (open != null) renderChat(ui, a);
         else if (picking) renderPicker(ui, a);
         else renderList(ui, a);
     }
@@ -318,7 +318,12 @@ public final class MessagesApp extends PhoneApp {
                 os.calls().active() ? null : "Call", () -> os.calls().start(convId),
                 os.calls().active() ? null : "Video", () -> os.calls().start(convId, true));
         int inputH = 16, extra = (replyTo != null || editing != null) ? 12 : 0;
-        Rect list = new Rect(body.x(), body.y(), body.w(), body.h() - inputH - 8 - extra);
+        var info = os.backend().encryption(convId);
+        Rect lock = new Rect(body.x() + 8, body.y(), body.w() - 16, 11);
+        ui.mark("Encryption status", lock);
+        ui.centered(ui.trim(EncryptionPanel.status(info, os.backend().myId()), lock.w()), lock.cx(), lock.y() + 1, info.problem() != null || !info.changed().isEmpty() ? t.danger() : t.muted());
+        ui.onClick(lock, () -> encryption.show(open));
+        Rect list = new Rect(body.x(), body.y() + 12, body.w(), body.h() - inputH - 20 - extra);
         int maxBubble = Math.round(list.w() * 0.74f);
         long myId = os.backend().myId();
 
@@ -348,7 +353,8 @@ public final class MessagesApp extends PhoneApp {
                 if (name != null) { ui.text(ui.trim(name, w), bx + 5, ty, t.accent()); ty += 10; }
                 if (reply != null) { ui.text(ui.trim(reply, w), bx + 5, ty, Theme.alpha(fg, 0x99)); ty += 10; }
                 for (OrderedText l : lines) { ui.ctx.drawText(ui.font, l, bx + 5, ty, deleted ? Theme.alpha(fg, 0x90) : fg, false); ty += 10; }
-                String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong());
+                String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong())
+                        + (deleted || d.has("encrypted") && d.get("encrypted").getAsBoolean() ? "" : " - not encrypted");
                 if (mine) ui.right(meta, bubble.right(), bubble.bottom() + 1, t.muted()); else ui.muted(meta, bubble.x(), bubble.bottom() + 1);
                 ui.onClick(bubble, () -> {
                     if (m.failed) { post(m); return; }
@@ -395,10 +401,11 @@ public final class MessagesApp extends PhoneApp {
         Gfx.round(ui.ctx, p, 8, ui.theme.surface());
         Rect b = new Rect(p.x() + 5, p.y() + 5, p.w() - 10, 15);
         long id = d.get("id").getAsLong();
+        String text = d.has("unreadable") ? "" : AccountApp.str(d, "body");
         ui.button(b, "Reply", () -> { replyTo = d; menu = null; ui.focus(compose); });
-        ui.button(b.offset(0, 18), "Copy text", () -> { MinecraftClient.getInstance().keyboard.setClipboard(AccountApp.str(d, "body")); menu = null; });
+        ui.button(b.offset(0, 18), "Copy text", () -> { MinecraftClient.getInstance().keyboard.setClipboard(text); menu = null; });
         if (mine) {
-            ui.button(b.offset(0, 36), "Edit", () -> { editing = d; replyTo = null; compose.set(AccountApp.str(d, "body")); menu = null; ui.focus(compose); });
+            ui.button(b.offset(0, 36), "Edit", () -> { editing = d; replyTo = null; compose.set(text); menu = null; ui.focus(compose); });
             ui.button(b.offset(0, 54), "Delete for everyone", () -> {
                 os.backend().delete("/api/v1/messages/" + id).whenComplete((r, e) -> { if (e != null) error = BackendClient.message(e); else add(r.getAsJsonObject(), null); });
                 menu = null;
@@ -409,7 +416,7 @@ public final class MessagesApp extends PhoneApp {
                 JsonObject r = new JsonObject();
                 r.addProperty("messageId", id);
                 r.addProperty("reason", "Reported from chat");
-                os.backend().post("/api/v1/reports", r).whenComplete((x, e) -> error = e != null ? BackendClient.message(e) : "Reported to moderators.");
+                os.backend().post("/api/v1/reports", r).whenComplete((x, e) -> error = e != null ? BackendClient.message(e) : d.has("encrypted") && d.get("encrypted").getAsBoolean() ? "Reported. Moderators can't read this message." : "Reported to moderators.");
                 menu = null;
             });
         }
@@ -417,13 +424,15 @@ public final class MessagesApp extends PhoneApp {
 
     @Override public boolean back() {
         if (menu != null) { menu = null; return true; }
+        if (open != null && encryption.open()) { encryption.close(); return true; }
         if (open != null) { open = null; viewing = null; loadList(); return true; }
         if (picking) { picking = false; return true; }
         return false;
     }
 
     @Override public boolean mouseScrolled(double x, double y, double amount) {
-        (open != null ? chatScroll : listScroll).scroll(amount);
+        if (encryption.open()) encryption.scroll(amount);
+        else (open != null ? chatScroll : listScroll).scroll(amount);
         return true;
     }
 }

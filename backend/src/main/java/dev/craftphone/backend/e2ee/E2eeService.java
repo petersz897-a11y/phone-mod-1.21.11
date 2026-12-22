@@ -120,10 +120,13 @@ public class E2eeService {
                     e.put("replyToId", r.getObject("reply_to_id"));
                     e.put("data", r.getString("data"));
                     e.put("welcome", r.getString("welcome"));
+                    e.put("at", r.getLong("created_at"));
                     return e;
                 }).list();
         out.put("entries", entries);
         out.put("more", entries.size() == PAGE);
+        // Lets a device notice that the server was reset or restored and now uses the same numbers for something else.
+        out.put("afterAt", db.sql("SELECT created_at FROM e2ee_log WHERE id = ? AND conversation_id = ?").params(after, conv).query(Long.class).optional().orElse(null));
         return out;
     }
 
@@ -189,5 +192,6 @@ public class E2eeService {
         append(conv, kind, new Group(c.generation(), c.epoch()), uid, deviceOf(sid), clientId, messageId, c.data(), null);
     }
 
-    public void erase(long messageId) { db.sql("DELETE FROM e2ee_log WHERE message_id = ?").param(messageId).update(); }
+    /** Removes a deleted message's ciphertext; the empty entry stays so devices can check their place in the log. */
+    public void erase(long messageId) { db.sql("UPDATE e2ee_log SET kind = 'erased', data = NULL WHERE message_id = ?").param(messageId).update(); }
 }

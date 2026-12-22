@@ -17,7 +17,7 @@ public final class CallKeys {
     final List<MlsGroup.Member> members;
     final byte[] audioKey;
     private final byte[] signalKey;
-    private final String callId;
+    final String callId;
 
     CallKeys(MlsGroup g, long generation, String callId) {
         byte[] context = callId.getBytes(StandardCharsets.UTF_8);

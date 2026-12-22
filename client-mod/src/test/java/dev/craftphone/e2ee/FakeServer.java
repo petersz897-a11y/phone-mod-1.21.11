@@ -72,6 +72,7 @@ final class FakeServer {
         page.forEach(es::add);
         s.add("entries", es);
         s.addProperty("more", page.size() == 5);
+        s.add("afterAt", log.stream().filter(e -> e.get("id").getAsLong() == after).findFirst().map(e -> e.get("at")).orElse(JsonNull.INSTANCE));
         return s;
     }
 
@@ -106,6 +107,7 @@ final class FakeServer {
     private JsonObject entry(String kind, long user, String device) {
         JsonObject e = new JsonObject();
         e.addProperty("id", log.isEmpty() ? 1 : log.getLast().get("id").getAsLong() + 1);
+        e.addProperty("at", System.nanoTime());
         e.addProperty("kind", kind);
         e.addProperty("generation", generation);
         e.addProperty("epoch", epoch);

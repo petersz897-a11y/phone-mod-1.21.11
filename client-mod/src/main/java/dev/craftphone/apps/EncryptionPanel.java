@@ -1,0 +1,119 @@
+package dev.craftphone.apps;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import dev.craftphone.app.Scroll;
+import dev.craftphone.e2ee.E2ee;
+import dev.craftphone.net.BackendClient;
+import dev.craftphone.os.PhoneOS;
+import dev.craftphone.ui.Rect;
+import dev.craftphone.ui.Ui;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+/** Who can read a chat, each person's safety number, and what to do when it changed. */
+final class EncryptionPanel {
+    private final PhoneOS os = PhoneOS.get();
+    private final Scroll scroll = new Scroll();
+    private JsonObject chat;
+    private long person = -1; // whose safety number is shown
+    private String number, message;
+
+    boolean open() { return chat != null; }
+    void close() { chat = null; }
+    void scroll(double amount) { scroll.scroll(amount); }
+
+    void show(JsonObject conversation) {
+        chat = conversation;
+        number = message = null;
+        scroll.toTop();
+        List<JsonObject> others = others();
+        person = others.size() == 1 ? id(others.getFirst()) : -1;
+        long conv = id(chat);
+        os.backend().encrypted(e -> e.prepare(conv)).whenComplete((r, e) -> loadNumber());
+    }
+
+    private static long id(JsonObject o) { return o.get("id").getAsLong(); }
+
+    private List<JsonObject> others() {
+        List<JsonObject> out = new ArrayList<>();
+        for (JsonElement m : chat.getAsJsonArray("members")) if (id(m.getAsJsonObject()) != os.backend().myId()) out.add(m.getAsJsonObject());
+        return out;
+    }
+
+    private void loadNumber() {
+        number = null;
+        if (chat == null || person < 0) return;
+        long conv = id(chat), who = person;
+        os.backend().encrypted(e -> e.safetyNumber(conv, who)).whenComplete((n, e) -> {
+            if (chat == null || id(chat) != conv || person != who) return;
+            number = n;
+            message = e == null ? null : BackendClient.message(e);
+        });
+    }
+
+    private void act(CompletableFuture<Void> f, String done) { f.whenComplete((r, e) -> { loadNumber(); message = e == null ? done : BackendClient.message(e); }); }
+
+    /** The line at the top of a chat: what protects new messages, in a few words. */
+    static String status(E2ee.Info i, long me) {
+        if (!i.changed().isEmpty()) return "Safety number changed - tap to check";
+        if (i.problem() != null) return "Can't send yet - tap to see why";
+        if (!i.active()) return "Setting up encryption...";
+        return i.users().stream().allMatch(u -> u == me || i.verified().contains(u)) ? "End-to-end encrypted, verified" : "End-to-end encrypted";
+    }
+
+    void render(Ui ui, Rect a) {
+        Rect body = AppHeader.draw(ui, a, "Encryption", this::close, null, null);
+        long conv = id(chat);
+        E2ee.Info info = os.backend().encryption(conv);
+        ui.setClip(body);
+        int x = body.x() + 8, w = body.w() - 16, y = body.y() - scroll.offset(), top = y;
+        String notice = os.backend().encryptionNotice();
+        if (notice != null) {
+            y += ui.wrapped(notice, x, y, w, ui.theme.danger()) + 3;
+            ui.button(new Rect(x, y, w, 14), "OK", () -> os.backend().encrypted(E2ee::dismissNotice));
+            y += 18;
+        }
+        y += info.problem() != null ? ui.wrapped(info.problem(), x, y, w, ui.theme.danger()) + 4
+                : ui.wrapped("New messages and calls in this chat can only be read and heard on the phones of its members, not by the server. The server still sees who writes to whom, and when. "
+                        + "Messages from before this phone joined can't be read here.", x, y, w, ui.theme.muted()) + 4;
+        for (JsonObject u : others()) {
+            long who = id(u);
+            ui.row(new Rect(x, y, w, 28), AccountApp.str(u, "displayName"), standing(info, who), null, () -> { person = who; message = null; loadNumber(); });
+            y += 31;
+            if (who == person) y = person(ui, x, y, w, conv, u, info);
+        }
+        if (message != null) y += ui.wrapped(message, x, y, w, ui.theme.accent()) + 4;
+        scroll.measure(y - top + 8, body.h());
+        ui.setClip(a);
+    }
+
+    private static String standing(E2ee.Info i, long who) {
+        if (!i.users().contains(who)) return "No encryption keys yet: can't read along";
+        if (i.changed().contains(who)) return i.verified().contains(who) ? "Changed since you verified it!" : "Safety number changed";
+        return i.verified().contains(who) ? "Verified" : "Not compared yet";
+    }
+
+    private int person(Ui ui, int x, int y, int w, long conv, JsonObject u, E2ee.Info info) {
+        if (number == null) return y;
+        long who = id(u);
+        String shown = number, name = AccountApp.str(u, "displayName");
+        String[] g = shown.split(" ");
+        for (int row = 0; row < 4; row++) { ui.centered(g[row * 3] + "  " + g[row * 3 + 1] + "  " + g[row * 3 + 2], x + w / 2, y, ui.theme.text()); y += 11; }
+        y += 2;
+        boolean changed = info.changed().contains(who);
+        y += ui.wrapped(changed ? name + " has a new phone or signed in again - or someone is trying to listen in. Compare the number again to be sure."
+                : "Compare this number with " + name + ", face to face or in another way you trust. If both phones show the same one, nobody is in between.", x, y, w, changed ? ui.theme.danger() : ui.theme.muted()) + 3;
+        if (changed || !info.verified().contains(who)) {
+            ui.button(new Rect(x, y, w, 16), "The numbers match", true, () -> act(os.backend().encrypted(e -> e.verify(conv, who, shown)), "Marked as verified."));
+            y += 19;
+        }
+        if (changed || info.verified().contains(who)) {
+            ui.button(new Rect(x, y, w, 16), changed ? "Continue without comparing" : "Remove verification", () -> act(os.backend().encrypted(e -> e.accept(conv, who)), "Not verified any more."));
+            y += 19;
+        }
+        return y;
+    }
+}

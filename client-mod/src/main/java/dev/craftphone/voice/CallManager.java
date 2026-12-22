@@ -2,6 +2,7 @@ package dev.craftphone.voice;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.craftphone.e2ee.CallCrypto;
 import dev.craftphone.net.BackendClient;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
@@ -9,6 +10,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.sound.SoundEvents;
 
+import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -75,6 +77,38 @@ public final class CallManager {
     /** True for a video call (the server's call carries "video": true). */
     public boolean video() { return call != null && call.has("video") && call.get("video").getAsBoolean(); }
 
+    // ---- end-to-end encryption of the relay's audio ----
+    private volatile CallCrypto crypto = new CallCrypto();
+    private String keyProblem;
+    private long keysAskedAt;
+
+    public void keysChanged(long conversation) { if (call != null && call.get("conversationId").getAsLong() == conversation) loadKeys(); }
+
+    private void loadKeys() {
+        long id = callId(), conversation = call.get("conversationId").getAsLong();
+        keysAskedAt = System.currentTimeMillis();
+        os.backend().encrypted(x -> x.callKeys(conversation, id)).whenComplete((k, e) -> {
+            if (id != callId()) return;
+            keyProblem = e == null ? null : BackendClient.message(e);
+            if (e == null) crypto.update(k);
+        });
+    }
+
+    /** True while the sound of this call is end-to-end encrypted by CraftPhone. */
+    public boolean endToEnd() { return active() && !svcRoute && crypto.ready(); }
+
+    /** What protects the sound of this call, in words for every call screen. */
+    public String protection() {
+        if (svcRoute) return "Sound is not end-to-end encrypted (Simple Voice Chat)";
+        if (!crypto.ready()) return keyProblem == null ? "Setting up encryption..." : "No sound: " + keyProblem;
+        var info = os.backend().encryption(call == null ? -1 : call.get("conversationId").getAsLong());
+        if (call != null) for (JsonElement p : call.getAsJsonArray("participants")) {
+            JsonObject u = p.getAsJsonObject().getAsJsonObject("user");
+            if (!info.users().contains(u.get("id").getAsLong())) return u.get("displayName").getAsString() + " can't hear you: no encryption keys";
+        }
+        return info.changed().isEmpty() ? "End-to-end encrypted" : "End-to-end encrypted, but a safety number changed";
+    }
+
     // ---- user actions ----
     public void start(long conversationId) { start(conversationId, false); }
 
@@ -86,7 +120,8 @@ public final class CallManager {
         if (video) b.addProperty("video", true);
         state = State.OUTGOING;
         lastError = null;
-        os.backend().post("/api/v1/calls", b).whenComplete((r, e) -> {
+        // First make sure the call can be encrypted: otherwise the others would hear it ring and then nothing.
+        os.backend().encrypted(x -> x.prepare(conversationId)).thenCompose(x -> os.backend().post("/api/v1/calls", b)).whenComplete((r, e) -> {
             if (e != null) { state = State.IDLE; lastError = BackendClient.message(e); return; }
             update(r.getAsJsonObject());
         });
@@ -191,6 +226,7 @@ public final class CallManager {
         for (JsonElement p : c.getAsJsonArray("participants")) if (p.getAsJsonObject().getAsJsonObject("user").get("id").getAsLong() == me) joined = true;
         String status = c.get("status").getAsString();
         if (status.equals("ended")) { reset(); return; }
+        if (joined) loadKeys();
         if (joined && status.equals("active")) {
             if (state != State.IN_CALL) { state = State.IN_CALL; joinedAt = System.currentTimeMillis(); }
             startAudio();
@@ -204,11 +240,20 @@ public final class CallManager {
         audioWanted = true;
         if (engine != null || svcRoute) return; // in a voice chat group the relay stays off: no duplicate audio
         long id = callId();
-        engine = new AudioEngine(options(os.settings()), (seq, opus, len) -> { VoiceConnection v = voice; if (v != null) { v.send(seq, opus, len); relaySent++; } }, testSource);
+        CallCrypto keys = crypto;
+        engine = new AudioEngine(options(os.settings()), (seq, opus, len) -> {
+            VoiceConnection v = voice;
+            byte[] frame = v == null ? null : keys.seal(seq, Arrays.copyOf(opus, len));
+            if (frame != null) { v.send(seq, frame, frame.length); relaySent++; } // without keys nothing is sent, never plain audio
+        }, testSource);
         engine.setPushToTalk(pushToTalkHeld);
         engine.setMuted(muted);
         voice = new VoiceConnection(os.settings().backendUrl.replaceAll("/+$", ""), id, () -> os.backend().accessToken(),
-                (sender, seq, opus) -> { AudioEngine e = engine; if (e != null) { e.receive(sender, seq, opus); relayReceived++; } });
+                (sender, seq, frame) -> {
+                    AudioEngine e = engine;
+                    byte[] opus = e == null ? null : keys.open(sender, seq, frame);
+                    if (opus != null) { e.receive(sender, seq, opus); relayReceived++; }
+                });
         voice.onLost(() -> MinecraftClient.getInstance().execute(this::voiceLost));
         voice.connect();
         engine.start();
@@ -226,15 +271,18 @@ public final class CallManager {
         audioWanted = false;
         svcRoute = false;
         muted = false;
+        crypto = new CallCrypto();
+        keyProblem = null;
         call = null;
         state = State.IDLE;
         joinedAt = 0;
     }
 
-    /** Client tick: ringtone while ringing. */
+    /** Client tick: ringtone while ringing, and another try while the call has no keys. */
     public void tick() {
-        if (state != State.INCOMING && state != State.OUTGOING) return;
         long now = System.currentTimeMillis();
+        if (audioWanted && call != null && !crypto.ready() && now - keysAskedAt > 3000) loadKeys();
+        if (state != State.INCOMING && state != State.OUTGOING) return;
         if (now - lastRing < (state == State.INCOMING ? 1500 : 3000)) return;
         lastRing = now;
         if (state == State.INCOMING && os.settings().doNotDisturb) return;

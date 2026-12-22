@@ -39,7 +39,7 @@ final class DeviceData {
      */
     static final class Chat {
         String device; // the device this group state belongs to
-        long generation, cursor;
+        long generation, cursor, cursorAt;
         byte[] group;
         long pendingGeneration, pendingEpoch;
         byte[] pendingGroup; // our own group change, until the server's log shows whether it was accepted
@@ -47,6 +47,14 @@ final class DeviceData {
         Map<String, String> outbox = new HashMap<>(); // sent but not confirmed: clientId -> text
         transient long id, checked, checkedEdit;
         transient MlsGroup live;
+
+        void reset() {
+            generation = cursor = cursorAt = checked = checkedEdit = 0;
+            group = pendingGroup = null;
+            live = null;
+            texts.clear();
+            outbox.clear();
+        }
     }
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().registerTypeAdapter(byte[].class, new TypeAdapter<byte[]>() {

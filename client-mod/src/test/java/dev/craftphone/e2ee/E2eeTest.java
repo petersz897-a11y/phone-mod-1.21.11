@@ -179,6 +179,21 @@ class E2eeTest {
         assertEquals("back", read(alice, send(third, "back")));
     }
 
+    @Test void aServerRestoredFromABackupDoesNotGetOldTextsUnderNewMessages() throws Exception {
+        long id = 0;
+        for (int i = 0; i < 4; i++) read(bob, id = send(alice, "old " + i));
+        // The server lost everything and gives the same numbers again.
+        server.log.clear();
+        server.messages.clear();
+        server.since.clear();
+        server.generation = server.epoch = 0;
+        long again = 0;
+        for (int i = 0; i < 4; i++) again = send(alice, "new " + i);
+        assertEquals(id, again);
+        assertEquals("new 3", read(bob, again));
+        assertEquals("new 3", read(alice, again));
+    }
+
     @Test void withoutACredentialStoreEverythingStaysOffAndUnwritten() {
         store.fail = true;
         E2ee e = new E2ee(3, dir.resolve("carol"), store, "carol", server.session(3), c -> { });
@@ -255,7 +270,17 @@ class E2eeTest {
         device(3, "carol");
         CallKeys a2 = get(alice.callKeys(CHAT, 42));
         assertFalse(java.util.Arrays.equals(a.audioKey, a2.audioKey));
-        assertEquals("sdp", get(bob.callKeys(CHAT, 42)).openSignal(1, 2, "offer", a2.sealSignal(alice.device(), 2, "offer", "sdp")));
+        // Bob has not seen the change yet: a signal with the new keys makes him catch up, and one with the old keys still opens.
+        String old = a.sealSignal(alice.device(), 2, "offer", "old sdp");
+        assertEquals("sdp", get(bob.openSignal(CHAT, 42, 1, "offer", get(alice.sealSignal(CHAT, 42, 2, "offer", "sdp")))));
+        assertEquals("old sdp", get(bob.openSignal(CHAT, 42, 1, "offer", old)));
+        String s = get(alice.sealSignal(CHAT, 42, 2, "offer", "sdp"));
+        assertThrows(E2eeException.class, () -> get(bob.openSignal(CHAT, 42, 3, "offer", s)), "another sender");
+        assertThrows(E2eeException.class, () -> get(bob.openSignal(CHAT, 43, 1, "offer", s)), "another call");
+        assertThrows(E2eeException.class, () -> get(bob.openSignal(CHAT, 42, 1, "offer", "{\"sid\":\"x\"}")), "not encrypted at all");
+        server.members.remove(1L);
+        get(bob.changed(CHAT));
+        assertThrows(E2eeException.class, () -> get(bob.openSignal(CHAT, 42, 1, "offer", s)), "someone who left");
     }
 
     @Test void filesHoldNoKeysOrTextInTheClear() throws Exception {

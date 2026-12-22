@@ -30,7 +30,8 @@ public final class CallScreen {
             ui.centered(ui.trim("Audio: " + dev.craftphone.svc.SvcDiagnostics.routeLabel(cm), s.w() - 16), s.cx(), s.y() + 62, Theme.alpha(fg, 0x80));
 
         // Participants with speaking and mute indicators.
-        int y = s.y() + 72;
+        int y = s.y() + 74;
+        if (cm.state() != CallManager.State.INCOMING) y += ui.wrapped(cm.protection(), s.x() + 14, y, s.w() - 28, cm.endToEnd() ? t.success() : t.danger()) + 3;
         if (call != null) {
             AudioEngine e = cm.engine();
             long me = os.backend().myId();

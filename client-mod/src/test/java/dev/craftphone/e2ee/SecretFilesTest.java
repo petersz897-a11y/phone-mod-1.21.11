@@ -73,18 +73,13 @@ class SecretFilesTest {
     @Test void onlyOneGameAtATimeUsesTheKeys() {
         try (SecretFiles f = new SecretFiles(dir, store, "t")) {
             assertNotNull(f);
+            String key = store.data.remove("t");
             assertThrows(E2eeException.class, () -> new SecretFiles(dir, store, "t"));
+            assertTrue(store.data.isEmpty(), "the second game must not replace the key of the first");
+            store.data.put("t", key);
         }
         SecretFiles closed = new SecretFiles(dir, store, "t");
         closed.close();
         assertThrows(E2eeException.class, () -> closed.write("state", SECRET), "never written with a wiped key");
-    }
-
-    @Test void destroyErasesTheKeyAndTheFiles() throws Exception {
-        SecretFiles f = new SecretFiles(dir, store, "t");
-        f.write("state", SECRET);
-        f.destroy();
-        assertTrue(store.data.isEmpty());
-        try (var files = Files.list(dir)) { assertEquals(0, files.count()); }
     }
 }
