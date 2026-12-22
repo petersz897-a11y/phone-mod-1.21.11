@@ -5,6 +5,7 @@ import dev.craftphone.apps.BrowserApp;
 import dev.craftphone.browser.BrowserEngine;
 import dev.craftphone.browser.BrowserFullScreen;
 import dev.craftphone.browser.WebTab;
+import dev.craftphone.browser.WinSecurity;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.ui.PhoneDisplay;
 import dev.craftphone.ui.PhoneScreen;
@@ -21,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -84,6 +86,27 @@ final class BrowserCheck {
             byte[] body = "CraftPhone download test\n".repeat(4000).getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().add("Content-Type", "application/octet-stream");
             ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"../craftphone-test.txt\"");
+            ex.sendResponseHeaders(200, body.length);
+            ex.getResponseBody().write(body);
+            ex.close();
+        });
+        server.createContext("/file2", ex -> {
+            byte[] body = "MZ fake program\n".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/octet-stream");
+            ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"evil.jar\"");
+            ex.sendResponseHeaders(200, body.length);
+            ex.getResponseBody().write(body);
+            ex.close();
+        });
+        server.createContext("/login", ex -> {
+            byte[] body = "<!doctype html><title>Sign in</title><form><input name=u><input type=password name=p></form>".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "text/html; charset=utf-8");
+            ex.sendResponseHeaders(200, body.length);
+            ex.getResponseBody().write(body);
+            ex.close();
+        });
+        server.createContext("/tampered.jar", ex -> { // stands in for a Chromium package that was changed on the way
+            byte[] body = "PK not the real Chromium package".repeat(1000).getBytes(StandardCharsets.UTF_8);
             ex.sendResponseHeaders(200, body.length);
             ex.getResponseBody().write(body);
             ex.close();
@@ -178,6 +201,8 @@ final class BrowserCheck {
 
     // ---- the checks ----
     private void runChecked() throws Exception {
+        tamperedDownload();
+        consentScreen();
         List<Long> before = jcefHelpers();
         log.accept("Chromium processes before start: " + before.size() + "; installed: " + ctx.computeOnClient(c -> BrowserEngine.installed()));
         long t0 = System.currentTimeMillis();
@@ -190,6 +215,7 @@ final class BrowserCheck {
         ctx.takeScreenshot("browser-01-local-page");
         check.accept(ctx.computeOnClient(c -> engine().helperProcesses().size()) >= 2,
                 "Chromium runs as separate processes under the helper (" + ctx.computeOnClient(c -> engine().helperProcesses().size()) + ")");
+        lowIntegrity();
 
         // click: the button sits at page (20..220, 20..100)
         clickPage(120, 60);
@@ -275,6 +301,11 @@ final class BrowserCheck {
         check.accept(waitFor(() -> {
             try { return Files.size(saved) == 25 * 4000; } catch (Exception e) { return false; }
         }, 200), "downloaded file complete (100000 bytes)");
+
+        check.accept(waitFor(() -> { String z = WinSecurity.zoneIdentifier(saved); return z != null && z.contains("ZoneId=3"); }, 100),
+                "downloaded file carries the Mark of the Web (" + String.valueOf(WinSecurity.zoneIdentifier(saved)).replace("\r\n", " ") + ")");
+        downloadIntoMods();
+        signInHint();
 
         // HTTPS + a real site
         ctx.runOnClient(c -> engine().navigate(engine().visible(), "https://example.com/"));
@@ -383,7 +414,124 @@ final class BrowserCheck {
         check.accept(after.isEmpty() && !ProcessHandle.of(host).map(ProcessHandle::isAlive).orElse(false), "no Chromium or helper process leaks after close");
 
         worldExit(before);
+        protectionFailure();
         startFailure();
+    }
+
+    /** A changed Chromium package is refused before unpacking and deleted. */
+    private void tamperedDownload() throws Exception {
+        Path dir = Files.createTempDirectory("cp-tamper").resolve("jcef");
+        Path partial = dir.resolveSibling("jcef.download.jar");
+        ctx.runOnClient(c -> { BrowserEngine.overrideInstallDir(dir); BrowserEngine.overrideDownloadUrl(BASE + "/tampered.jar"); });
+        openBrowser(BASE + "/");
+        check.accept(waitFor(() -> engine().state() == BrowserEngine.State.FAILED, 400), "tampered Chromium package rejected: " + ctx.computeOnClient(c -> engine().error()));
+        check.accept(ctx.computeOnClient(c -> engine().error()).contains("SHA-256"), "the error names the SHA-256 check");
+        check.accept(!Files.exists(partial) && !Files.exists(dir.resolve("install.lock")), "the tampered file was deleted and nothing was unpacked");
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("browser-00-tampered-package");
+        ctx.runOnClient(c -> { BrowserEngine.overrideInstallDir(null); BrowserEngine.overrideDownloadUrl(null); engine().stop(); PhoneOS.get().closeApp("browser"); });
+        Files.deleteIfExists(dir.getParent());
+    }
+
+    /** The first-use screen says what is downloaded and which protection is on. */
+    private void consentScreen() {
+        if (!ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen)) ctx.setScreen(PhoneScreen::new);
+        ctx.runOnClient(c -> { if (PhoneOS.get().locked()) PhoneOS.get().unlock(""); BrowserApp.store().get().embedded = false; PhoneOS.get().open("browser"); });
+        ctx.waitTicks(3);
+        check.accept(TwoClients.click(ctx, "Browse inside the phone"), "fallback browser offers the in-phone browser");
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("browser-00b-first-use-safety-notice");
+        check.accept(ctx.computeOnClient(c -> dev.craftphone.ui.Ui.lastButton("Not now") != null), "first-use screen asks before downloading");
+        ctx.runOnClient(c -> PhoneOS.get().closeApp("browser"));
+    }
+
+    /** Helper and every Chromium process at Low integrity, read from outside; writes outside the browser's folders refused. */
+    private void lowIntegrity() {
+        long host = ctx.computeOnClient(c -> engine().hostPid());
+        String hostLevel = WinSecurity.integrityOf(host);
+        log.accept("integrity: Minecraft " + WinSecurity.integrityOf(ProcessHandle.current().pid()) + ", helper " + hostLevel);
+        check.accept(WinSecurity.LOW.equals(hostLevel), "helper JVM runs at Low integrity (" + hostLevel + ")");
+        List<Long> kids = ctx.computeOnClient(c -> engine().helperProcesses().stream().map(ProcessHandle::pid).toList());
+        Map<Long, String> lines = commandLines();
+        boolean allLow = true;
+        for (long pid : kids) {
+            String level = WinSecurity.integrityOf(pid), line = lines.getOrDefault(pid, "?");
+            String type = line.contains("--type=") ? line.replaceAll(".*--type=(\\S+).*", "$1") : "?";
+            log.accept("  pid " + pid + " " + type + " integrity " + level);
+            allLow &= WinSecurity.LOW.equals(level);
+        }
+        check.accept(allLow && !kids.isEmpty(), "every Chromium process (" + kids.size() + ") runs at Low integrity");
+        for (String t : new String[]{"renderer", "gpu-process", "utility"}) // the switches each process type really got, for the report
+            lines.values().stream().filter(l -> l.contains("--type=" + t)).findFirst().ifPresent(l -> log.accept("switches " + t + ": " + l));
+        Path game = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir();
+        record Target(String name, Path dir, String expect) {}
+        for (Target tg : new Target[]{new Target("home folder", Path.of(System.getProperty("user.home")), "denied"),
+                new Target("game folder", game, "denied"), new Target("mods folder", game.resolve("mods"), "denied"),
+                new Target("downloads folder", ctx.computeOnClient(c -> BrowserEngine.downloadsDir()), "written"),
+                new Target("browser work folder", ctx.computeOnClient(c -> BrowserEngine.workDir()), "written")}) {
+            AtomicReference<String> r = new AtomicReference<>();
+            ctx.runOnClient(c -> engine().probeWrite(tg.dir(), r::set));
+            waitFor(() -> r.get() != null, 100);
+            check.accept(tg.expect().equals(r.get()), "helper writing into the " + tg.name() + ": " + r.get());
+        }
+        String gl = eval("(()=>{const g=document.createElement('canvas').getContext('webgl');if(!g)return 'no WebGL';"
+                + "const d=g.getExtension('WEBGL_debug_renderer_info');return d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):g.getParameter(g.RENDERER)})()");
+        log.accept("WebGL renderer at Low integrity: " + gl);
+        check.accept(gl != null && !gl.contains("no WebGL"), "GPU/WebGL works at Low integrity");
+    }
+
+    private static Map<Long, String> commandLines() {
+        try {
+            ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-Command",
+                    "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'jcef_helper.exe' } | ForEach-Object { [string]$_.ProcessId + ' ' + $_.CommandLine }")
+                    .redirectErrorStream(true);
+            pb.environment().remove("PSModulePath");
+            Process p = pb.start();
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            p.waitFor();
+            Map<Long, String> m = new java.util.HashMap<>();
+            for (String l : out.lines().map(String::strip).toList()) {
+                int sp = l.indexOf(' ');
+                if (sp > 0 && l.substring(0, sp).matches("\\d+")) m.put(Long.parseLong(l.substring(0, sp)), l.substring(sp + 1));
+            }
+            return m;
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    /** A download aimed at the mods folder is refused by the helper (and the Low process couldn't write there anyway). */
+    private void downloadIntoMods() throws Exception {
+        Path mods = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods");
+        Files.createDirectories(mods);
+        Files.deleteIfExists(mods.resolve("evil.jar"));
+        ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/file2"));
+        check.accept(waitFor(() -> ((BrowserApp) PhoneOS.get().currentApp()).web().pendingDownloadId() >= 0, 200), "second download asks for confirmation");
+        int id = ctx.computeOnClient(c -> ((BrowserApp) PhoneOS.get().currentApp()).web().pendingDownloadId());
+        ctx.runOnClient(c -> engine().answerDownload(id, mods.resolve("evil.jar"))); // bypasses the app's own check on purpose
+        ctx.waitTicks(60);
+        check.accept(!Files.exists(mods.resolve("evil.jar")), "a download aimed at the mods folder is refused");
+        check.accept(TwoClients.click(ctx, "Cancel"), "download card dismissed");
+    }
+
+    /** Sign-in pages keep an "Open in system browser" button in view. */
+    private void signInHint() {
+        ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/login"));
+        loaded("Sign in", 300, "sign-in test page loaded");
+        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("Open in system browser") != null, 100), "sign-in page shows the system-browser button");
+        ctx.takeScreenshot("browser-04b-sign-in-hint");
+    }
+
+    /** Low integrity can't be applied: the player is asked, and only an explicit choice runs unprotected. */
+    private void protectionFailure() {
+        ctx.runOnClient(c -> { engine().stop(); BrowserEngine.simulateProtectionFailure = true; });
+        openBrowser(BASE + "/");
+        check.accept(waitFor(() -> engine().protectionFailed(), 300), "a protection failure stops the start (" + ctx.computeOnClient(c -> engine().error()) + ")");
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("browser-13-protection-failed");
+        check.accept(TwoClients.click(ctx, "Continue without protection"), "player chose to continue without protection");
+        check.accept(waitFor(() -> engine().ready(), 600), "browser runs after the explicit choice");
+        check.accept(WinSecurity.MEDIUM.equals(WinSecurity.integrityOf(ctx.computeOnClient(c -> engine().hostPid()))),
+                "and then really runs at Medium (normal) integrity: " + ctx.computeOnClient(c -> engine().protection()));
+        ctx.runOnClient(c -> { BrowserEngine.simulateProtectionFailure = false; engine().resetProtectionChoice(); engine().stop(); });
     }
 
     private void worldExit(List<Long> before) {
@@ -408,7 +556,7 @@ final class BrowserCheck {
         // Missing natives: an install that claims to be complete (same marker files) but has no Chromium libraries.
         Path broken = Files.createTempDirectory("cp-broken-jcef");
         Path real = ctx.computeOnClient(c -> BrowserEngine.installDir());
-        for (String f : new String[]{"install.lock", "build_meta.json"}) Files.copy(real.resolve(f), broken.resolve(f));
+        for (String f : new String[]{"install.lock", "build_meta.json", "craftphone-verified.txt"}) Files.copy(real.resolve(f), broken.resolve(f));
         ctx.runOnClient(c -> { engine().stop(); BrowserEngine.overrideInstallDir(broken); });
         openBrowser(BASE + "/");
         check.accept(waitFor(() -> engine().state() == BrowserEngine.State.FAILED, 600), "broken Chromium install fails cleanly: " + ctx.computeOnClient(c -> engine().error()));

@@ -152,6 +152,12 @@ public final class BrowserEngine {
     /** The player's explicit choice after a protection failure, for this game session only. */
     public void continueWithoutProtection() { allowUnprotected = true; protectionFailed = false; start(); }
 
+    /** For game tests: back to the default (protected) mode. */
+    public void resetProtectionChoice() { allowUnprotected = false; protectionFailed = false; }
+
+    /** For the game test of the failure path: behave as if the Low integrity step failed. */
+    public static boolean simulateProtectionFailure;
+
     /** Chromium's own processes (renderer, GPU, network...), children of the helper. */
     public List<ProcessHandle> helperProcesses() {
         Process p = process;
@@ -183,6 +189,7 @@ public final class BrowserEngine {
             Files.createDirectories(profileDir());
             Files.createDirectories(tempDir());
             Files.createDirectories(downloadsDir());
+            if (low && simulateProtectionFailure) { failProtection("Simulated failure (game test)."); return; }
             if (low) {
                 try { WinSecurity.labelLow(workDir()); WinSecurity.labelLow(downloadsDir()); }
                 catch (IOException e) { failProtection("Couldn't prepare the browser's folders: " + e.getMessage()); return; }

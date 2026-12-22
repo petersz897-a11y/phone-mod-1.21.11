@@ -46,6 +46,8 @@ public final class BrowserUi implements BrowserEngine.Listener {
     }
 
     public PageView page() { return page; }
+    /** Id of the download waiting for the player's answer, or -1. */
+    public int pendingDownloadId() { return ask == null ? -1 : ask.id(); }
     public Map<Integer, Download> downloads() { return downloads; }
 
     // ---- actions ----
