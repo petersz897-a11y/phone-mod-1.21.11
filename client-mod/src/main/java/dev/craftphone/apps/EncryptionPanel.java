@@ -39,7 +39,15 @@ final class EncryptionPanel {
 
     private List<JsonObject> others() {
         List<JsonObject> out = new ArrayList<>();
-        for (JsonElement m : chat.getAsJsonArray("members")) if (id(m.getAsJsonObject()) != os.backend().myId()) out.add(m.getAsJsonObject());
+        java.util.Set<Long> hidden = new java.util.TreeSet<>(os.backend().encryption(id(chat)).users());
+        hidden.remove(os.backend().myId());
+        for (JsonElement m : chat.getAsJsonArray("members")) if (id(m.getAsJsonObject()) != os.backend().myId()) { out.add(m.getAsJsonObject()); hidden.remove(id(m.getAsJsonObject())); }
+        for (long u : hidden) { // whoever has the keys is listed, also when the server doesn't name them
+            JsonObject o = new JsonObject();
+            o.addProperty("id", u);
+            o.addProperty("displayName", "Not in the member list (" + u + ")");
+            out.add(o);
+        }
         return out;
     }
 
@@ -60,6 +68,7 @@ final class EncryptionPanel {
     static String status(E2ee.Info i, long me) {
         if (i.changed().contains(me)) return "New phone on your account - tap to check";
         if (!i.changed().isEmpty()) return "Safety number changed - tap to check";
+        if (!i.added().isEmpty()) return "Someone was added - tap to check";
         if (i.problem() != null) return "Can't send yet - tap to see why";
         if (!i.active()) return "Setting up encryption...";
         return i.users().stream().allMatch(u -> u == me || i.verified().contains(u)) ? "End-to-end encrypted, verified" : "End-to-end encrypted";
@@ -88,6 +97,11 @@ final class EncryptionPanel {
                     .thenCompose(r -> os.backend().encrypted(e -> e.confirmOthersGone(conv))), "Your other devices were signed out and can't read new messages in this chat."));
             y += 19;
         }
+        if (!info.added().isEmpty()) {
+            y += ui.wrapped("Someone was added to this chat and can read new messages. Check the list below. If you don't know somebody in it, or it says \"Not in the member list\", don't write here.", x, y, w, ui.theme.danger()) + 3;
+            ui.button(new Rect(x, y, w, 16), "I know everyone here", () -> act(os.backend().encrypted(e -> e.acceptPeople(conv)), "Noted."));
+            y += 19;
+        }
         for (JsonObject u : others()) {
             long who = id(u);
             ui.row(new Rect(x, y, w, 28), AccountApp.str(u, "displayName"), standing(info, who), null, () -> { person = who; message = null; loadNumber(); });
@@ -101,6 +115,7 @@ final class EncryptionPanel {
 
     private static String standing(E2ee.Info i, long who) {
         if (i.changed().contains(who)) return i.verified().contains(who) ? "Changed since you verified it!" : "Safety number changed";
+        if (i.added().contains(who)) return "Added to this chat: check who it is";
         if (!i.users().contains(who)) return "No encryption keys yet: can't read along";
         return i.verified().contains(who) ? "Verified" : "Not compared yet";
     }

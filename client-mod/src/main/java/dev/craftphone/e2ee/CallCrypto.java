@@ -38,7 +38,7 @@ public final class CallCrypto {
 
     /** New keys after the group changed. */
     public synchronized void update(CallKeys k) {
-        if (current != null && current.keys.generation == k.generation && current.keys.epoch == k.epoch) return;
+        if (current != null && current.keys.group.equals(k.group) && current.keys.epoch == k.epoch) return;
         previous = current;
         previousUntil = clock.getAsLong() + KEEP_PREVIOUS_MS;
         current = new Epoch(k, new HashMap<>());

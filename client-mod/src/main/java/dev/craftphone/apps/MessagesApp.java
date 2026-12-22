@@ -321,7 +321,7 @@ public final class MessagesApp extends PhoneApp {
         var info = os.backend().encryption(convId);
         Rect lock = new Rect(body.x() + 8, body.y(), body.w() - 16, 11);
         ui.mark("Encryption status", lock);
-        ui.scaledCentered(ui.trim(EncryptionPanel.status(info, os.backend().myId()), (int) (lock.w() / 0.75f)), lock.cx(), lock.y() + 2, 0.75f, info.problem() != null || !info.changed().isEmpty() ? t.danger() : t.muted());
+        ui.scaledCentered(ui.trim(EncryptionPanel.status(info, os.backend().myId()), (int) (lock.w() / 0.75f)), lock.cx(), lock.y() + 2, 0.75f, info.problem() != null || !info.changed().isEmpty() || !info.added().isEmpty() ? t.danger() : t.muted());
         ui.onClick(lock, () -> encryption.show(open));
         Rect list = new Rect(body.x(), body.y() + 12, body.w(), body.h() - inputH - 20 - extra);
         int maxBubble = Math.round(list.w() * 0.74f);

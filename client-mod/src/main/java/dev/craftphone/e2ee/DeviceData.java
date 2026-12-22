@@ -54,6 +54,8 @@ final class DeviceData {
         long pendingGeneration, pendingEpoch;
         byte[] pendingGroup; // our own group change, until the server's log shows whether it was accepted
         Set<Long> people = new HashSet<>(); // in the last group we were part of
+        Set<Long> expected; // who the user knows to be in this chat: the members first shown, then those they accepted
+        Set<Long> strangers = new HashSet<>(); // anyone else who ever got keys to it, until the user looked
         Map<Long, Text> texts = new TreeMap<>();
         Map<String, Text> outbox = new HashMap<>(); // sent but not confirmed, by clientId
         transient long id, checked, checkedEdit;

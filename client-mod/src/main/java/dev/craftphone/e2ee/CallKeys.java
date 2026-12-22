@@ -33,7 +33,7 @@ public final class CallKeys {
 
     MlsGroup.Member member(int leaf) { return members.stream().filter(m -> m.leaf() == leaf).findFirst().orElse(null); }
 
-    boolean has(long userId) { return members.stream().anyMatch(m -> m.userId() == userId); }
+    public boolean has(long userId) { return members.stream().anyMatch(m -> m.userId() == userId); }
 
     /** Seals a video signal (it carries the WebRTC fingerprints) and signs it, so other members cannot pose as us either. */
     String sealSignal(MlsKeys.Device me, long to, String kind, String payload) { return sealSignal(me, me.userId(), myLeaf, to, kind, payload); }

@@ -147,6 +147,39 @@ class HostileServerTest {
         send(alice, CHAT, "fine here");
     }
 
+    /** The phone gets the chat from the server and shows these members to the user. */
+    private static void show(E2ee at, String members) throws Exception {
+        get(at.reveal(JsonParser.parseString("[{\"id\":" + CHAT + ",\"type\":\"direct\",\"members\":[" + members + "],\"lastMessage\":null}]")));
+    }
+
+    @Test void aPersonAddedLaterIsShownAndStopsAVerifiedChatUntilTheUserLooked() throws Exception {
+        verifyBob(CHAT);
+        assertTrue(alice.peek(CHAT).added().isEmpty());
+        server.members.add(3L);
+        E2ee hidden = device(3, "hidden");
+        assertThrows(E2eeException.class, () -> send(alice, CHAT, "for bob only"));
+        assertEquals(java.util.Set.of(3L), alice.peek(CHAT).added());
+        alice.close();
+        alice = device(1, "alice");
+        assertEquals(java.util.Set.of(3L), get(alice.info(CHAT)).added(), "also after a restart");
+        get(alice.acceptPeople(CHAT));
+        assertTrue(alice.peek(CHAT).added().isEmpty());
+        send(alice, CHAT, "hello both");
+        assertNotNull(hidden);
+    }
+
+    @Test void aPersonHiddenFromTheMemberListIsNoticedEvenWhenThereFromTheStart() throws Exception {
+        server.members.add(3L);
+        device(3, "hidden");
+        show(alice, "{\"id\":1},{\"id\":2}");
+        send(alice, CHAT, "hi");
+        assertEquals(java.util.Set.of(3L), alice.peek(CHAT).added());
+        send(bob, CHAT, "hi");
+        assertTrue(get(bob.info(CHAT)).added().isEmpty(), "bob's phone has not shown the members yet");
+        show(bob, "{\"id\":1},{\"id\":2}");
+        assertEquals(java.util.Set.of(3L), bob.peek(CHAT).added());
+    }
+
     @Test void videoSignalsStopWhenAVerifiedContactsKeysChange() throws Exception {
         verifyBob(CHAT);
         String before = get(bob.sealSignal(CHAT, 42, 1, "offer", "sdp"));
@@ -186,6 +219,9 @@ class HostileServerTest {
         assertThrows(E2eeException.class, () -> get(alice.confirmOthersGone(CHAT)), "the server only said it was signed out");
         assertTrue(get(alice.info(CHAT)).changed().contains(1L));
         server.devices.get(mine.device().deviceId()).signedIn = false;
+        forge(bob, 2, "ghost-device", 902, "x"); // the server throws us out of the group just before
+        assertThrows(E2eeException.class, () -> get(alice.confirmOthersGone(CHAT)));
+        send(alice, CHAT, "a new group");
         get(alice.confirmOthersGone(CHAT));
         assertFalse(get(alice.info(CHAT)).changed().contains(1L));
     }

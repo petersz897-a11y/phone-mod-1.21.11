@@ -55,6 +55,16 @@ class CallCryptoTest {
         assertNull(cb.open(1, 100, f[100]), "older than the window");
     }
 
+    @Test void anotherGroupWithTheSameNumbersReplacesTheKeys() {
+        CallCrypto ca = call(a, "42"), cb = call(b, "42");
+        MlsKeys.Device alice = MlsKeys.newDevice(1, "a2"), bob = MlsKeys.newDevice(2, "b2");
+        MlsKeys.Package p = MlsKeys.newPackage(bob);
+        MlsGroup.Commit c = MlsGroup.create(new byte[]{9}, alice).commit(List.of(p.publicBytes()), List.of());
+        assertEquals(a.epoch(), c.next().epoch());
+        ca.update(new CallKeys(c.next(), 1, "42")); // the server was restored and counts from the start again
+        assertNull(cb.open(1, 0, ca.seal(0, OPUS)), "no longer the old keys");
+    }
+
     @Test void afterClearNothingIsSentOrHeardUntilThereAreKeysAgain() {
         CallCrypto ca = call(a, "42"), cb = call(b, "42");
         byte[] f = ca.seal(0, OPUS);

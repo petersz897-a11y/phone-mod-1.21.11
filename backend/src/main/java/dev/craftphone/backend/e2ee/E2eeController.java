@@ -82,6 +82,7 @@ public class E2eeController {
     @PostMapping("/conversations/{id}/commits")
     public Map<String, Object> commit(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid, @PathVariable long id, @RequestBody Map<String, Object> body) {
         limiter.check("e2ee-commit:" + uid, 60, 60_000);
+        limiter.check("e2ee-commits:" + uid, 600, 3_600_000); // the log keeps them, so a member can't fill the disk quickly
         Set<String> devices = devices(body.get("devices"));
         int max = Math.min(MAX_HANDSHAKE, 8_000 + 2_000 * devices.size()); // four times what 50 devices really need
         String commit = body.get("commit") == null ? null : base64(body.get("commit"), "commit", max);

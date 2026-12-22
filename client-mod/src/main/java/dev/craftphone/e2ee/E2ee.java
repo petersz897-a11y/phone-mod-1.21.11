@@ -42,14 +42,14 @@ public final class E2ee implements AutoCloseable {
     public interface Http { JsonElement call(String method, String path, JsonObject body) throws Exception; }
 
     /** What the UI shows about a chat. {@code users}: who can read new messages. {@code problem}: why encryption does not work now, or null. */
-    public record Info(boolean active, Set<Long> users, Set<Long> changed, Set<Long> verified, String problem) {}
+    public record Info(boolean active, Set<Long> users, Set<Long> added, Set<Long> changed, Set<Long> verified, String problem) {}
 
     private interface Step<T> { T run() throws Exception; }
 
     private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
     private static final int TRIES = 8, PACKAGES = 20, LOW = 10, MAX_KEPT = 100, MAX_TEXT = 4000, MAX_CALL_KEYS = 4;
     static final String GROUP_PREFIX = "CraftPhone/";
-    public static final Info UNKNOWN = new Info(false, Set.of(), Set.of(), Set.of(), null);
+    public static final Info UNKNOWN = new Info(false, Set.of(), Set.of(), Set.of(), Set.of(), null);
 
     private final long me;
     private final Path dir;
@@ -60,6 +60,7 @@ public final class E2ee implements AutoCloseable {
     private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "CraftPhone-E2EE"); t.setDaemon(true); return t; });
     private final Map<Long, Chat> chats = new HashMap<>();
     private final Map<Long, Info> infos = new ConcurrentHashMap<>();
+    private final Map<Long, Set<Long>> memberLists = new HashMap<>(); // the first one this session showed for a chat
     private final Deque<CallKeys> recentCallKeys = new ArrayDeque<>(); // a signal sent just before a key change still opens
     private SecretFiles files;
     volatile State state;
@@ -232,8 +233,25 @@ public final class E2ee implements AutoCloseable {
         c.generation = generation;
         if (g == null) return;
         notePins(g);
+        Set<Long> before = c.people;
         c.people = new HashSet<>();
         g.members().forEach(m -> c.people.add(m.userId()));
+        if (c.expected == null && !before.isEmpty()) for (long u : c.people) if (!before.contains(u)) c.strangers.add(u); // no member list seen yet: go by who was there
+    }
+
+    /** The user looked at who is in the chat and agrees. */
+    public CompletableFuture<Void> acceptPeople(long conv) {
+        return run(() -> {
+            ready();
+            Chat c = chat(conv);
+            if (c.expected == null) c.expected = new HashSet<>();
+            c.expected.addAll(c.people);
+            c.expected.addAll(c.strangers);
+            c.strangers.clear();
+            save(c);
+            remember(c, null);
+            return null;
+        });
     }
 
     private static void advance(Chat c, JsonObject entry) {
@@ -432,16 +450,39 @@ public final class E2ee implements AutoCloseable {
             Pin p = state.pins.get(u);
             if (p != null && p.verified) throw new E2eeException("The safety number of someone you verified has changed. Check it before you go on");
         }
+        if (!c.strangers.isEmpty() && c.people.stream().anyMatch(u -> state.pins.containsKey(u) && state.pins.get(u).verified))
+            throw new E2eeException("Someone was added to this chat. Check who it is before you go on");
+    }
+
+    /** The members the phone shows for its chats. The first list counts; whoever comes later is pointed out. */
+    private void shown(JsonElement json) {
+        if (json.isJsonArray()) { json.getAsJsonArray().forEach(this::shown); return; }
+        if (!json.isJsonObject() || !has(json.getAsJsonObject(), "members") || !has(json.getAsJsonObject(), "id")) return;
+        long conv = json.getAsJsonObject().get("id").getAsLong();
+        Set<Long> members = new HashSet<>(Set.of(me));
+        for (JsonElement m : json.getAsJsonObject().getAsJsonArray("members")) members.add(m.getAsJsonObject().get("id").getAsLong());
+        if (memberLists.putIfAbsent(conv, members) == null && chats.containsKey(conv)) remember(chats.get(conv), peek(conv).problem());
+    }
+
+    /** Finds people with keys to this chat whom the user has not seen in it. The server names the members, so it could slip somebody in. */
+    private void noteStrangers(Chat c) {
+        boolean first = c.expected == null && memberLists.containsKey(c.id);
+        if (first) c.expected = new HashSet<>(memberLists.get(c.id));
+        if (c.expected == null) return;
+        boolean more = false;
+        for (long u : c.people) if (!c.expected.contains(u)) more |= c.strangers.add(u);
+        if (first || more) save(c);
     }
 
     private void remember(Chat c, String why) {
+        noteStrangers(c);
         Set<Long> users = new HashSet<>(), changed = changed(c), verified = new HashSet<>();
         if (c.live != null) for (MlsGroup.Member m : c.live.members()) users.add(m.userId());
         for (long u : users) {
             Pin p = state.pins.get(u);
             if (p != null && p.verified) verified.add(u);
         }
-        infos.put(c.id, new Info(c.live != null, Set.copyOf(users), Set.copyOf(changed), Set.copyOf(verified), why));
+        infos.put(c.id, new Info(c.live != null, Set.copyOf(users), Set.copyOf(c.strangers), Set.copyOf(changed), Set.copyOf(verified), why));
     }
 
     // ---- messages ----
@@ -505,6 +546,7 @@ public final class E2ee implements AutoCloseable {
      */
     public CompletableFuture<JsonElement> reveal(JsonElement json) {
         return run(() -> {
+            shown(json);
             List<JsonObject> messages = new ArrayList<>();
             collect(json, messages);
             for (JsonObject m : messages) {
@@ -625,7 +667,8 @@ public final class E2ee implements AutoCloseable {
     public CompletableFuture<Void> confirmOthersGone(long conv) {
         return changed(conv).thenCompose(x -> run(() -> {
             Chat c = chat(conv);
-            if (c.live != null && c.live.members().stream().anyMatch(m -> m.userId() == me && m.leaf() != c.live.myLeaf()))
+            if (c.live == null) throw new E2eeException("The keys of this chat are being changed. Try again in a moment");
+            if (c.live.members().stream().anyMatch(m -> m.userId() == me && m.leaf() != c.live.myLeaf()))
                 throw new E2eeException("The server still lists another device on your account. Don't write here until that is solved");
             accept(c, me);
             return null;

@@ -97,7 +97,10 @@ public final class CallManager {
         os.backend().encrypted(x -> x.callKeys(conversation, id)).whenComplete((k, e) -> {
             if (id != callId()) return;
             keyProblem = e == null ? null : BackendClient.message(e);
-            if (e == null) crypto.update(k);
+            if (e == null && !k.has(call.getAsJsonObject("startedBy").get("id").getAsLong())) { // rung by one person, but the keys belong to a chat with others
+                keyProblem = "the caller is not in this chat";
+                crypto.clear();
+            } else if (e == null) crypto.update(k);
             // Not just offline: the old keys may include someone who left, so the call goes silent instead.
             else if (BackendClient.unwrap(e) instanceof E2eeException) crypto.clear();
         });
@@ -116,6 +119,8 @@ public final class CallManager {
             if (!info.users().contains(u.get("id").getAsLong())) return u.get("displayName").getAsString() + " can't hear you: no encryption keys";
         }
         if (!info.changed().isEmpty()) return "End-to-end encrypted, but a safety number changed";
+        if (!info.added().isEmpty()) return "End-to-end encrypted, but someone was added to this chat";
+        if (info.users().size() > 2) return "End-to-end encrypted for the " + info.users().size() + " people in this group";
         return info.verified().containsAll(info.users().stream().filter(u -> u != os.backend().myId()).toList()) ? "End-to-end encrypted, verified" : "End-to-end encrypted";
     }
 
