@@ -79,9 +79,18 @@ public final class BrowserHost {
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> { System.err.println("[host] uncaught in " + t.getName()); e.printStackTrace(); System.err.flush(); });
         Path install = Path.of(args[0]), profile = Path.of(args[1]), frameFile = Path.of(args[2]), downloads = Path.of(args[3]);
         long parent = Long.parseLong(args[4]);
+        java.util.List<String> flags = java.util.Arrays.asList(args).subList(Math.min(6, args.length), args.length);
         ProcessHandle.of(parent).ifPresent(p -> p.onExit().thenRun(() -> Runtime.getRuntime().halt(0)));
-        BrowserHost host = new BrowserHost(downloads.toAbsolutePath().normalize(), new FrameSink(frameFile));
+        if (flags.contains("--install-only")) { // unpack a verified package found on the class path, at normal integrity
+            try { install(install); emit(ev("installed")); Runtime.getRuntime().halt(0); }
+            catch (Throwable t) { t.printStackTrace(); emit(ev("fail").put("msg", t.getClass().getSimpleName() + ": " + t.getMessage())); Runtime.getRuntime().halt(2); }
+        }
+        BrowserHost host = new BrowserHost(downloads.toAbsolutePath().normalize(), new FrameSink(frameFile)); // mapped before lowering
         try {
+            if (flags.contains("--low")) {
+                try { LowIntegrity.lower(); }
+                catch (Throwable t) { emit(ev("fail").put("code", "LOW_INTEGRITY").put("msg", t.getMessage())); Runtime.getRuntime().halt(3); }
+            }
             host.start(install, profile, args.length > 5 ? args[5] : null);
         } catch (Throwable t) {
             t.printStackTrace();
@@ -91,10 +100,20 @@ public final class BrowserHost {
         host.readCommands();
     }
 
-    private void start(Path install, Path profile, String userAgent) throws Exception {
+    /** jcefmaven never downloads here: Minecraft downloads and checks the package and puts it on our class path. */
+    private static CefAppBuilder builder(Path install) {
         CefAppBuilder b = new CefAppBuilder();
         b.setInstallDir(install.toFile());
+        b.setMirrors(java.util.List.of());
         b.setProgressHandler((state, pct) -> emit(ev("progress").put("stage", state.name()).put("pct", pct)));
+        return b;
+    }
+
+    private static void install(Path install) throws Exception { builder(install).install(); }
+
+    private void start(Path install, Path profile, String userAgent) throws Exception {
+        CefAppBuilder b = builder(install);
+        b.setSkipInstallation(true); // the (read-only, verified) installation is used as it is
         // No --disable-web-security, no autoplay override: pages get Chromium's normal same-origin and gesture rules.
         b.addJcefArgs("--renderer-process-limit=4", "--disable-features=Translate,MediaRouter");
         CefSettings s = b.getCefSettings();
@@ -110,7 +129,8 @@ public final class BrowserHost {
         app = b.build();
         client = app.createClient();
         installHandlers();
-        emit(ev("ready").put("version", String.valueOf(app.getVersion())).put("pid", ProcessHandle.current().pid()));
+        emit(ev("ready").put("version", String.valueOf(app.getVersion())).put("pid", ProcessHandle.current().pid())
+                .put("integrity", System.getProperty("os.name", "").startsWith("Windows") ? LowIntegrity.current() : "n/a"));
     }
 
     // ---- commands ----
@@ -127,6 +147,7 @@ public final class BrowserHost {
     private void handle(JsonObject c) {
         String op = c.get("op").getAsString();
         if (op.equals("shutdown")) { shutdown(); return; }
+        if (op.equals("probe")) { probe(c.get("id").getAsInt(), Path.of(c.get("path").getAsString())); return; }
         if (op.equals("download")) { download(c.get("id").getAsInt(), c.has("path") ? c.get("path").getAsString() : null); return; }
         Tab t = c.has("tab") ? tabs.get(c.get("tab").getAsInt()) : null;
         if (op.equals("create")) { create(c); return; }
@@ -256,13 +277,23 @@ public final class BrowserHost {
     private void download(int id, String path) {
         CefBeforeDownloadCallback cb = pendingDownloads.remove(id);
         Path target = path == null ? null : Path.of(path).toAbsolutePath().normalize();
-        if (cb != null && target != null && target.startsWith(downloads) && !target.equals(downloads)) {
+        if (cb != null && target != null && downloads.equals(target.getParent())) { // only directly inside the downloads folder
             cb.Continue(target.toString(), false);
             return;
         }
         rejectedDownloads.add(id); // declined (or a path outside the downloads folder): cancel at the next update
         CefDownloadItemCallback running = runningDownloads.get(id);
         if (running != null) running.cancel();
+    }
+
+    /** For the protection test: tries to create (and remove) a file in a folder and reports whether Windows allowed it. */
+    private static void probe(int id, Path dir) {
+        Path f = dir.resolve("craftphone-probe-" + id + ".txt");
+        String result;
+        try { java.nio.file.Files.writeString(f, "probe"); java.nio.file.Files.delete(f); result = "written"; }
+        catch (java.nio.file.AccessDeniedException e) { result = "denied"; }
+        catch (Exception e) { result = e.getClass().getSimpleName() + ": " + e.getMessage(); }
+        emit(ev("probe").put("id", id).put("result", result));
     }
 
     private static boolean allowed(String url) {

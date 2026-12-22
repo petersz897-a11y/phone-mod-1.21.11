@@ -48,8 +48,23 @@ class WebPolicyTest {
         assertEquals("_CON.txt", WebPolicy.safeFileName("CON.txt"));
         assertEquals("download", WebPolicy.safeFileName(""));
         assertEquals("download", WebPolicy.safeFileName(null));
+        assertEquals("evil.exe", WebPolicy.safeFileName("evil.exe. . ."));
+        assertEquals("notes.txt", WebPolicy.safeFileName("notes.txt   "));
+        assertEquals("_con .txt", WebPolicy.safeFileName("con .txt"));
+        assertEquals("_COM\u00b9.log", WebPolicy.safeFileName("COM\u00b9.log"));
+        assertEquals("_nul", WebPolicy.safeFileName("nul..."));
+        assertEquals("console.txt", WebPolicy.safeFileName("console.txt"));
         String longName = WebPolicy.safeFileName("x".repeat(300) + ".zip");
         assertTrue(longName.length() <= 120 && longName.endsWith(".zip"));
+    }
+
+    @Test void downloadsStayInTheDownloadsFolderAndNeverReachMods(@TempDir Path game) {
+        Path downloads = game.resolve("craftphone/downloads"), mods = game.resolve("mods");
+        assertTrue(WebPolicy.downloadTargetAllowed(downloads.resolve("a.zip"), downloads, mods));
+        assertFalse(WebPolicy.downloadTargetAllowed(mods.resolve("evil.jar"), downloads, mods));
+        assertFalse(WebPolicy.downloadTargetAllowed(downloads.resolve("../../mods/evil.jar"), downloads, mods));
+        assertFalse(WebPolicy.downloadTargetAllowed(downloads.resolve("sub/a.zip"), downloads, mods));
+        assertFalse(WebPolicy.downloadTargetAllowed(mods.resolve("a.jar"), mods, mods)); // a downloads folder inside mods is refused too
     }
 
     @Test void downloadsNeverOverwrite(@TempDir Path dir) throws Exception {

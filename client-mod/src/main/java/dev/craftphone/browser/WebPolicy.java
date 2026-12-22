@@ -54,19 +54,41 @@ public final class WebPolicy {
         } catch (Exception e) { return false; }
     }
 
-    /** A file name a web page suggested, made safe: no folders, no reserved characters, never hidden or empty. */
+    /** Addresses that look like sign-in pages (the page check for a password field covers the rest). */
+    public static boolean looksLikeSignIn(String url) {
+        try {
+            URI u = new URI(url);
+            String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT), path = u.getPath() == null ? "" : u.getPath().toLowerCase(Locale.ROOT);
+            return host.startsWith("login.") || host.startsWith("accounts.") || host.startsWith("signin.") || host.startsWith("auth.")
+                    || path.matches(".*/(login|signin|sign-in|logon|oauth2?|authorize)(/.*|$)");
+        } catch (Exception e) { return false; }
+    }
+
+    /**
+     * A file name a web page suggested, made safe for Windows: no folders, no reserved characters, no trailing dots
+     * or spaces (Windows drops them, which can change the extension), never a reserved device name such as "con .txt",
+     * never hidden or empty.
+     */
     public static String safeFileName(String suggested) {
         String n = suggested == null ? "" : suggested;
         n = n.substring(Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\')) + 1);
         n = n.replaceAll("[\\p{Cntrl}<>:\"|?*]", "_").strip();
+        n = n.replaceAll("[. ]+$", "");
         while (n.startsWith(".")) n = n.substring(1);
-        if (n.matches("(?i)(con|prn|aux|nul|com\\d|lpt\\d)(\\..*)?")) n = "_" + n;
+        String base = n.contains(".") ? n.substring(0, n.indexOf('.')) : n;
+        if (base.replaceAll("[. ]+$", "").matches("(?i)(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]|conin\\$|conout\\$)")) n = "_" + n;
         if (n.length() > 120) {
             int dot = n.lastIndexOf('.');
             String ext = dot > 0 && n.length() - dot <= 10 ? n.substring(dot) : "";
             n = n.substring(0, 120 - ext.length()) + ext;
         }
         return n.isBlank() ? "download" : n;
+    }
+
+    /** True when target is a file directly inside dir and nowhere near the mods folder (downloads must never land there). */
+    public static boolean downloadTargetAllowed(Path target, Path downloadsDir, Path modsDir) {
+        Path t = target.toAbsolutePath().normalize(), d = downloadsDir.toAbsolutePath().normalize(), m = modsDir.toAbsolutePath().normalize();
+        return t.getParent() != null && t.getParent().equals(d) && !t.startsWith(m) && !d.startsWith(m);
     }
 
     /** A path inside dir for name that doesn't overwrite anything: "a.zip", then "a (1).zip", ... */

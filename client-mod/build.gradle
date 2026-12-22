@@ -126,6 +126,7 @@ dependencies {
         exclude group: 'me.friwi', module: 'gluegen-rt'
         exclude group: 'com.google.errorprone'
     }
+    browserHostCompileOnly 'net.java.dev.jna:jna:5.17.0' // at run time the helper uses Minecraft's own JNA jar
 }
 tasks.named('compileBrowserHostJava') { options.release = 21 }
 def browserHostJar = tasks.register('browserHostJar', Jar) {

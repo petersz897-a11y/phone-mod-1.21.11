@@ -173,9 +173,21 @@ public final class BrowserApp extends PhoneApp {
                   + " MB, about 370 MB unpacked) from Maven Central, once, into:";
         y += ui.wrapped(what, x, y, w, ui.theme.text()) + 4;
         y += ui.wrapped(BrowserEngine.installDir().toString(), x, y, w, ui.theme.muted()) + 6;
-        y += ui.wrapped("It runs in its own process, separate from Minecraft, and closes when you stop browsing.", x, y, w, ui.theme.muted()) + 8;
+        y += ui.wrapped("It runs in its own process, separate from Minecraft, and closes when you stop browsing.", x, y, w, ui.theme.muted()) + 6;
+        y += ui.wrapped(protectionText(), x, y, w, ui.theme.text()) + 8;
         ui.button(new Rect(x, y, w, 15), BrowserEngine.installed() ? "Enable" : "Download and enable", true, () -> setEmbedded(true));
         ui.button(new Rect(x, y + 19, w, 15), "Not now", () -> consent = false);
+    }
+
+    /** Plain words about what protects the player, shown before the download. */
+    static String protectionText() {
+        String advice = " Sign in to important accounts (bank, email, Microsoft) in your system browser.";
+        return switch (BrowserEngine.get().protection()) {
+            case LOW_INTEGRITY -> "Safety: pages run at Windows' Low integrity level, so they can't change your files, game or mods."
+                    + " Chromium's own sandbox isn't available here, and a hostile page could still read your files." + advice;
+            case NONE_CHOSEN -> "Safety: protection is OFF (you chose to continue without it). Pages run with your normal rights." + advice;
+            case NONE_UNSUPPORTED -> "Safety: no extra protection on this system. Pages run with your normal rights." + advice;
+        };
     }
 
     @Override public void onClose() { if (web != null) web.closeAll(); }

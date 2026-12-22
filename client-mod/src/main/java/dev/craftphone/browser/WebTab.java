@@ -11,6 +11,8 @@ public final class WebTab {
     /** Last main-frame load error, e.g. "ERR_NAME_NOT_RESOLVED"; cleared when a new load starts. */
     public String error;
     public double zoom;
+    /** The page asks for a password (or is a known sign-in page): the app keeps a system-browser button visible. */
+    public boolean signIn;
     /** Whether the tab exists in the helper right now; suspended tabs are recreated from {@link #url} when shown. */
     boolean live;
     int viewW, viewH;

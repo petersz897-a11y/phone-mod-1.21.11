@@ -53,6 +53,7 @@ public final class BrowserEngine {
     /** Close the helper after this long with no open tab; suspend tabs not drawn for this long (phone put away). */
     public static long idleStopMillis = 60_000, suspendMillis = 120_000;
     private static Path installOverride;
+    private static String downloadOverride;
 
     public static BrowserEngine get() { return INSTANCE; }
 
@@ -67,6 +68,7 @@ public final class BrowserEngine {
     private int nextTab = 1, nextJs = 1;
     private WebTab visible;
     private MappedByteBuffer frame;
+    private Path frameFile;
     private Listener listener;
     private boolean stopping;
     private long lastUse = System.currentTimeMillis(), lastDrawn, lastSnapshot;
@@ -91,16 +93,35 @@ public final class BrowserEngine {
     /** For the start-failure game test: point the engine at a broken install. Null restores the real one. */
     public static void overrideInstallDir(Path p) { installOverride = p; }
 
-    public static boolean installed() { return Files.exists(installDir().resolve("install.lock")); }
+    /** For the checksum game test: download the package from somewhere else (a tampered copy). Null restores Maven Central. */
+    public static void overrideDownloadUrl(String url) { downloadOverride = url; }
+
+    private static final String VERIFIED_MARKER = "craftphone-verified.txt";
+
+    /** Installed by CraftPhone from a package that passed the pinned SHA-256 check (older unchecked installs don't count). */
+    public static boolean installed() {
+        try {
+            Path dir = installDir();
+            return Files.exists(dir.resolve("install.lock")) && Files.exists(dir.resolve(VERIFIED_MARKER))
+                    && Files.readString(dir.resolve(VERIFIED_MARKER)).strip().equals(ChromiumPackage.sha256());
+        } catch (IOException e) { return false; }
+    }
 
     private static Path gameBrowserDir() { return FabricLoader.getInstance().getGameDir().resolve("craftphone").resolve("browser"); }
 
     public static Path downloadsDir() { return FabricLoader.getInstance().getGameDir().resolve("craftphone").resolve("downloads"); }
 
-    private static Path profileDir() {
+    /**
+     * Everything the (Low integrity) browser may write, except downloads: profile, cache, its TEMP folder, the frame
+     * file and its log. One per game folder. This folder, and downloads, are the only ones given a Low label.
+     */
+    public static Path workDir() {
         String key = Integer.toHexString(FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize().toString().hashCode());
-        return baseDir().resolve("profile-" + key); // one profile (cookies, cache) per game folder
+        return baseDir().resolve("run-" + key);
     }
+
+    private static Path profileDir() { return workDir().resolve("profile"); }
+    private static Path tempDir() { return workDir().resolve("tmp"); }
 
     // ---- state ----
     public State state() { return state; }
@@ -110,6 +131,26 @@ public final class BrowserEngine {
     public boolean ready() { return state == State.READY; }
     public void setListener(Listener l) { listener = l; }
     public long hostPid() { Process p = process; return p == null ? -1 : p.pid(); }
+
+    // ---- protection ----
+    public enum Protection { LOW_INTEGRITY, NONE_CHOSEN, NONE_UNSUPPORTED }
+    private boolean allowUnprotected, protectionFailed;
+    private String helperIntegrity;
+
+    /** What protects the player while browsing; see reports/browser.md. */
+    public Protection protection() {
+        if (!WinSecurity.windows()) return Protection.NONE_UNSUPPORTED;
+        return allowUnprotected ? Protection.NONE_CHOSEN : Protection.LOW_INTEGRITY;
+    }
+
+    /** The helper's integrity level as read from outside after start ("S-1-16-4096" = Low), or null. */
+    public String helperIntegrity() { return helperIntegrity; }
+
+    /** The Low integrity step failed (start stopped); the player may choose to continue without it. */
+    public boolean protectionFailed() { return protectionFailed; }
+
+    /** The player's explicit choice after a protection failure, for this game session only. */
+    public void continueWithoutProtection() { allowUnprotected = true; protectionFailed = false; start(); }
 
     /** Chromium's own processes (renderer, GPU, network...), children of the helper. */
     public List<ProcessHandle> helperProcesses() {
@@ -137,16 +178,26 @@ public final class BrowserEngine {
         try {
             Path hostDir = gameBrowserDir().resolve("host");
             copyHostJars(hostDir);
+            if (!installed()) install(hostDir);
+            boolean low = protection() == Protection.LOW_INTEGRITY;
+            Files.createDirectories(profileDir());
+            Files.createDirectories(tempDir());
             Files.createDirectories(downloadsDir());
-            Files.createDirectories(baseDir());
+            if (low) {
+                try { WinSecurity.labelLow(workDir()); WinSecurity.labelLow(downloadsDir()); }
+                catch (IOException e) { failProtection("Couldn't prepare the browser's folders: " + e.getMessage()); return; }
+            }
             Path frameFile = mapFrame();
-            String javaCmd = ProcessHandle.current().info().command()
-                    .orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString());
-            ProcessBuilder pb = new ProcessBuilder(javaCmd, "-Xmx192m", "-XX:+UseSerialGC", "-Djava.awt.headless=true",
+            List<String> cmd = new ArrayList<>(List.of(javaCmd(), "-Xmx192m", "-XX:+UseSerialGC", "-XX:-UsePerfData", "-Djava.awt.headless=true",
+                    "-Djava.io.tmpdir=" + tempDir().toAbsolutePath(),
                     "--add-opens", "java.desktop/java.awt.event=ALL-UNNAMED", // JCEF reads KeyEvent's private scancode
-                    "-cp", hostDir.toAbsolutePath() + java.io.File.separator + "*", "dev.craftphone.browserhost.BrowserHost",
+                    "-cp", classPath(hostDir), "dev.craftphone.browserhost.BrowserHost",
                     installDir().toAbsolutePath().toString(), profileDir().toAbsolutePath().toString(), frameFile.toString(),
-                    downloadsDir().toAbsolutePath().toString(), String.valueOf(ProcessHandle.current().pid()), UA);
+                    downloadsDir().toAbsolutePath().toString(), String.valueOf(ProcessHandle.current().pid()), UA));
+            if (low) cmd.add("--low");
+            ProcessBuilder pb = new ProcessBuilder(cmd);
+            pb.environment().put("TEMP", tempDir().toAbsolutePath().toString());
+            pb.environment().put("TMP", tempDir().toAbsolutePath().toString());
             pb.redirectError(gameBrowserDir().resolve("host.log").toFile());
             Process p = pb.start();
             process = p;
@@ -160,6 +211,65 @@ public final class BrowserEngine {
             fail.addProperty("ev", "fail");
             fail.addProperty("msg", e.getClass().getSimpleName() + ": " + e.getMessage());
             inbox.add(fail);
+        }
+    }
+
+    private void failProtection(String why) {
+        JsonObject fail = new JsonObject();
+        fail.addProperty("ev", "fail");
+        fail.addProperty("code", "LOW_INTEGRITY");
+        fail.addProperty("msg", why);
+        inbox.add(fail);
+    }
+
+    private static String javaCmd() {
+        return ProcessHandle.current().info().command().orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+    }
+
+    /** The helper's jars plus Minecraft's own JNA (used to lower the helper's integrity level). */
+    private static String classPath(Path hostDir) {
+        String cp = hostDir.toAbsolutePath() + java.io.File.separator + "*";
+        try {
+            Path jna = Path.of(com.sun.jna.Native.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            cp += java.io.File.pathSeparator + jna.toAbsolutePath();
+        } catch (Exception e) {
+            LOG.warn("[CraftPhone] JNA not found for the browser helper: {}", e.toString());
+        }
+        return cp;
+    }
+
+    /**
+     * First use: download the pinned Chromium package (checked by SHA-256 before anything is unpacked), then let the
+     * helper unpack it at normal integrity. The installed files are never labelled Low, so the browser can't change them.
+     */
+    private void install(Path hostDir) throws Exception {
+        String platform = ChromiumPackage.platform();
+        if (platform == null) throw new IOException("The in-phone browser's Chromium package is only verified for Windows x64 so far.");
+        Path dir = installDir();
+        Path jar = dir.resolveSibling(dir.getFileName() + ".download.jar");
+        if (Files.exists(dir)) deleteTree(dir); // an older install CraftPhone did not verify
+        stage = "Downloading Chromium 0%";
+        ChromiumPackage.download(downloadOverride != null ? downloadOverride : ChromiumPackage.url(platform), jar, ChromiumPackage.sha256(),
+                pct -> stage = "Downloading Chromium " + pct + "%");
+        stage = "Unpacking Chromium";
+        Process p = new ProcessBuilder(javaCmd(), "-Xmx256m", "-cp", classPath(hostDir) + java.io.File.pathSeparator + jar.toAbsolutePath(),
+                "dev.craftphone.browserhost.BrowserHost", dir.toAbsolutePath().toString(), "-", "-", "-",
+                String.valueOf(ProcessHandle.current().pid()), "-", "--install-only")
+                .redirectError(gameBrowserDir().resolve("install.log").toFile()).start();
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        if (p.waitFor() != 0 || !out.contains("\"installed\"")) {
+            Files.deleteIfExists(jar);
+            throw new IOException("Unpacking Chromium failed (see craftphone/browser/install.log)");
+        }
+        Files.writeString(dir.resolve(VERIFIED_MARKER), ChromiumPackage.sha256());
+        Files.deleteIfExists(jar);
+    }
+
+    private static void deleteTree(Path dir) throws IOException {
+        if (!dir.toAbsolutePath().normalize().startsWith(baseDir().toAbsolutePath().normalize()) && installOverride == null)
+            throw new IOException("refusing to delete " + dir);
+        try (Stream<Path> all = Files.walk(dir)) {
+            for (Path f : all.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(f);
         }
     }
 
@@ -196,7 +306,9 @@ public final class BrowserEngine {
 
     /** The shared frame file, mapped once per game session and reused by every helper. */
     private Path mapFrame() throws IOException {
-        Path file = Path.of(System.getProperty("java.io.tmpdir"), "craftphone-frame-" + ProcessHandle.current().pid() + ".bin");
+        if (frameFile != null && frame != null) return frameFile;
+        Path file = tempDir().resolve("craftphone-frame-" + ProcessHandle.current().pid() + ".bin");
+        frameFile = file;
         if (frame == null) {
             long size = HEADER + (long) WebPolicy.MAX_W * WebPolicy.MAX_H * 4;
             try (RandomAccessFile raf = new RandomAccessFile(file.toFile(), "rw")) {
@@ -247,9 +359,15 @@ public final class BrowserEngine {
         WebTab tab = e.has("tab") ? tabs.get(e.get("tab").getAsInt()) : null;
         switch (ev) {
             case "progress" -> stage = stageText(e.get("stage").getAsString(), e.get("pct").getAsFloat());
-            case "ready" -> { state = State.READY; version = e.get("version").getAsString().replace('\n', ' '); stage = ""; }
-            case "fail" -> { state = State.FAILED; error = e.get("msg").getAsString(); LOG.warn("[CraftPhone] Browser could not start: {}", error); }
+            case "ready" -> onReady(e);
+            case "fail" -> {
+                state = State.FAILED;
+                error = e.get("msg").getAsString();
+                protectionFailed = e.has("code") && e.get("code").getAsString().equals("LOW_INTEGRITY");
+                LOG.warn("[CraftPhone] Browser could not start: {}", error);
+            }
             case "exit" -> onExit(e.get("code").getAsInt(), e.get("pid").getAsLong());
+            case "probe" -> { Consumer<String> cb = js.remove(-e.get("id").getAsInt()); if (cb != null) cb.accept(e.get("result").getAsString()); }
             default -> {}
         }
         if (tab == null) { if (listener != null && ev.startsWith("download")) listener.onEvent(ev, null, e); return; }
@@ -268,6 +386,33 @@ public final class BrowserEngine {
             default -> {}
         }
         if (listener != null) listener.onEvent(ev, tab, e);
+    }
+
+    /** Checks from outside that the helper really runs at Low integrity before any page loads. */
+    private void onReady(JsonObject e) {
+        version = e.get("version").getAsString().replace('\n', ' ');
+        stage = "";
+        helperIntegrity = WinSecurity.windows() ? WinSecurity.integrityOf(hostPid()) : null;
+        if (protection() == Protection.LOW_INTEGRITY && !WinSecurity.LOW.equals(helperIntegrity)) {
+            stop();
+            state = State.FAILED;
+            protectionFailed = true;
+            error = "The browser did not run at Low integrity (found " + helperIntegrity + ").";
+            return;
+        }
+        state = State.READY;
+        LOG.info("[CraftPhone] Browser helper ready, integrity {}", helperIntegrity);
+    }
+
+    /** For the protection test: asks the helper to create a file in dir; the answer is "written", "denied" or an error. */
+    public void probeWrite(Path dir, Consumer<String> result) {
+        int id = nextJs++;
+        js.put(-id, result);
+        JsonObject o = new JsonObject();
+        o.addProperty("op", "probe");
+        o.addProperty("id", id);
+        o.addProperty("path", dir.toAbsolutePath().toString());
+        write(o);
     }
 
     private void onExit(int code, long pid) {

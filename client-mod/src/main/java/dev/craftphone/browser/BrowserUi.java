@@ -25,8 +25,8 @@ import java.util.Map;
 public final class BrowserUi implements BrowserEngine.Listener {
     private enum Panel { NONE, MENU, TABS, BOOKMARKS, HISTORY, DOWNLOADS }
 
-    public static final class Download { public String name; public int pct; public String state = "progress"; public Path path; }
-    private record Ask(int id, String name, long size) {}
+    public static final class Download { public String name, url; public int pct; public String state = "progress"; public Path path; public boolean marked; }
+    private record Ask(int id, String name, long size, String url) {}
 
     private final BrowserEngine engine = BrowserEngine.get();
     private final BrowserApp app;
@@ -96,10 +96,15 @@ public final class BrowserUi implements BrowserEngine.Listener {
         Path target = null;
         if (accept) {
             target = WebPolicy.uniqueIn(BrowserEngine.downloadsDir(), WebPolicy.safeFileName(ask.name()));
-            Download d = new Download();
-            d.name = target.getFileName().toString();
-            d.path = target;
-            downloads.put(ask.id(), d);
+            Path mods = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods");
+            if (!WebPolicy.downloadTargetAllowed(target, BrowserEngine.downloadsDir(), mods)) target = null;
+            else {
+                Download d = new Download();
+                d.name = target.getFileName().toString();
+                d.path = target;
+                d.url = ask.url();
+                downloads.put(ask.id(), d);
+            }
         }
         engine.answerDownload(ask.id(), target);
         ask = null;
@@ -113,8 +118,16 @@ public final class BrowserUi implements BrowserEngine.Listener {
                 if (engine.tabs().size() < WebPolicy.MAX_TABS) { WebTab n = engine.openTab(url, tab.privateTab); if (n == null) engine.navigate(tab, url); }
                 else engine.navigate(tab, url);
             }
-            case "url" -> { if (WebPolicy.refusesEmbedded(e.get("url").getAsString())) notice("Google doesn't allow signing in inside apps like this.", e.get("url").getAsString()); }
-            case "state" -> { if (!tab.loading && !tab.privateTab && tab.error == null && tab.crashed == null) app.recordHistory(tab.url, tab.title); }
+            case "url" -> {
+                String url = e.get("url").getAsString();
+                tab.signIn = WebPolicy.looksLikeSignIn(url);
+                if (WebPolicy.refusesEmbedded(url)) notice("Google doesn't allow signing in inside apps like this.", url);
+            }
+            case "state" -> {
+                if (tab.loading) return;
+                if (!tab.privateTab && tab.error == null && tab.crashed == null) app.recordHistory(tab.url, tab.title);
+                engine.eval(tab, "!!document.querySelector('input[type=password]')", r -> { if (r.contains("true")) tab.signIn = true; });
+            }
             case "blocked" -> notice("This link wants another app: " + e.get("url").getAsString(), e.get("url").getAsString());
             case "dialog" -> notice(e.get("text").getAsString(), null);
             case "fullscreen" -> {
@@ -123,13 +136,20 @@ public final class BrowserUi implements BrowserEngine.Listener {
                 if (on && !(c.currentScreen instanceof BrowserFullScreen)) c.setScreen(new BrowserFullScreen(c.currentScreen));
                 else if (!on && c.currentScreen instanceof BrowserFullScreen f) f.close();
             }
-            case "download-ask" -> ask = new Ask(e.get("id").getAsInt(), e.get("name").getAsString(), e.get("size").getAsLong());
+            case "download-ask" -> ask = new Ask(e.get("id").getAsInt(), e.get("name").getAsString(), e.get("size").getAsLong(), e.get("url").getAsString());
             case "download" -> {
                 Download d = downloads.get(e.get("id").getAsInt());
                 if (d == null) return;
                 d.pct = e.get("pct").getAsInt();
                 d.state = e.get("state").getAsString();
-                if (d.state.equals("complete")) notice("Downloaded " + d.name, null);
+                if (d.state.equals("complete")) {
+                    // Mark of the Web, so SmartScreen and Office treat it as from the Internet. Nothing is ever opened or run automatically.
+                    if (WinSecurity.windows() && !d.marked) {
+                        try { WinSecurity.markOfTheWeb(d.path, d.url); d.marked = true; }
+                        catch (Exception ex) { org.slf4j.LoggerFactory.getLogger("CraftPhone").warn("[CraftPhone] Could not mark {} as downloaded: {}", d.path, ex.toString()); }
+                    }
+                    notice("Downloaded " + d.name + " (not opened)", null);
+                }
             }
             default -> {}
         }
@@ -177,6 +197,13 @@ public final class BrowserUi implements BrowserEngine.Listener {
             if (!drawn) message(ui, pageRect, engine.ready() ? "Loading..." : engine.stage().isEmpty() ? "Starting browser..." : engine.stage(), null, null, null, null);
         }
 
+        if (t != null && t.signIn && t.crashed == null && t.error == null) { // keep the safer way in sight on sign-in pages
+            Rect strip = new Rect(pageRect.x(), pageRect.bottom() - 30, pageRect.w(), 30);
+            Gfx.round(ui.ctx, strip, 0, Theme.alpha(th.card(), 0xF2));
+            ui.text(ui.trim("Signing in? Safer in your browser:", strip.w() - 8), strip.x() + 4, strip.y() + 3, th.text());
+            ui.button(new Rect(strip.x() + 4, strip.y() + 14, strip.w() - 8, 14), "Open in system browser", true, this::openExternally);
+        }
+
         // bottom toolbar
         Rect bar = new Rect(a.x(), a.bottom() - 16, a.w(), 16);
         Gfx.round(ui.ctx, bar, 0, th.surface());
@@ -199,6 +226,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
 
     /** Draws a full-page state (engine starting/failed/crashed, page crashed or failed). True when the page is covered. */
     private boolean drawState(Ui ui, Rect r, WebTab t) {
+        if (engine.state() == BrowserEngine.State.FAILED && engine.protectionFailed()) { drawProtectionFailed(ui, r); return true; }
         switch (engine.state()) {
             case FAILED -> { message(ui, r, "Browser can't start", friendly(engine.error()), "Retry", engine::start, this::openExternally); return true; }
             case CRASHED -> { message(ui, r, "Browser stopped", engine.error(), "Restart", engine::start, this::openExternally); return true; }
@@ -208,6 +236,20 @@ public final class BrowserUi implements BrowserEngine.Listener {
         if (t.crashed != null) { message(ui, r, "Page crashed", "Chromium ended this page's process. Minecraft is unaffected.", "Reload", () -> engine.reload(t), null); return true; }
         if (t.error != null && !t.loading) { message(ui, r, "Can't open this page", t.error + "\n" + t.url, "Try again", () -> engine.reload(t), this::openExternally); return true; }
         return false;
+    }
+
+    /** Low integrity could not be applied: never continue silently; the player decides. */
+    private void drawProtectionFailed(Ui ui, Rect r) {
+        Theme th = ui.theme;
+        Gfx.round(ui.ctx, r, 0, th.surface());
+        int x = r.x() + 8, w = r.w() - 16, y = r.y() + 10;
+        ui.text("Protection is off", x, y, th.danger());
+        y += 13;
+        y += ui.wrapped("CraftPhone couldn't run the browser at Windows' Low integrity level. Pages would get your normal rights to your files.",
+                x, y, w, th.text()) + 4;
+        y += ui.wrapped(friendly(engine.error()), x, y, w, th.muted()) + 6;
+        ui.button(new Rect(x, y, w, 15), "Open in system browser", true, this::openExternally);
+        ui.button(new Rect(x, y + 19, w, 15), "Continue without protection", engine::continueWithoutProtection);
     }
 
     /** A short reason for the phone screen; the full error is in the log and host.log. */
