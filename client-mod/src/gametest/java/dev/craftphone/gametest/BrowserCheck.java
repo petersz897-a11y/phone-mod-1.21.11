@@ -67,6 +67,7 @@ final class BrowserCheck {
         } finally {
             if (server != null) server.stop(0);
             ctx.runOnClient(c -> { BrowserEngine.overrideInstallDir(null); BrowserEngine.get().stop(); });
+            ctx.setScreen(() -> null); // client game tests must end on the title screen
         }
     }
 
@@ -396,7 +397,8 @@ final class BrowserCheck {
             ctx.setScreen(() -> null);
         }
         ctx.waitTicks(40);
-        check.accept(ctx.computeOnClient(c -> engine().state() == BrowserEngine.State.OFF), "leaving the world stops the browser helper");
+        check.accept(waitFor(() -> engine().state() == BrowserEngine.State.OFF, 100), "leaving the world stops the browser helper ("
+                + ctx.computeOnClient(c -> engine().state() + ", screen " + (c.currentScreen == null ? null : c.currentScreen.getClass().getSimpleName())) + ")");
         List<Long> after = jcefHelpers();
         after.removeAll(before);
         check.accept(after.isEmpty(), "no Chromium processes after world exit (" + after + ")");

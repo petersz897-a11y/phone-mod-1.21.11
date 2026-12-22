@@ -122,6 +122,7 @@ public final class BrowserEngine {
     // ---- lifecycle ----
     public void start() {
         if (state == State.STARTING || state == State.READY) return;
+        LOG.info("[CraftPhone] Starting the browser helper");
         state = State.STARTING;
         stage = "Starting browser";
         error = null;
@@ -211,6 +212,7 @@ public final class BrowserEngine {
     /** Stops the helper and every Chromium process. Tabs are kept and reopen from their address next time. */
     public void stop() {
         Process p = process;
+        if (p != null) LOG.info("[CraftPhone] Stopping the browser helper");
         suspendAll();
         if (p == null) { state = State.OFF; return; }
         stopping = true;
