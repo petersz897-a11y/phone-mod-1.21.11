@@ -140,7 +140,7 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
     // ---- keyboard ----
     @Override public boolean keyPressed(KeyInput input, Supplier<String> clipboardGet, Consumer<String> clipboardSet) {
         WebTab t = engine.visible();
-        if (t != null) engine.key(t, input.key(), input.modifiers());
+        if (t != null) engine.key(t, input.key(), input.scancode(), input.modifiers());
         return true; // everything goes to the page while it has focus
     }
 

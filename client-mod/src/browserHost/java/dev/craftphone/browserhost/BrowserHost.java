@@ -54,7 +54,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BrowserHost {
     private static final Gson GSON = new Gson();
     private static final Set<String> SCHEMES = Set.of("http", "https", "about", "data", "blob");
-    private static final String JS_PREFIX = "\u0001cpjs:";
+    private static final String JS_PREFIX = "\u0001cpjs:", TITLE_PREFIX = "\u0001cptitle:";
     private static PrintStream out;
 
     private record Tab(int id, CraftOsrBrowser browser, CefRequestContext context) {}
@@ -215,12 +215,13 @@ public final class BrowserHost {
             b.key(new KeyEvent(b.component(), KeyEvent.KEY_TYPED, now, mods, KeyEvent.VK_UNDEFINED, (char) cp));
             return;
         }
-        int vk = Keys.awtKey(c.get("k").getAsInt());
+        int glfw = c.get("k").getAsInt(), scan = c.has("s") ? c.get("s").getAsInt() : 0;
+        int vk = Keys.awtKey(glfw);
         if (vk == KeyEvent.VK_UNDEFINED) return;
         char ch = switch (vk) { case KeyEvent.VK_ENTER -> '\r'; case KeyEvent.VK_BACK_SPACE -> '\b'; case KeyEvent.VK_TAB -> '\t'; default -> KeyEvent.CHAR_UNDEFINED; };
-        b.key(new KeyEvent(b.component(), KeyEvent.KEY_PRESSED, now, mods, vk, ch));
+        b.key(Keys.withScancode(new KeyEvent(b.component(), KeyEvent.KEY_PRESSED, now, mods, vk, ch), glfw, scan));
         if (vk == KeyEvent.VK_ENTER) b.key(new KeyEvent(b.component(), KeyEvent.KEY_TYPED, now, mods, KeyEvent.VK_UNDEFINED, '\r'));
-        b.key(new KeyEvent(b.component(), KeyEvent.KEY_RELEASED, now, mods, vk, ch)); // Minecraft screens get no key-up
+        b.key(Keys.withScancode(new KeyEvent(b.component(), KeyEvent.KEY_RELEASED, now, mods, vk, ch), glfw, scan)); // Minecraft screens get no key-up
     }
 
     /**
@@ -287,9 +288,19 @@ public final class BrowserHost {
             @Override public void onAddressChange(CefBrowser b, CefFrame f, String url) {
                 if (f == null || f.isMain()) tabEvent(b, "url").ifPresent(e -> emit(e.put("url", url)));
             }
-            @Override public void onTitleChange(CefBrowser b, String title) { tabEvent(b, "title").ifPresent(e -> emit(e.put("title", title))); }
+            @Override public void onTitleChange(CefBrowser b, String title) {
+                tabEvent(b, "title").ifPresent(e -> emit(e.put("title", title)));
+                // JNI may have mangled emoji in the title: ask the page for it again, escaped to ASCII
+                if (title != null && title.chars().anyMatch(ch -> ch > 0x7E))
+                    b.executeJavaScript("console.log('" + TITLE_PREFIX + "'+JSON.stringify(document.title).replace(/[\\u007f-\\uffff]/g,"
+                            + "c=>'\\\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')))", "craftphone://title", 1);
+            }
             @Override public void onFullscreenModeChange(CefBrowser b, boolean full) { tabEvent(b, "fullscreen").ifPresent(e -> emit(e.put("on", full))); }
             @Override public boolean onConsoleMessage(CefBrowser b, CefSettings.LogSeverity level, String msg, String src, int line) {
+                if (msg != null && msg.startsWith(TITLE_PREFIX)) {
+                    tabEvent(b, "title").ifPresent(e -> emit(e.put("title", GSON.fromJson(msg.substring(TITLE_PREFIX.length()), String.class))));
+                    return true;
+                }
                 if (msg != null && msg.startsWith(JS_PREFIX)) {
                     int colon = msg.indexOf(':', JS_PREFIX.length());
                     tabEvent(b, "js").ifPresent(e -> emit(e.put("id", Integer.parseInt(msg.substring(JS_PREFIX.length(), colon))).put("result", msg.substring(colon + 1))));

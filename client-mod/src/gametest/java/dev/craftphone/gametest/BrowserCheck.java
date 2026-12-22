@@ -202,6 +202,7 @@ final class BrowserCheck {
         String typed = eval("document.getElementById('inp').value");
         check.accept(com.google.gson.JsonParser.parseString(typed).getAsJsonObject().get("ok").getAsString().equals(text),
                 "typed Unicode text incl. emoji reaches the page (" + typed + "; title seen by Minecraft '" + title() + "')");
+        check.accept(waitFor(() -> ("typed:" + text).equals(engine().visible().title), 60), "page title with emoji reaches Minecraft intact (" + title() + ")");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_BACKSPACE);
         ctx.waitTicks(5);
         String afterBack = eval("document.getElementById('inp').value");

@@ -142,6 +142,7 @@ public final class BrowserEngine {
             String javaCmd = ProcessHandle.current().info().command()
                     .orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString());
             ProcessBuilder pb = new ProcessBuilder(javaCmd, "-Xmx192m", "-XX:+UseSerialGC", "-Djava.awt.headless=true",
+                    "--add-opens", "java.desktop/java.awt.event=ALL-UNNAMED", // JCEF reads KeyEvent's private scancode
                     "-cp", hostDir.toAbsolutePath() + java.io.File.separator + "*", "dev.craftphone.browserhost.BrowserHost",
                     installDir().toAbsolutePath().toString(), profileDir().toAbsolutePath().toString(), frameFile.toString(),
                     downloadsDir().toAbsolutePath().toString(), String.valueOf(ProcessHandle.current().pid()), UA);
@@ -427,10 +428,11 @@ public final class BrowserEngine {
         touch();
     }
 
-    void key(WebTab t, int glfwKey, int mods) {
+    void key(WebTab t, int glfwKey, int scancode, int mods) {
         JsonObject o = cmd("key", t);
         o.addProperty("t", "down");
         o.addProperty("k", glfwKey);
+        o.addProperty("s", scancode);
         o.addProperty("mods", mods);
         write(o);
         touch();

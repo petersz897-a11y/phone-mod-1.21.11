@@ -29,6 +29,35 @@ final class Keys {
         return SPECIAL.getOrDefault(glfw, KeyEvent.VK_UNDEFINED);
     }
 
+    /** PC set-1 scancodes for keys that have no character, used when Minecraft supplies none (synthetic input). */
+    private static final Map<Integer, Integer> SCAN = Map.ofEntries(
+            Map.entry(256, 0x01), Map.entry(257, 0x1C), Map.entry(335, 0x1C), Map.entry(258, 0x0F), Map.entry(259, 0x0E),
+            Map.entry(260, 0x52), Map.entry(261, 0x53), Map.entry(262, 0x4D), Map.entry(263, 0x4B), Map.entry(264, 0x50),
+            Map.entry(265, 0x48), Map.entry(266, 0x49), Map.entry(267, 0x51), Map.entry(268, 0x47), Map.entry(269, 0x4F),
+            Map.entry(340, 0x2A), Map.entry(344, 0x36), Map.entry(341, 0x1D), Map.entry(342, 0x38),
+            Map.entry(65, 0x1E), Map.entry(67, 0x2E), Map.entry(86, 0x2F), Map.entry(88, 0x2D), Map.entry(90, 0x2C));
+
+    private static final java.lang.reflect.Field SCANCODE;
+    static {
+        java.lang.reflect.Field f = null;
+        try { f = KeyEvent.class.getDeclaredField("scancode"); f.setAccessible(true); } // needs --add-opens java.desktop/java.awt.event
+        catch (Exception e) { System.err.println("[host] KeyEvent.scancode not accessible: " + e); }
+        SCANCODE = f;
+    }
+
+    /**
+     * JCEF on Windows derives the key code Chromium sees from the event's private scancode; with none, keys without a
+     * character (Backspace, arrows, Enter, Ctrl shortcuts) are ignored. GLFW's Windows scancode has the extended-key
+     * flag at 0x100; Windows wants only the low byte here.
+     */
+    static KeyEvent withScancode(KeyEvent e, int glfwKey, int glfwScancode) {
+        int sc = glfwScancode > 0 ? glfwScancode & 0xFF : SCAN.getOrDefault(glfwKey, 0);
+        if (SCANCODE != null && sc > 0) {
+            try { SCANCODE.setLong(e, sc); } catch (IllegalAccessException ignored) { /* checked in the static block */ }
+        }
+        return e;
+    }
+
     static int awtMods(int glfwMods) {
         int m = 0;
         if ((glfwMods & 1) != 0) m |= InputEvent.SHIFT_DOWN_MASK;
