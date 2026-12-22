@@ -44,8 +44,12 @@ public class AuthController {
     private final RateLimiter limiter;
     private final Presence presence;
     private final Props props;
+    private final dev.craftphone.backend.calls.CallService calls;
+    private final dev.craftphone.backend.chat.ConversationLifecycle lifecycle;
 
-    public AuthController(JdbcClient db, TokenService tokens, UserService users, GiftService gifts, RateLimiter limiter, Presence presence, Props props) {
+    public AuthController(JdbcClient db, TokenService tokens, UserService users, GiftService gifts, RateLimiter limiter, Presence presence, Props props,
+                          dev.craftphone.backend.calls.CallService calls, dev.craftphone.backend.chat.ConversationLifecycle lifecycle) {
+        this.calls = calls; this.lifecycle = lifecycle;
         this.db = db; this.tokens = tokens; this.users = users; this.gifts = gifts; this.limiter = limiter; this.presence = presence; this.props = props;
     }
 
@@ -146,7 +150,8 @@ public class AuthController {
     public void deleteAccount(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestBody Map<String, String> body) {
         String hash = db.sql("SELECT password_hash FROM users WHERE id = ?").param(uid).query(String.class).single();
         if (!ENCODER.matches(body.getOrDefault("password", ""), hash)) throw ApiException.forbidden("wrong_password", "Password is wrong");
-        db.sql("DELETE FROM users WHERE id = ?").param(uid).update();
+        calls.removeUser(uid); // leave or decline live calls while the user still exists
+        lifecycle.deleteUser(uid); // memberships go; empty conversations go; groups keep an owner
         db.sql("INSERT INTO audit_log (user_id, action, created_at) VALUES (NULL, ?, ?)").params("account_deleted:" + uid, System.currentTimeMillis()).update();
         presence.closeAll(uid);
     }

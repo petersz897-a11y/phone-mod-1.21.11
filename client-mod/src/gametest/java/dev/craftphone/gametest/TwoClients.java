@@ -43,6 +43,32 @@ final class TwoClients {
         }
     }
 
+    /** Test microphone: a quiet 440 Hz tone (never the real microphone; both clients play at volume 0). */
+    static final dev.craftphone.voice.AudioEngine.FrameSource TONE = new dev.craftphone.voice.AudioEngine.FrameSource() {
+        private int n;
+        public boolean read(short[] frame) {
+            for (int i = 0; i < frame.length; i++) frame[i] = (short) (4000 * Math.sin(2 * Math.PI * 440 * n++ / 48000.0));
+            n %= 48000;
+            return true;
+        }
+    };
+
+    /** Folder shared with the outside script that kills and restarts the backend; null = that phase is skipped. */
+    static Path restartDir() { String d = System.getProperty("craftphone.restartDir"); return d == null ? null : Path.of(d); }
+
+    /** In a call while the backend process is killed and restarted: notices, gets back into the same call, audio flows again. */
+    static void surviveBackendRestart(ClientGameTestContext ctx, String who, java.util.function.BiConsumer<Boolean, String> check) {
+        long id = ctx.computeOnClient(c -> PhoneOS.get().calls().callId());
+        check.accept(waitFor(ctx, () -> PhoneOS.get().backend().state() != BackendClient.State.ONLINE, 1200), who + " notices the killed backend");
+        check.accept(waitFor(ctx, () -> PhoneOS.get().backend().state() == BackendClient.State.ONLINE, 2400), who + " reconnects to the restarted backend");
+        long t0 = System.nanoTime(), before = ctx.computeOnClient(c -> PhoneOS.get().calls().relayPacketsReceived());
+        check.accept(waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > before + 50, 1200), who + " hears the other side again after the restart");
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().callId() == id && PhoneOS.get().calls().state() == dev.craftphone.voice.CallManager.State.IN_CALL),
+                who + " is still in the same call " + id + " (audio back " + ms + " ms after reconnecting)");
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().joinedCount()) == 2, who + ": two participants, no duplicates");
+    }
+
     static boolean waitFor(ClientGameTestContext ctx, BooleanSupplier onClient, int maxTicks) {
         for (int i = 0; i < maxTicks; i++) {
             if (ctx.computeOnClient(c -> onClient.getAsBoolean())) return true;
@@ -110,6 +136,7 @@ final class TwoClients {
             if (a.startsWith("-agentlib:jdwp") || a.startsWith("-Dcraftphone.")) continue;
             cmd.add(a);
         }
+        if (restartDir() != null) cmd.add("-Dcraftphone.restartDir=" + restartDir());
         cmd.add("-Dcraftphone.role=B");
         cmd.add("-Dcraftphone.sync=" + sync.toAbsolutePath());
         cmd.add("-Dcraftphone.testBackend=" + backend);
