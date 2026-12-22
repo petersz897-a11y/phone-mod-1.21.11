@@ -67,6 +67,7 @@ public final class Recorder {
     private final List<Consumer<Recorder>> onFinish = new ArrayList<>();
     private volatile State state = State.RECORDING;
     private volatile boolean stopVideo, stopAudio, writerDone;
+    private volatile long audioFrames;
     private volatile long endNanos = -1;
     private volatile long captured, dropQueue, fileBytes, freeBytes = Long.MAX_VALUE;
     private volatile double captureFps, gameCpu, ffmpegCpu;
@@ -258,6 +259,7 @@ public final class Recorder {
                     outs.get(t).write(bytes, 0, n * 4);
                 }
                 written += n;
+                audioFrames = written;
             }
         } catch (Exception e) {
             if (state != State.FAILED && !stopAudio) fail("Audio writer: " + e.getMessage());
@@ -326,8 +328,8 @@ public final class Recorder {
         }
         try { Files.deleteIfExists(marker); } catch (IOException ignored) { }
         state = exit == 0 ? State.DONE : State.FAILED;
-        LOG.info("[CraftPhone] Recording finished: {} ({} frames, {} repeated, {} dropped){}", result.getFileName(), pacer.written,
-                pacer.duplicated, pacer.dropped + dropQueue, error == null ? "" : " - " + error);
+        LOG.info("[CraftPhone] Recording finished: {} ({} frames, {} repeated, {} dropped, {} audio frames){}", result.getFileName(), pacer.written,
+                pacer.duplicated, pacer.dropped + dropQueue, audioFrames, error == null ? "" : " - " + error);
         done();
     }
 

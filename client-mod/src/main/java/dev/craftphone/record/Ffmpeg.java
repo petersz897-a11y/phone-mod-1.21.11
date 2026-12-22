@@ -78,7 +78,7 @@ public final class Ffmpeg {
             p.destroyForcibly();
             Thread.currentThread().interrupt();
         }
-        return new Result(p.exitValue(), buf.toString(StandardCharsets.UTF_8));
+        return new Result(p.exitValue(), buf.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"));
     }
 
     static java.io.File nullFile() { return new java.io.File(WINDOWS ? "NUL" : "/dev/null"); }
