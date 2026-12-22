@@ -321,7 +321,7 @@ public final class MessagesApp extends PhoneApp {
         var info = os.backend().encryption(convId);
         Rect lock = new Rect(body.x() + 8, body.y(), body.w() - 16, 11);
         ui.mark("Encryption status", lock);
-        ui.centered(ui.trim(EncryptionPanel.status(info, os.backend().myId()), lock.w()), lock.cx(), lock.y() + 1, info.problem() != null || !info.changed().isEmpty() ? t.danger() : t.muted());
+        ui.scaledCentered(ui.trim(EncryptionPanel.status(info, os.backend().myId()), (int) (lock.w() / 0.75f)), lock.cx(), lock.y() + 2, 0.75f, info.problem() != null || !info.changed().isEmpty() ? t.danger() : t.muted());
         ui.onClick(lock, () -> encryption.show(open));
         Rect list = new Rect(body.x(), body.y() + 12, body.w(), body.h() - inputH - 20 - extra);
         int maxBubble = Math.round(list.w() * 0.74f);
@@ -353,8 +353,9 @@ public final class MessagesApp extends PhoneApp {
                 if (name != null) { ui.text(ui.trim(name, w), bx + 5, ty, t.accent()); ty += 10; }
                 if (reply != null) { ui.text(ui.trim(reply, w), bx + 5, ty, Theme.alpha(fg, 0x99)); ty += 10; }
                 for (OrderedText l : lines) { ui.ctx.drawText(ui.font, l, bx + 5, ty, deleted ? Theme.alpha(fg, 0x90) : fg, false); ty += 10; }
-                String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong())
-                        + (deleted || d.has("encrypted") && d.get("encrypted").getAsBoolean() ? "" : " - not encrypted");
+                boolean plain = !deleted && !(d.has("encrypted") && d.get("encrypted").getAsBoolean());
+                String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (plain ? "Not encrypted, " : "") + (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong());
+                meta = ui.trim(meta, body.w() - 16);
                 if (mine) ui.right(meta, bubble.right(), bubble.bottom() + 1, t.muted()); else ui.muted(meta, bubble.x(), bubble.bottom() + 1);
                 ui.onClick(bubble, () -> {
                     if (m.failed) { post(m); return; }

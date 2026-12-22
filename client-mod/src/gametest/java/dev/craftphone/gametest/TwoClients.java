@@ -69,6 +69,35 @@ final class TwoClients {
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().joinedCount()) == 2, who + ": two participants, no duplicates");
     }
 
+    /** Asks this client's encryption something and waits for the answer. */
+    static <T> T encrypted(ClientGameTestContext ctx, java.util.function.Function<dev.craftphone.e2ee.E2ee, java.util.concurrent.CompletableFuture<T>> action) {
+        java.util.concurrent.CompletableFuture<T> f = ctx.computeOnClient(c -> PhoneOS.get().backend().encrypted(action));
+        for (int i = 0; i < 400 && !f.isDone(); i++) ctx.waitTick();
+        return f.getNow(null);
+    }
+
+    /** Removes this test account's key from the real credential store. The running session keeps working. */
+    static void forgetKey(ClientGameTestContext ctx) {
+        if (ctx.computeOnClient(c -> PhoneOS.get().backend().signedIn())) encrypted(ctx, dev.craftphone.e2ee.E2eeSecrets::forget);
+    }
+
+    static long directChat(ClientGameTestContext ctx, long user) {
+        long[] id = {-1};
+        JsonObject b = new JsonObject();
+        b.addProperty("userId", user);
+        ctx.runOnClient(c -> PhoneOS.get().backend().post("/api/v1/conversations/direct", b).thenAccept(r -> id[0] = r.getAsJsonObject().get("id").getAsLong()));
+        for (int i = 0; i < 100 && id[0] < 0; i++) ctx.waitTick();
+        return id[0];
+    }
+
+    /** In a call over CraftPhone's relay: the sound is encrypted, says so, and the other side's tone is heard. */
+    static void encryptedCall(ClientGameTestContext ctx, String who, long other, java.util.function.BiConsumer<Boolean, String> check) {
+        check.accept(waitFor(ctx, () -> PhoneOS.get().calls().endToEnd() && PhoneOS.get().calls().protection().startsWith("End-to-end encrypted"), 300),
+                who + "'s call screen says: " + ctx.computeOnClient(c -> PhoneOS.get().calls().protection()));
+        check.accept(waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > 50 && PhoneOS.get().calls().engine() != null
+                && PhoneOS.get().calls().engine().speakerLevel(other) > 0.05, 400), who + " hears the other side's tone in the encrypted call");
+    }
+
     static boolean waitFor(ClientGameTestContext ctx, BooleanSupplier onClient, int maxTicks) {
         for (int i = 0; i < maxTicks; i++) {
             if (ctx.computeOnClient(c -> onClient.getAsBoolean())) return true;
@@ -137,6 +166,7 @@ final class TwoClients {
             cmd.add(a);
         }
         if (restartDir() != null) cmd.add("-Dcraftphone.restartDir=" + restartDir());
+        if (LeakCheck.captureDir() != null) cmd.add("-Dcraftphone.captureDir=" + LeakCheck.captureDir());
         cmd.add("-Dcraftphone.role=B");
         cmd.add("-Dcraftphone.sync=" + sync.toAbsolutePath());
         cmd.add("-Dcraftphone.testBackend=" + backend);

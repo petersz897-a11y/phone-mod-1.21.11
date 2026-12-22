@@ -24,11 +24,13 @@ final class ClientB {
     private final ClientGameTestContext ctx;
     private final BiConsumer<Boolean, String> check;
     private final Consumer<String> log;
+    private final LeakCheck leaks;
     private final TwoClients.Sync sync = new TwoClients.Sync(Path.of(System.getProperty("craftphone.sync")));
     private final String base = System.getProperty("craftphone.testBackend"), me = System.getProperty("craftphone.bname");
 
     ClientB(ClientGameTestContext ctx, BiConsumer<Boolean, String> check, Consumer<String> log) {
         this.ctx = ctx; this.check = check; this.log = log;
+        this.leaks = new LeakCheck(ctx, check);
     }
 
     void run() {
@@ -79,6 +81,10 @@ final class ClientB {
             ctx.waitTicks(20);
             ctx.takeScreenshot("craftphone-two-b-02-chat");
             sync.put("b-replied", "1");
+            long chat = TwoClients.directChat(ctx, aId);
+            String number = sync.await(ctx, "a-number", 1200);
+            check.accept(number != null && number.equals(TwoClients.encrypted(ctx, e -> e.safetyNumber(chat, aId))), "B's phone shows the same safety number as A's");
+            sync.put("b-number", "1");
 
             // A calls B: answer on the call screen.
             check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.INCOMING, 1200), "B's phone rings");
@@ -89,6 +95,8 @@ final class ClientB {
             ctx.waitTicks(20);
             check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE, "B's own world (no shared server): call audio uses the CraftPhone relay");
             check.accept(ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.serverSvc()) == null, "B's own world has no companion: nothing routed through Simple Voice Chat");
+            TwoClients.encryptedCall(ctx, "B", aId, check);
+            if (LeakCheck.captureDir() != null) leaks.addKeys(chat, ctx.computeOnClient(c -> PhoneOS.get().calls().callId()));
             if (TwoClients.restartDir() != null) {
                 check.accept(sync.await(ctx, "a-restart", 1200) != null, "A starts the backend restart");
                 sync.put("b-restart-ready", "1");
@@ -139,6 +147,11 @@ final class ClientB {
         }
         ctx.setScreen(TitleScreen::new);
         ctx.waitTicks(10);
+        if (LeakCheck.captureDir() != null) {
+            leaks.scan("everything the server received and sent (B's keys)", LeakCheck.captureDir().resolve("wire"), me);
+            leaks.scan("B's game folder", net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir(), me);
+        }
+        TwoClients.forgetKey(ctx);
         ctx.runOnClient(c -> PhoneOS.get().backend().logout());
         log.accept("client B done");
     }

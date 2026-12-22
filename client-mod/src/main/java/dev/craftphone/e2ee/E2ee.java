@@ -53,7 +53,7 @@ public final class E2ee implements AutoCloseable {
     private final long me;
     private final Path dir;
     private final CredentialStore store;
-    private final String target;
+    final String target;
     private final Http http;
     private final LongConsumer onKeysChanged;
     private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "CraftPhone-E2EE"); t.setDaemon(true); return t; });
@@ -61,7 +61,7 @@ public final class E2ee implements AutoCloseable {
     private final Map<Long, Info> infos = new ConcurrentHashMap<>();
     private final Deque<CallKeys> recentCallKeys = new ArrayDeque<>(); // a signal sent just before a key change still opens
     private SecretFiles files;
-    private volatile State state;
+    volatile State state;
     private boolean registered;
     private volatile String problem;
 
