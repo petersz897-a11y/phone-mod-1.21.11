@@ -10,7 +10,7 @@ winpath() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 cache="$HOME/.gradle/caches/modules-2/files-2.1"
 sep=:; [ -n "${WINDIR:-}" ] && sep=';'
 cp=.
-for d in com.github.fppt/jedis-mock redis.clients/jedis org.luaj/luaj-jse org.slf4j/slf4j-api; do
+for d in com.github.fppt/jedis-mock redis.clients/jedis org.luaj/luaj-jse com.google.code.gson/gson org.slf4j/slf4j-api; do
   jar=$(find "$cache/$d" -name '*.jar' ! -name '*sources*' | sort | tail -1)
   [ -n "$jar" ] || { echo "missing in the Gradle cache: $d"; exit 2; }
   cp="$cp$sep$(winpath "$jar")"
@@ -18,7 +18,12 @@ done
 cat > "$work/MockRedis.java" <<'J'
 public class MockRedis {
     public static void main(String[] a) throws Exception {
-        com.github.fppt.jedismock.RedisServer.newRedisServer(Integer.parseInt(a[0]), java.net.InetAddress.getLoopbackAddress()).start();
+        int port = Integer.parseInt(a[0]);
+        com.github.fppt.jedismock.RedisServer.newRedisServer(port, java.net.InetAddress.getLoopbackAddress()).start();
+        // Lua needs more of the class path than the rest; without it the server silently stops answering.
+        try (var j = new redis.clients.jedis.Jedis("127.0.0.1", port, 5000)) {
+            if (!Long.valueOf(1).equals(j.eval("return redis.call('INCR', KEYS[1])", 1, "selftest"))) throw new IllegalStateException("Lua self-test failed");
+        }
         System.out.println("ready");
         Thread.currentThread().join();
     }
