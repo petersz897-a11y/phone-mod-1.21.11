@@ -37,18 +37,21 @@ public final class CraftPhoneClient implements ClientModInitializer {
 
     public static KeyBinding toggleKey() { return toggleKey; }
 
+    /** Simple Voice Chat binds M (mute) and H (hide icons) by default: with it installed, CraftPhone defaults to K and J instead. */
+    private static final boolean SVC_KEYS = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat");
+
     @Override
     public void onInitializeClient() {
         PhoneOS.init();
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.toggle",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_M, category)); // P is vanilla's Social Interactions key
+                InputUtil.Type.KEYSYM, SVC_KEYS ? GLFW.GLFW_KEY_K : GLFW.GLFW_KEY_M, category)); // P is vanilla's Social Interactions key
         pushToTalkKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.push_to_talk",
                 InputUtil.Type.KEYSYM, InputUtil.UNKNOWN_KEY.getCode(), category)); // unbound until the player picks a key
         dev.craftphone.voice.PushToTalk.init(pushToTalkKey); // read from GLFW every tick, so it also works with the phone open
         PhoneOS.get().calls().setPushToTalk(dev.craftphone.voice.PushToTalk::talking);
         HeldPhoneController.get().setKeys(toggleKey,
-                register("key.craftphone.hold", GLFW.GLFW_KEY_H, category),
+                register("key.craftphone.hold", SVC_KEYS ? GLFW.GLFW_KEY_J : GLFW.GLFW_KEY_H, category),
                 register("key.craftphone.close", InputUtil.UNKNOWN_KEY.getCode(), category),
                 register("key.craftphone.interact", GLFW.GLFW_KEY_G, category),
                 register("key.craftphone.mouse_mode", GLFW.GLFW_KEY_LEFT_ALT, category));
@@ -71,12 +74,13 @@ public final class CraftPhoneClient implements ClientModInitializer {
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "toast"), new NotificationToast());
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "call"), new dev.craftphone.ui.CallIndicator());
         dev.craftphone.record.RecordingStudio.init(category); // Recording Studio: hotkey, REC indicator, call-recording consent
+        dev.craftphone.svc.SvcClient.init(); // call audio routing with a server companion (Simple Voice Chat groups)
         dev.craftphone.video.VideoCalls.init(category); // video calls: keys, HUD overlay, call glue (WebRTC loads lazily)
         ClientTickEvents.END_CLIENT_TICK.register(CraftPhoneClient::onEndTick);
         ClientLifecycleEvents.CLIENT_STARTED.register(c -> PhoneOS.get().backend().start());
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { dev.craftphone.voice.GameAudioDucker.reset(); PhoneOS.get().calls().shutdown(); PhoneOS.get().closeAll(); });
         // Don't ask GLFW for the key's name here: GLFW is not initialised yet and Minecraft treats that as fatal.
-        LOG.info("[CraftPhone] Ready. Default keys: M open phone, H take out / put away, G interact (change them in Controls).");
+        LOG.info("[CraftPhone] Ready. Default keys: {} open phone, {} take out / put away, G interact (change them in Controls).", SVC_KEYS ? "K" : "M", SVC_KEYS ? "J" : "H");
     }
 
     private static KeyBinding register(String name, int key, KeyBinding.Category category) {
