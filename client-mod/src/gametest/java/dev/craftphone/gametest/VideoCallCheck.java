@@ -117,9 +117,11 @@ final class VideoCallCheck {
             dev.craftphone.video.CameraPreview p = java.util.concurrent.CompletableFuture.supplyAsync(() -> new dev.craftphone.video.CameraPreview(descriptor, cam.modes().get(0)))
                     .get(10, java.util.concurrent.TimeUnit.SECONDS);
             Thread.sleep(1500);
-            long frames = p.feed().frames();
+            long frames = p.feed().frames(), changes = p.feed().contentChanges();
             p.close();
-            return frames > 0 ? null : "opened but delivered no frames";
+            if (frames == 0) return "opened but delivered no frames";
+            // A live picture changes with every frame; a covered lens, dark room or capture card without input does not.
+            return changes > 3 ? null : "opened (" + frames + " frames) but the picture is black or frozen: lens covered, dark room or no input signal";
         } catch (java.util.concurrent.TimeoutException e) {
             return "camera open did not return within 10 s (driver not responding)";
         } catch (Exception e) {
