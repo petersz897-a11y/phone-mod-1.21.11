@@ -2,6 +2,8 @@ package dev.craftphone.apps;
 
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.app.Scroll;
+import dev.craftphone.browser.BrowserEngine;
+import dev.craftphone.browser.BrowserUi;
 import dev.craftphone.integrations.ExternalLinks;
 import dev.craftphone.os.JsonStore;
 import dev.craftphone.os.PhoneOS;
@@ -15,8 +17,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Browser front-end. Pages open in the computer's default browser; an embedded Chromium view is not
- * built yet and the app says so rather than pretending. Bookmarks and history are kept locally.
+ * Browser. With the in-phone browser enabled (Chromium, downloaded once with the player's consent) pages render on the
+ * phone through {@link BrowserUi}; otherwise, or if Chromium can't run, this front-end opens pages in the computer's
+ * default browser. Bookmarks and history are shared by both and kept locally.
  */
 public final class BrowserApp extends PhoneApp {
     public static final class Link { public String title; public String url; public long time; }
@@ -24,12 +27,15 @@ public final class BrowserApp extends PhoneApp {
         public List<Link> bookmarks = new ArrayList<>();
         public List<Link> history = new ArrayList<>();
         public String engine = "google";
+        /** The player chose the in-phone browser (and agreed to the Chromium download). */
+        public boolean embedded;
     }
 
     static final String[][] ENGINES = {
             {"google", "Google", "https://www.google.com/search?q={q}"},
             {"duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q={q}"},
             {"bing", "Bing", "https://www.bing.com/search?q={q}"}};
+    private static final String[] HOMES = {"https://www.google.com", "https://duckduckgo.com", "https://www.bing.com"};
 
     private static JsonStore<Data> store;
     public static JsonStore<Data> store() {
@@ -42,10 +48,55 @@ public final class BrowserApp extends PhoneApp {
     private boolean privateMode;
     private int tab; // 0 bookmarks, 1 history
     private String status;
+    private boolean consent;
+    private BrowserUi web;
 
-    static String template(String engine) {
+    public static String template(String engine) {
         for (String[] e : ENGINES) if (e[0].equals(engine)) return e[2];
         return ENGINES[0][2];
+    }
+
+    public static String homeOf(String engine) {
+        for (int i = 0; i < ENGINES.length; i++) if (ENGINES[i][0].equals(engine)) return HOMES[i];
+        return HOMES[0];
+    }
+
+    public static String engineName(String engine) {
+        for (String[] e : ENGINES) if (e[0].equals(engine)) return e[1];
+        return ENGINES[0][1];
+    }
+
+    /** Whether links from other apps (YouTube, Twitch, ...) should open inside the phone. */
+    public static boolean embeddedEnabled() {
+        return store().get().embedded && BrowserEngine.get().state() != BrowserEngine.State.FAILED;
+    }
+
+    public void setEmbedded(boolean on) {
+        store().get().embedded = on;
+        store().save();
+        consent = false;
+        if (on) BrowserEngine.get().start();
+        else { if (web != null) web.closeAll(); BrowserEngine.get().stop(); }
+    }
+
+    public BrowserUi web() { return web; }
+
+    public void recordHistory(String url, String title) {
+        Link l = new Link();
+        l.url = url; l.title = title; l.time = System.currentTimeMillis();
+        List<Link> h = store().get().history;
+        if (!h.isEmpty() && h.get(0).url.equals(url) && java.util.Objects.equals(h.get(0).title, title)) return;
+        h.removeIf(x -> x.url.equals(url));
+        h.add(0, l);
+        while (h.size() > 100) h.remove(h.size() - 1);
+        store().save();
+    }
+
+    public void addBookmark(String url, String title) {
+        Link l = new Link(); l.url = url; l.title = title; l.time = System.currentTimeMillis();
+        store().get().bookmarks.removeIf(x -> x.url.equals(url));
+        store().get().bookmarks.add(0, l);
+        store().save();
     }
 
     private void go(String typed) {
@@ -57,18 +108,16 @@ public final class BrowserApp extends PhoneApp {
     private void openUrl(String url, String title) {
         String err = ExternalLinks.open(url);
         status = err == null ? "Opened in your browser" : err;
-        if (err == null && !privateMode) {
-            Link l = new Link();
-            l.url = url; l.title = title; l.time = System.currentTimeMillis();
-            List<Link> h = store().get().history;
-            h.removeIf(x -> x.url.equals(url));
-            h.add(0, l);
-            while (h.size() > 100) h.remove(h.size() - 1);
-            store().save();
-        }
+        if (err == null && !privateMode) recordHistory(url, title);
     }
 
     @Override public void render(Ui ui, Rect a) {
+        if (store().get().embedded) {
+            if (web == null) web = new BrowserUi(this);
+            web.render(ui, a);
+            return;
+        }
+        if (consent) { renderConsent(ui, a); return; }
         Theme t = ui.theme;
         Rect body = AppHeader.draw(ui, a, privateMode ? "Private" : "Browser", null, privateMode ? "Exit private" : "Private", () -> privateMode = !privateMode);
         if (privateMode) Gfx.round(ui.ctx, body.x() + 4, body.y() - 2, body.w() - 8, body.h(), 8, Theme.alpha(0xFF6E3AFF, 0x22));
@@ -84,10 +133,7 @@ public final class BrowserApp extends PhoneApp {
         ui.button(new Rect(body.x() + 8, y, body.w() - 16, 14), "Bookmark this address", () -> {
             String url = ExternalLinks.resolve(address.get(), template(store().get().engine));
             if (url == null) return;
-            Link l = new Link(); l.url = url; l.title = address.get().strip(); l.time = System.currentTimeMillis();
-            store().get().bookmarks.removeIf(x -> x.url.equals(url));
-            store().get().bookmarks.add(0, l);
-            store().save();
+            addBookmark(url, address.get().strip());
             status = "Bookmarked";
         });
         y += 18;
@@ -101,7 +147,7 @@ public final class BrowserApp extends PhoneApp {
             ui.onClick(r, () -> { tab = idx; scroll.toTop(); });
         }
         y += 17;
-        Rect list = new Rect(body.x(), y, body.w(), body.bottom() - y - 12);
+        Rect list = new Rect(body.x(), y, body.w(), body.bottom() - y - 20);
         List<Link> items = tab == 0 ? store().get().bookmarks : store().get().history;
         if (items.isEmpty()) AppHeader.empty(ui, list, tab == 0 ? "No bookmarks" : "No history", null);
         ui.setClip(list);
@@ -114,10 +160,33 @@ public final class BrowserApp extends PhoneApp {
         }
         scroll.measure(items.size() * 29, list.h());
         ui.setClip(a);
-        ui.muted(ui.trim("Pages open in your computer's browser.", a.w() - 16), a.x() + 8, a.bottom() - 10);
+        ui.button(new Rect(a.x() + 8, a.bottom() - 17, a.w() - 16, 14), "Browse inside the phone", true, () -> consent = true);
     }
 
-    private void nextEngine() {
+    /** Asks before the one-time Chromium download; says exactly what, how big and where. */
+    private void renderConsent(Ui ui, Rect a) {
+        Rect body = AppHeader.draw(ui, a, "In-phone browser", () -> consent = false, null, null);
+        int x = body.x() + 10, w = body.w() - 20, y = body.y() + 4;
+        String what = BrowserEngine.installed()
+                ? "Chromium " + BrowserEngine.JCEF_VERSION + " is already installed on this computer."
+                : "CraftPhone will download Chromium " + BrowserEngine.JCEF_VERSION + " (about " + BrowserEngine.DOWNLOAD_MB
+                  + " MB, about 370 MB unpacked) from Maven Central, once, into:";
+        y += ui.wrapped(what, x, y, w, ui.theme.text()) + 4;
+        y += ui.wrapped(BrowserEngine.installDir().toString(), x, y, w, ui.theme.muted()) + 6;
+        y += ui.wrapped("It runs in its own process, separate from Minecraft, and closes when you stop browsing.", x, y, w, ui.theme.muted()) + 8;
+        ui.button(new Rect(x, y, w, 15), BrowserEngine.installed() ? "Enable" : "Download and enable", true, () -> setEmbedded(true));
+        ui.button(new Rect(x, y + 19, w, 15), "Not now", () -> consent = false);
+    }
+
+    @Override public void onClose() { if (web != null) web.closeAll(); }
+
+    @Override public boolean back() {
+        if (web != null && store().get().embedded) return web.back();
+        if (consent) { consent = false; return true; }
+        return false;
+    }
+
+    public void nextEngine() {
         Data d = store().get();
         int i = 0;
         for (int k = 0; k < ENGINES.length; k++) if (ENGINES[k][0].equals(d.engine)) i = k;
@@ -125,6 +194,17 @@ public final class BrowserApp extends PhoneApp {
         store().save();
     }
 
-    @Override public boolean mouseScrolled(double x, double y, double amount) { scroll.scroll(amount); return true; }
-    @Override public void openTarget(String target) { address.set(target); }
+    @Override public boolean mouseScrolled(double x, double y, double amount) {
+        if (web != null && store().get().embedded) return web.scroll(x, y, amount);
+        scroll.scroll(amount);
+        return true;
+    }
+
+    /** A link from another app or a notification: opens in a new in-phone tab, or fills the address bar. */
+    @Override public void openTarget(String target) {
+        if (store().get().embedded) {
+            if (web == null) web = new BrowserUi(this);
+            web.open(target, true);
+        } else address.set(target);
+    }
 }

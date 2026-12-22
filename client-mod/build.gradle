@@ -62,6 +62,8 @@ java {
 tasks.matching { it.name == 'runClientGameTest' }.configureEach {
     // -PgametestOnly=model runs only the 3D phone model checks (quick visual iteration).
     if (project.hasProperty('gametestOnly')) jvmArgs "-Dcraftphone.gametestOnly=${project.property('gametestOnly')}"
+    // -PbrowserTest adds the in-phone browser checks (needs the network; downloads Chromium once, ~171 MB).
+    if (project.hasProperty('browserTest')) jvmArgs '-Dcraftphone.browserTest=true'
     if (project.hasProperty('testBackend')) {
         jvmArgs "-Dcraftphone.testBackend=${project.property('testBackend')}"
         // The two-client test connects a second game over the network, which Fabric's test packet synchronizer can't follow.

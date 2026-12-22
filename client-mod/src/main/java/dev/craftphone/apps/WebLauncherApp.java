@@ -99,9 +99,19 @@ public final class WebLauncherApp extends PhoneApp {
         saveInput.clear();
     }
 
+    /** Opens inside the phone when the in-phone browser is on (mobile site, thanks to its phone user agent), else outside. */
     private void open(String url) {
+        if (url != null && BrowserApp.embeddedEnabled() && dev.craftphone.browser.WebPolicy.loadable(url)) {
+            status = null;
+            os.open("browser", url);
+            return;
+        }
+        openExternally(url);
+    }
+
+    private void openExternally(String url) {
         String err = url == null ? "Invalid address" : ExternalLinks.open(url);
-        status = err == null ? "Opened " + title : err;
+        status = err == null ? "Opened " + title + " in your browser" : err;
     }
 
     @Override public void render(Ui ui, Rect a) {
@@ -135,7 +145,11 @@ public final class WebLauncherApp extends PhoneApp {
         }
         int noteH = ui.wrappedHeight(note, w);
         int ny = body.bottom() - noteH - 2;
-        ui.wrapped(note, x + 2, ny, w, ui.theme.muted());
+        if (BrowserApp.embeddedEnabled() && home.startsWith("http")) { // pages open on the phone; keep a way out
+            noteH = 14;
+            ny = body.bottom() - noteH - 2;
+            ui.button(new Rect(x, ny, w, 14), "Open in system browser", () -> openExternally(home));
+        } else ui.wrapped(note, x + 2, ny, w, ui.theme.muted());
         if (status != null) ui.text(ui.trim(status, w), x + 2, ny - 11, ui.theme.accent());
     }
 }

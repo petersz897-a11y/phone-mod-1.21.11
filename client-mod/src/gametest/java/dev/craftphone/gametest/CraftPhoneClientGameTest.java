@@ -43,6 +43,11 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (model checks only)");
                 return;
             }
+            if ("browser".equals(System.getProperty("craftphone.gametestOnly"))) { // quick iteration on the in-phone browser
+                new BrowserCheck(ctx, this::check, this::log).run();
+                log("RESULT: ALL CHECKS PASSED (browser checks only)");
+                return;
+            }
             titleScreenPhone(ctx);
             everyApp(ctx);
             calculatorTyping(ctx);
@@ -52,6 +57,8 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             pinLock(ctx);
             themes(ctx);
             inWorld(ctx);
+            if (Boolean.getBoolean("craftphone.browserTest")) new BrowserCheck(ctx, this::check, this::log).run();
+            else log("SKIP in-phone browser checks (run with -PbrowserTest)");
             String backend = System.getProperty("craftphone.testBackend");
             if (backend != null) {
                 new LiveBackendCheck(ctx, backend, this::check, this::log).run();

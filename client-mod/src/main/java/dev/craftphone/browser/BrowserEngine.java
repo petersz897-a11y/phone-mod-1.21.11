@@ -1,0 +1,486 @@
+package dev.craftphone.browser;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.RandomAccessFile;
+import java.io.Writer;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.MappedByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+
+/**
+ * Runs Chromium in a separate helper JVM (see browserHost source set) and keeps Minecraft's view of its tabs.
+ * Minecraft never loads Chromium's native code: if the helper or a renderer crashes, Minecraft keeps running and the
+ * browser shows a reload state. Everything here runs on the client thread except the two stream readers.
+ */
+public final class BrowserEngine {
+    public enum State { OFF, STARTING, READY, FAILED, CRASHED }
+
+    /** Something that reacts to page events (the Browser app): popups, downloads, dialogs, history. */
+    public interface Listener { void onEvent(String ev, WebTab tab, JsonObject e); }
+
+    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Gson GSON = new Gson();
+    public static final String JCEF_VERSION = "152.0.6";
+    /** Size of the Windows x64 Chromium package jcefmaven downloads from Maven Central (about 370 MB once unpacked). */
+    public static final long DOWNLOAD_MB = 171;
+    static final int HEADER = 64;
+    private static final String UA = "Mozilla/5.0 (Linux; Android 14; CraftPhone) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36";
+    private static final BrowserEngine INSTANCE = new BrowserEngine();
+
+    /** Close the helper after this long with no open tab; suspend tabs not drawn for this long (phone put away). */
+    public static long idleStopMillis = 60_000, suspendMillis = 120_000;
+    private static Path installOverride;
+
+    public static BrowserEngine get() { return INSTANCE; }
+
+    private State state = State.OFF;
+    private String stage = "", error, version;
+    private Process process;
+    private Writer stdin;
+    private final ConcurrentLinkedQueue<JsonObject> inbox = new ConcurrentLinkedQueue<>();
+    private final Map<Integer, WebTab> tabs = new LinkedHashMap<>();
+    private final Map<Integer, Consumer<String>> js = new HashMap<>();
+    private final List<ProcessHandle> helpers = new ArrayList<>();
+    private int nextTab = 1, nextJs = 1;
+    private WebTab visible;
+    private MappedByteBuffer frame;
+    private Listener listener;
+    private boolean stopping;
+    private long lastUse = System.currentTimeMillis(), lastDrawn, lastSnapshot;
+
+    private BrowserEngine() {}
+
+    // ---- paths ----
+    /** Per-user folder shared by all game instances, kept short: Chromium's DLLs fail to load from very long paths. */
+    public static Path baseDir() {
+        String override = System.getProperty("craftphone.browser.base");
+        if (override != null) return Path.of(override);
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String home = System.getProperty("user.home");
+        if (os.contains("win") && System.getenv("LOCALAPPDATA") != null) return Path.of(System.getenv("LOCALAPPDATA"), "CraftPhone", "browser");
+        if (os.contains("mac")) return Path.of(home, "Library", "Application Support", "CraftPhone", "browser");
+        String xdg = System.getenv("XDG_DATA_HOME");
+        return (xdg != null ? Path.of(xdg) : Path.of(home, ".local", "share")).resolve("craftphone").resolve("browser");
+    }
+
+    public static Path installDir() { return installOverride != null ? installOverride : baseDir().resolve("jcef-" + JCEF_VERSION); }
+
+    /** For the start-failure game test: point the engine at a broken install. Null restores the real one. */
+    public static void overrideInstallDir(Path p) { installOverride = p; }
+
+    public static boolean installed() { return Files.exists(installDir().resolve("install.lock")); }
+
+    private static Path gameBrowserDir() { return FabricLoader.getInstance().getGameDir().resolve("craftphone").resolve("browser"); }
+
+    public static Path downloadsDir() { return FabricLoader.getInstance().getGameDir().resolve("craftphone").resolve("downloads"); }
+
+    private static Path profileDir() {
+        String key = Integer.toHexString(FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize().toString().hashCode());
+        return baseDir().resolve("profile-" + key); // one profile (cookies, cache) per game folder
+    }
+
+    // ---- state ----
+    public State state() { return state; }
+    public String stage() { return stage; }
+    public String error() { return error; }
+    public String version() { return version; }
+    public boolean ready() { return state == State.READY; }
+    public void setListener(Listener l) { listener = l; }
+    public long hostPid() { Process p = process; return p == null ? -1 : p.pid(); }
+
+    /** Chromium's own processes (renderer, GPU, network...), children of the helper. */
+    public List<ProcessHandle> helperProcesses() {
+        Process p = process;
+        return p == null ? List.of() : p.descendants().filter(ProcessHandle::isAlive).toList();
+    }
+
+    public void touch() { lastUse = System.currentTimeMillis(); }
+
+    // ---- lifecycle ----
+    public void start() {
+        if (state == State.STARTING || state == State.READY) return;
+        state = State.STARTING;
+        stage = "Starting browser";
+        error = null;
+        stopping = false;
+        touch();
+        Thread t = new Thread(this::launch, "CraftPhone-Browser-Launch");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void launch() {
+        try {
+            Path hostDir = gameBrowserDir().resolve("host");
+            copyHostJars(hostDir);
+            Files.createDirectories(downloadsDir());
+            Files.createDirectories(baseDir());
+            Path frameFile = mapFrame();
+            String javaCmd = ProcessHandle.current().info().command()
+                    .orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+            ProcessBuilder pb = new ProcessBuilder(javaCmd, "-Xmx192m", "-XX:+UseSerialGC", "-Djava.awt.headless=true",
+                    "-cp", hostDir.toAbsolutePath() + java.io.File.separator + "*", "dev.craftphone.browserhost.BrowserHost",
+                    installDir().toAbsolutePath().toString(), profileDir().toAbsolutePath().toString(), frameFile.toString(),
+                    downloadsDir().toAbsolutePath().toString(), String.valueOf(ProcessHandle.current().pid()), UA);
+            pb.redirectError(gameBrowserDir().resolve("host.log").toFile());
+            Process p = pb.start();
+            process = p;
+            stdin = new OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8);
+            Thread reader = new Thread(() -> read(p), "CraftPhone-Browser-Events");
+            reader.setDaemon(true);
+            reader.start();
+        } catch (Exception e) {
+            LOG.warn("[CraftPhone] Browser helper could not start", e);
+            JsonObject fail = new JsonObject();
+            fail.addProperty("ev", "fail");
+            fail.addProperty("msg", e.getClass().getSimpleName() + ": " + e.getMessage());
+            inbox.add(fail);
+        }
+    }
+
+    private void read(Process p) {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                try { inbox.add(GSON.fromJson(line, JsonObject.class)); }
+                catch (Exception e) { LOG.debug("[CraftPhone] Browser helper said: {}", line); }
+            }
+        } catch (IOException ignored) {
+            // stream closed: the exit event below reports why
+        }
+        int code;
+        try { code = p.waitFor(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); code = -1; }
+        JsonObject exit = new JsonObject();
+        exit.addProperty("ev", "exit");
+        exit.addProperty("code", code);
+        exit.addProperty("pid", p.pid());
+        inbox.add(exit);
+    }
+
+    private static void copyHostJars(Path hostDir) throws IOException {
+        Path src = FabricLoader.getInstance().getModContainer("craftphone").flatMap(m -> m.findPath("craftphone/browser-host"))
+                .orElseThrow(() -> new IOException("browser helper files are missing from the mod jar"));
+        Files.createDirectories(hostDir);
+        try (Stream<Path> files = Files.list(src)) {
+            for (Path f : files.toList()) {
+                Path dst = hostDir.resolve(f.getFileName().toString());
+                if (!Files.exists(dst) || Files.size(dst) != Files.size(f)) Files.copy(f, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+    }
+
+    /** The shared frame file, mapped once per game session and reused by every helper. */
+    private Path mapFrame() throws IOException {
+        Path file = Path.of(System.getProperty("java.io.tmpdir"), "craftphone-frame-" + ProcessHandle.current().pid() + ".bin");
+        if (frame == null) {
+            long size = HEADER + (long) WebPolicy.MAX_W * WebPolicy.MAX_H * 4;
+            try (RandomAccessFile raf = new RandomAccessFile(file.toFile(), "rw")) {
+                raf.setLength(size);
+                frame = raf.getChannel().map(FileChannel.MapMode.READ_ONLY, 0, size);
+                frame.order(ByteOrder.LITTLE_ENDIAN);
+            }
+            file.toFile().deleteOnExit();
+        }
+        return file;
+    }
+
+    /** Stops the helper and every Chromium process. Tabs are kept and reopen from their address next time. */
+    public void stop() {
+        Process p = process;
+        suspendAll();
+        if (p == null) { state = State.OFF; return; }
+        stopping = true;
+        List<ProcessHandle> children = p.descendants().toList();
+        send("shutdown", null);
+        try { if (!p.waitFor(3, TimeUnit.SECONDS)) p.destroyForcibly().waitFor(2, TimeUnit.SECONDS); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        children.forEach(h -> { if (h.isAlive()) h.destroyForcibly(); });
+        process = null;
+        stdin = null;
+        state = State.OFF;
+        stage = "";
+    }
+
+    /** Called every client tick: applies helper events, releases idle resources, notices crashes. */
+    public void tick() {
+        JsonObject e;
+        while ((e = inbox.poll()) != null) handle(e);
+        long now = System.currentTimeMillis();
+        boolean anyLive = tabs.values().stream().anyMatch(t -> t.live);
+        if (state == State.READY && anyLive && lastDrawn > 0 && now - lastDrawn > suspendMillis) suspendAll();
+        if (state == State.READY && !anyLive && now - lastUse > idleStopMillis) stop();
+        if (process != null && now - lastSnapshot > 2000) { // remember Chromium's processes, to clean up after a helper crash
+            lastSnapshot = now;
+            helpers.clear();
+            helpers.addAll(process.descendants().toList());
+        }
+    }
+
+    private void handle(JsonObject e) {
+        String ev = e.get("ev").getAsString();
+        WebTab tab = e.has("tab") ? tabs.get(e.get("tab").getAsInt()) : null;
+        switch (ev) {
+            case "progress" -> stage = stageText(e.get("stage").getAsString(), e.get("pct").getAsFloat());
+            case "ready" -> { state = State.READY; version = e.get("version").getAsString().replace('\n', ' '); stage = ""; }
+            case "fail" -> { state = State.FAILED; error = e.get("msg").getAsString(); }
+            case "exit" -> onExit(e.get("code").getAsInt(), e.get("pid").getAsLong());
+            default -> {}
+        }
+        if (tab == null) { if (listener != null && ev.startsWith("download")) listener.onEvent(ev, null, e); return; }
+        switch (ev) {
+            case "url" -> tab.url = e.get("url").getAsString();
+            case "title" -> tab.title = e.get("title").getAsString();
+            case "state" -> {
+                tab.loading = e.get("loading").getAsBoolean();
+                tab.canBack = e.get("back").getAsBoolean();
+                tab.canForward = e.get("fwd").getAsBoolean();
+                if (tab.loading) { tab.error = null; tab.crashed = null; }
+            }
+            case "error" -> tab.error = e.get("code").getAsString();
+            case "crashed" -> { tab.crashed = e.get("status").getAsString(); tab.loading = false; }
+            case "js" -> { Consumer<String> cb = js.remove(e.get("id").getAsInt()); if (cb != null) cb.accept(e.get("result").getAsString()); }
+            default -> {}
+        }
+        if (listener != null) listener.onEvent(ev, tab, e);
+    }
+
+    private void onExit(int code, long pid) {
+        Process p = process;
+        if (p != null && p.pid() != pid) return; // an older helper we already replaced
+        process = null;
+        stdin = null;
+        for (WebTab t : tabs.values()) t.live = false;
+        helpers.forEach(h -> { if (h.isAlive()) h.destroyForcibly(); }); // Chromium children normally exit by themselves
+        helpers.clear();
+        if (stopping) { state = State.OFF; return; }
+        if (state == State.STARTING || state == State.FAILED) {
+            state = State.FAILED;
+            if (error == null) error = "The browser helper exited during start-up (code " + code + ").";
+        } else {
+            state = State.CRASHED;
+            error = "The browser engine stopped (code " + code + "). Minecraft is fine.";
+        }
+        LOG.warn("[CraftPhone] Browser helper exited with code {} ({})", code, state);
+    }
+
+    private static String stageText(String stage, float pct) {
+        String p = pct >= 0 ? " " + Math.round(pct) + "%" : "";
+        return switch (stage) {
+            case "DOWNLOADING" -> "Downloading Chromium" + p;
+            case "EXTRACTING" -> "Unpacking Chromium";
+            case "INSTALL" -> "Installing Chromium";
+            case "INITIALIZING", "INITIALIZED" -> "Starting Chromium";
+            default -> "Locating Chromium";
+        };
+    }
+
+    // ---- tabs ----
+    public List<WebTab> tabs() { return List.copyOf(tabs.values()); }
+    public WebTab visible() { return visible; }
+
+    /** A new tab, shown at once; null when {@link WebPolicy#MAX_TABS} are open. The page loads when first drawn. */
+    public WebTab openTab(String url, boolean privateTab) {
+        if (tabs.size() >= WebPolicy.MAX_TABS) return null;
+        WebTab t = new WebTab(nextTab++, url, privateTab);
+        tabs.put(t.id, t);
+        show(t);
+        return t;
+    }
+
+    public void show(WebTab t) {
+        visible = t;
+        if (t.live) send("show", t);
+    }
+
+    public void closeTab(WebTab t) {
+        tabs.remove(t.id);
+        if (t.live) send("close", t);
+        t.live = false;
+        if (visible == t) visible = tabs.isEmpty() ? null : tabs.values().stream().reduce((a, b) -> b).orElse(null);
+        if (visible != null && visible.live) send("show", visible);
+        touch();
+    }
+
+    public void closeAll() { for (WebTab t : tabs()) closeTab(t); }
+
+    /** Frees Chromium's tab processes but remembers addresses; private tabs end for good (nothing may be kept). */
+    public void suspendAll() {
+        for (WebTab t : tabs()) {
+            if (t.privateTab) { closeTab(t); continue; }
+            if (t.live) send("close", t);
+            t.live = false;
+        }
+        touch();
+    }
+
+    /** Makes sure the tab exists in the helper at this page size; called while drawing. */
+    void ensure(WebTab t, int w, int h) {
+        lastDrawn = System.currentTimeMillis();
+        touch();
+        if (state == State.OFF) start();
+        if (state != State.READY) return;
+        if (!t.live) {
+            JsonObject o = cmd("create", t);
+            o.addProperty("url", t.url);
+            o.addProperty("w", w);
+            o.addProperty("h", h);
+            o.addProperty("private", t.privateTab);
+            write(o);
+            PageView.resetUpload(); // a new helper starts counting frames again
+            t.live = true;
+            t.viewW = w;
+            t.viewH = h;
+            t.crashed = null;
+            if (t.zoom != 0) zoom(t, t.zoom);
+            if (visible != null && visible != t && visible.live) send("show", visible);
+        } else if (t.viewW != w || t.viewH != h) {
+            t.viewW = w;
+            t.viewH = h;
+            JsonObject o = cmd("resize", t);
+            o.addProperty("w", w);
+            o.addProperty("h", h);
+            write(o);
+        }
+    }
+
+    public void navigate(WebTab t, String url) {
+        t.url = url;
+        t.error = null;
+        t.crashed = null;
+        if (!t.live) return;
+        JsonObject o = cmd("nav", t);
+        o.addProperty("url", url);
+        write(o);
+    }
+
+    public void back(WebTab t) { send("back", t); }
+    public void forward(WebTab t) { send("forward", t); }
+    public void stopLoading(WebTab t) { send("stop", t); }
+
+    public void reload(WebTab t) {
+        if (t.crashed != null && t.live) { send("close", t); t.live = false; } // a fresh browser for a crashed page
+        t.crashed = null;
+        t.error = null;
+        send("reload", t);
+    }
+
+    public void zoom(WebTab t, double level) {
+        t.zoom = level;
+        JsonObject o = cmd("zoom", t);
+        o.addProperty("level", level);
+        write(o);
+    }
+
+    /** Evaluates JavaScript in the page; the callback gets {"ok": value} or {"err": message} as JSON. */
+    public void eval(WebTab t, String code, Consumer<String> result) {
+        int id = nextJs++;
+        js.put(id, result);
+        JsonObject o = cmd("js", t);
+        o.addProperty("id", id);
+        o.addProperty("code", code);
+        write(o);
+    }
+
+    public void answerDownload(int id, Path path) {
+        JsonObject o = new JsonObject();
+        o.addProperty("op", "download");
+        o.addProperty("id", id);
+        if (path != null) o.addProperty("path", path.toAbsolutePath().toString());
+        write(o);
+    }
+
+    // ---- input (page pixels) ----
+    void mouse(WebTab t, String type, int x, int y, int button, int clicks, int mods, double delta) {
+        if (!t.live) return;
+        JsonObject o = cmd("mouse", t);
+        o.addProperty("t", type);
+        o.addProperty("x", x);
+        o.addProperty("y", y);
+        o.addProperty("b", button);
+        o.addProperty("n", clicks);
+        o.addProperty("mods", mods);
+        o.addProperty("d", delta);
+        write(o);
+        touch();
+    }
+
+    void key(WebTab t, int glfwKey, int mods) {
+        JsonObject o = cmd("key", t);
+        o.addProperty("t", "down");
+        o.addProperty("k", glfwKey);
+        o.addProperty("mods", mods);
+        write(o);
+        touch();
+    }
+
+    void chr(WebTab t, int codepoint, int mods) {
+        JsonObject o = cmd("key", t);
+        o.addProperty("t", "char");
+        o.addProperty("c", codepoint);
+        o.addProperty("mods", mods);
+        write(o);
+        touch();
+    }
+
+    void focus(WebTab t, boolean on) {
+        JsonObject o = cmd("focus", t);
+        o.addProperty("on", on);
+        write(o);
+    }
+
+    // ---- frames ----
+    /** Sequence number of the newest frame in the shared file (changes on every paint). */
+    int frameSeq() { return frame == null ? 0 : frame.getInt(0); }
+    int frameTab() { return frame.getInt(4); }
+    int frameW() { return frame.getInt(8); }
+    int frameH() { return frame.getInt(12); }
+    ByteBuffer framePixels(int w, int h) { return frame.slice(HEADER, w * h * 4); }
+
+    // ---- protocol ----
+    private static JsonObject cmd(String op, WebTab t) {
+        JsonObject o = new JsonObject();
+        o.addProperty("op", op);
+        if (t != null) o.addProperty("tab", t.id);
+        return o;
+    }
+
+    private void send(String op, WebTab t) {
+        if (t != null && !t.live) return;
+        write(cmd(op, t));
+    }
+
+    private void write(JsonObject o) {
+        Writer w = stdin;
+        if (w == null) return;
+        try {
+            w.write(GSON.toJson(o));
+            w.write('\n');
+            w.flush();
+        } catch (IOException e) {
+            LOG.debug("[CraftPhone] Browser helper input closed: {}", e.toString()); // the exit event reports the crash
+        }
+    }
+}
