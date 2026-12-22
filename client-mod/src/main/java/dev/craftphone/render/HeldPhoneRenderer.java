@@ -17,14 +17,16 @@ import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Arm;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.RotationAxis;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The 3D phone: a box body (case pattern tinted with the body colour, black front bezel, camera bump) with a glowing
- * live screen drawn by {@link ScreenPainter}. Drawn centred at the origin with the screen facing +Z and Y up.
+ * The 3D phone: the cached {@link PhoneMesh} of the chosen model (case pattern tinted with the body colour, metal
+ * frame, glass front, camera module) with a glowing screen: the live texture or {@link ScreenPainter}. Drawn centred at
+ * the origin with the screen facing +Z and Y up.
  * Rendering only reads state; nothing here changes the OS or the hold state.
  */
 public final class HeldPhoneRenderer {
@@ -53,7 +55,8 @@ public final class HeldPhoneRenderer {
             case CLOSING -> 1 - p;
             default -> 0;
         };
-        if (h.state() == PhoneHold.State.OPEN || raise <= 0.001f) return; // the on-screen phone has taken over / in the pocket
+        boolean raised = LiveScreen.raised(); // open = the phone held up in front of the camera, showing the live screen
+        if ((h.state() == PhoneHold.State.OPEN && !raised) || raise <= 0.001f) return; // the flat 2D phone took over / in the pocket
         float f = arm == Arm.RIGHT ? 1 : -1;
         if (drawArm && open < 0.6f) {
             m.push();
@@ -63,22 +66,57 @@ public final class HeldPhoneRenderer {
             m.pop();
         }
         m.push();
-        float x = lerp(open, f * 0.27f + s.heldX, 0), y = lerp(open, -0.16f + s.heldY, -0.12f) - (1 - raise) * 0.75f, z = lerp(open, -0.6f + s.heldZ, -0.45f);
+        // Raised: from near the top of the view down to just above the hotbar (the hand is drawn with a fixed 70 degree field of view).
+        float openY = raised ? RAISED_Y : -0.12f, openZ = -0.45f;
+        float x = lerp(open, f * 0.27f + s.heldX, 0), y = lerp(open, -0.16f + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -0.6f + s.heldZ, openZ);
         m.translate(x, y, z);
         float rest = 1 - open;
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * -16 * rest));
         m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((-10 + s.heldTilt) * rest));
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(f * -5 * rest));
-        float scale = 0.85f * Math.max(0.5f, Math.min(1.5f, s.heldScale)) * (1 + 0.25f * open);
+        float handScale = 0.85f * Math.max(0.5f, Math.min(1.5f, s.heldScale));
+        float scale = raised ? lerp(open, handScale, RAISED_HEIGHT / PhoneCosmetics.model(s.phoneModel).height()) : handScale * (1 + 0.25f * open);
         m.scale(scale, scale, scale);
-        drawPhone(m, q, light, s, HeldPhoneController.get().snapshot());
+        if (inspectYaw != 0) m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(inspectYaw));
+        drawOwnPhone(m, q, light, true);
         m.pop();
     }
 
-    /** The local player's phone with their cosmetics and live screen. */
-    public static void drawPhone(MatrixStack m, OrderedRenderCommandQueue q, int light, Settings s, ScreenPainter.Snapshot snap) {
-        draw(m, q, light, PhoneCosmetics.model(s.phoneModel), PhoneCosmetics.colour(s.phoneColour).argb(),
-                PhoneCosmetics.phoneCase(s.phoneCase).pattern(), snap);
+    /** Turns the held phone around its vertical axis, for close-up inspection of the back and sides (game tests). 0 in play. */
+    public static float inspectYaw;
+
+    /** Raised phone at 0.45 in front of the eye (view height there: 0.63): 78% of the view, centre 8% above the middle. */
+    private static final float RAISED_HEIGHT = 0.49f, RAISED_Y = 0.05f;
+
+    /**
+     * The local player's phone. Its screen shows the live texture (the real interface) when available: everything in
+     * first person, and in third person only what the privacy setting allows. Otherwise the simple painter: screen off,
+     * always-on clock, waking up, the privacy-safe preview, or the live screen turned off.
+     */
+    public static void drawOwnPhone(MatrixStack m, OrderedRenderCommandQueue q, int light, boolean firstPerson) {
+        Settings s = PhoneOS.get().settings();
+        PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
+        ScreenPainter.Snapshot snap = HeldPhoneController.get().snapshot();
+        LiveScreenPolicy.Content content = LiveScreen.content(firstPerson);
+        boolean awake = snap != null && snap.mode() != ScreenPainter.Mode.OFF && snap.mode() != ScreenPainter.Mode.ALWAYS_ON;
+        boolean texture = awake && content != null && LiveScreen.holds(content);
+        if (snap != null && content == LiveScreenPolicy.Content.OFF) snap = ScreenPainter.withMode(snap, ScreenPainter.Mode.OFF);
+        else if (snap != null && content == LiveScreenPolicy.Content.PREVIEW) snap = ScreenPainter.privacySafe(snap);
+        draw(m, q, light, model, PhoneCosmetics.colour(s.phoneColour).argb(), PhoneCosmetics.phoneCase(s.phoneCase).pattern(), texture ? null : snap);
+        PhoneMesh mesh = PhoneMesh.of(model);
+        float hw = mesh.displayHalfW, hh = mesh.displayHalfH, z = mesh.screenZ; // the display has the UI's aspect: no stretching
+        if (texture) {
+            int g = Math.round(255 * Math.max(0, Math.min(1, snap.wake() * snap.brightness())));
+            int c = 0xFF000000 | g << 16 | g << 8 | g;
+            // Text layer: unlit (the screen glows), writes depth and is not in the translucent pass, so it never hides behind the bezel.
+            q.submitCustom(m, RenderLayers.text(LiveScreen.TEXTURE), (e, vc) -> {
+                vc.vertex(e, -hw, -hh, z).color(c).texture(0, 0).light(FULL_BRIGHT);
+                vc.vertex(e, hw, -hh, z).color(c).texture(1, 0).light(FULL_BRIGHT);
+                vc.vertex(e, hw, hh, z).color(c).texture(1, 1).light(FULL_BRIGHT);
+                vc.vertex(e, -hw, hh, z).color(c).texture(0, 1).light(FULL_BRIGHT);
+            });
+        }
+        if (firstPerson) LiveScreen.recordQuad(m.peek().getPositionMatrix(), -hw, -hh, hw, hh, z);
     }
 
     /** A generic phone for other players: we don't know their cosmetics or screen, only whether it is on. */
@@ -92,26 +130,45 @@ public final class HeldPhoneRenderer {
 
     public static void draw(MatrixStack m, OrderedRenderCommandQueue q, int light, PhoneCosmetics.Model model, int bodyColour,
                             String pattern, ScreenPainter.Snapshot snap) {
-        float w = model.width(), h = model.height(), d = model.depth(), x0 = -w / 2, x1 = w / 2, y0 = -h / 2, y1 = h / 2, z0 = -d / 2, z1 = d / 2;
-        q.submitCustom(m, RenderLayers.entitySolid(PhoneTextures.get(pattern)), (e, vc) -> {
-            box(e, vc, x0, y0, z0, x1, y1, z1, bodyColour, light, false);
-            // front: black glass bezel over the body
-            quad(e, vc, x0, y0, x1, y1, z1 + 0.0004f, 0xFF0B0C0F, 0xFF0B0C0F, light, 0, 0, 1);
-            // camera bump on the back, top-left as seen from behind
-            float cs = model.bigCamera() ? w * 0.42f : w * 0.3f, cx1 = x1 - w * 0.08f, cy1 = y1 - w * 0.08f, back = z0 - d * 0.25f;
-            box(e, vc, cx1 - cs, cy1 - cs, back, cx1, cy1, z0, darken(bodyColour, 0.6f), light, false);
-            float lens = cs * 0.32f;
-            quad(e, vc, cx1 - cs * 0.85f, cy1 - cs * 0.85f, cx1 - cs * 0.85f + lens, cy1 - cs * 0.85f + lens, back - 0.0004f, 0xFF050608, 0xFF050608, light, 0, 0, -1, true);
+        PhoneMesh mesh = PhoneMesh.of(model);
+        int frame = model.rugged() ? ScreenPainterColors.mix(bodyColour, 0xFF1E2024, 0.65f) : ScreenPainterColors.mix(bodyColour, 0xFFE9EBEF, 0.55f);
+        // Opaque layers only: translucent ones may be drawn before the solid parts and vanish behind them.
+        submit(m, q, mesh, PhoneMesh.Mat.CASE, PhoneTextures.get(pattern), bodyColour, light);
+        submit(m, q, mesh, PhoneMesh.Mat.FRAME, PhoneTextures.metal(), frame, light);
+        submit(m, q, mesh, PhoneMesh.Mat.PLAIN, PhoneTextures.get("white"), -1, light);
+        submit(m, q, mesh, PhoneMesh.Mat.LENS, PhoneTextures.lens(), -1, light);
+        float maskLift = 0;
+        if (snap != null) maskLift = screen(m, q, mesh, snap, mesh.screenZ) - mesh.screenZ;
+        // Rounded display corners and the punch-hole sit over the screen (lifted over the painter's stacked layers).
+        m.push();
+        m.translate(0, 0, maskLift);
+        submit(m, q, mesh, PhoneMesh.Mat.MASK, PhoneTextures.get("white"), -1, light);
+        m.pop();
+    }
+
+    private static void submit(MatrixStack m, OrderedRenderCommandQueue q, PhoneMesh mesh, PhoneMesh.Mat mat, Identifier texture, int tint, int light) {
+        float[] v = mesh.vertices(mat);
+        if (v.length == 0) return;
+        int[] colours = mesh.colours(mat);
+        q.submitCustom(m, RenderLayers.entitySolid(texture), (e, vc) -> {
+            for (int i = 0, k = 0; k < colours.length; i += PhoneMesh.STRIDE, k++) {
+                vc.vertex(e, v[i], v[i + 1], v[i + 2]).color(tint == -1 ? colours[k] : multiply(colours[k], tint)).texture(v[i + 3], v[i + 4])
+                        .overlay(OverlayTexture.DEFAULT_UV).light(light).normal(e, v[i + 5], v[i + 6], v[i + 7]);
+            }
         });
-        if (snap != null) screen(m, q, model, snap, z1 + 0.0008f);
+    }
+
+    static int multiply(int a, int b) {
+        int r = ((a >> 16) & 255) * ((b >> 16) & 255) / 255, g = ((a >> 8) & 255) * ((b >> 8) & 255) / 255, bl = (a & 255) * (b & 255) / 255;
+        return 0xFF000000 | r << 16 | g << 8 | bl;
     }
 
     // ---- live screen ----
     private record Op(boolean text, float x, float y, float w, float h, int top, int bottom, String s, float scale, float z) {}
 
-    private static void screen(MatrixStack m, OrderedRenderCommandQueue q, PhoneCosmetics.Model model, ScreenPainter.Snapshot snap, float zBase) {
-        float sw = model.width() - 2 * model.bezel(), sh = model.height() - 3 * model.bezel();
-        float u = Math.min(sw / ScreenPainter.W, sh / ScreenPainter.H);
+    /** Paints the simple screen; returns the z of its topmost layer. */
+    private static float screen(MatrixStack m, OrderedRenderCommandQueue q, PhoneMesh mesh, ScreenPainter.Snapshot snap, float zBase) {
+        float u = Math.min(mesh.displayHalfW * 2 / ScreenPainter.W, mesh.displayHalfH * 2 / ScreenPainter.H);
         float ox = -ScreenPainter.W * u / 2, oy = ScreenPainter.H * u / 2;
         TextRenderer font = MinecraftClient.getInstance().textRenderer;
         List<Op> ops = new ArrayList<>();
@@ -142,27 +199,10 @@ public final class HeldPhoneRenderer {
             q.submitText(m, 0, 0, Text.literal(o.s()).asOrderedText(), false, TextRenderer.TextLayerType.NORMAL, FULL_BRIGHT, o.top(), 0, 0);
             m.pop();
         }
+        return z[0];
     }
 
     // ---- geometry ----
-    private static void box(net.minecraft.client.util.math.MatrixStack.Entry e, VertexConsumer vc, float x0, float y0, float z0,
-                            float x1, float y1, float z1, int c, int light, boolean skipFront) {
-        int side = darken(c, 0.85f);
-        if (!skipFront) face(e, vc, c, light, 0, 0, 1, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
-        face(e, vc, c, light, 0, 0, -1, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0);
-        face(e, vc, side, light, 1, 0, 0, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1);
-        face(e, vc, side, light, -1, 0, 0, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
-        face(e, vc, side, light, 0, 1, 0, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0);
-        face(e, vc, side, light, 0, -1, 0, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
-    }
-
-    private static void face(net.minecraft.client.util.math.MatrixStack.Entry e, VertexConsumer vc, int c, int light, float nx, float ny, float nz, float... p) {
-        float[][] uv = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
-        for (int i = 0; i < 4; i++) {
-            vc.vertex(e, p[i * 3], p[i * 3 + 1], p[i * 3 + 2]).color(c).texture(uv[i][0], uv[i][1]).overlay(OverlayTexture.DEFAULT_UV).light(light).normal(e, nx, ny, nz);
-        }
-    }
-
     /** Axis-aligned quad on a Z plane, facing +Z (or -Z when flipped); bottom/top colours give vertical gradients. */
     static void quad(net.minecraft.client.util.math.MatrixStack.Entry e, VertexConsumer vc, float x0, float y0, float x1, float y1, float z,
                      int bottom, int top, int light, float nx, float ny, float nz) {
@@ -203,11 +243,6 @@ public final class HeldPhoneRenderer {
             int a = c >>> 24;
             return a == 255 ? c : mix(bg, c | 0xFF000000, a / 255f);
         }
-    }
-
-    static int darken(int c, float f) {
-        int r = (int) (((c >> 16) & 255) * f), g = (int) (((c >> 8) & 255) * f), b = (int) ((c & 255) * f);
-        return (c & 0xFF000000) | (r << 16) | (g << 8) | b;
     }
 
     private static float lerp(float t, float a, float b) { return a + (b - a) * t; }
