@@ -138,7 +138,7 @@ held 3D phone in a world, start-failure state.
 
 Sites tested: local test page, https://example.com, https://m.youtube.com (home and a video page).
 FPS: measured on the title screen, where Minecraft caps menus at 60 FPS: 59-60 with YouTube open vs 58-59 on the
-phone's home screen (three runs). So a page does not pull the game below that cap on this machine (RTX-class GPU);
+phone's home screen (three runs). So a page does not pull the game below that cap on this machine;
 it is not an uncapped benchmark, and in-world FPS with a page open was not measured separately.
 
 ## Limits and what was not verified
