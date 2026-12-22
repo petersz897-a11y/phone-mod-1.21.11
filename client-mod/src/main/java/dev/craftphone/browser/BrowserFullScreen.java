@@ -26,6 +26,9 @@ public final class BrowserFullScreen extends Screen {
 
     @Override public boolean shouldPause() { return false; }
 
+    /** Whether keys go to the page (push-to-talk ignores them then). */
+    public boolean typing() { return page.hasFocus(); }
+
     @Override public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, width, height, 0xE0000000);
         ui.begin(ctx, PhoneOS.get().theme(), mouseX, mouseY, new Rect(0, 0, width, height));

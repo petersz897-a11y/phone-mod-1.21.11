@@ -196,12 +196,17 @@ final class BrowserCheck {
         clickPage(150, 150);
         check.accept(ctx.computeOnClient(c -> PhoneDisplay.live().typing()), "clicking the page takes keyboard focus (counts as typing for push-to-talk)");
         String text = "Hello Мир ñ 日本 🎉";
-        ctx.getInput().typeChars(text);
-        check.accept(waitFor(() -> ("typed:" + text).equals(engine().visible().title), 100), "typed Unicode text reaches the page (title '" + title() + "')");
+        ctx.getInput().typeChars("Hello Мир ñ 日本 ");
+        ctx.getInput().typeChar(0x1F389); // the test API's typeChars splits surrogate pairs; GLFW delivers whole code points
+        ctx.waitTicks(5);
+        String typed = eval("document.getElementById('inp').value");
+        check.accept(com.google.gson.JsonParser.parseString(typed).getAsJsonObject().get("ok").getAsString().equals(text),
+                "typed Unicode text incl. emoji reaches the page (" + typed + "; title seen by Minecraft '" + title() + "')");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_BACKSPACE);
-        ctx.getInput().pressKey(GLFW.GLFW_KEY_BACKSPACE);
-        check.accept(waitFor(() -> ("typed:" + text.substring(0, text.length() - 2)).equals(engine().visible().title), 100),
-                "Backspace deletes the emoji (two UTF-16 units) (title '" + title() + "')");
+        ctx.waitTicks(5);
+        String afterBack = eval("document.getElementById('inp').value");
+        check.accept(com.google.gson.JsonParser.parseString(afterBack).getAsJsonObject().get("ok").getAsString().equals(text.substring(0, text.length() - 2)),
+                "one Backspace deletes the whole emoji (" + afterBack + ")");
         ctx.takeScreenshot("browser-02-typed");
 
         // drag to select text in the paragraph at page y ~ 215
@@ -306,7 +311,7 @@ final class BrowserCheck {
         ctx.waitTicks(5);
 
         // full screen
-        check.accept(TwoClients.click(ctx, "Full"), "Full clicked");
+        check.accept(TwoClients.click(ctx, "\u2922"), "full-screen button clicked");
         ctx.waitTicks(40);
         check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof BrowserFullScreen), "full screen opens");
         ctx.takeScreenshot("browser-08-full-screen");

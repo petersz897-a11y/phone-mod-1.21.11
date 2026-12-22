@@ -149,7 +149,14 @@ public final class BrowserUi implements BrowserEngine.Listener {
         ui.button(new Rect(x + 15, y, 14, 15), ">", () -> { WebTab v = engine.visible(); if (v != null) engine.forward(v); });
         Rect addr = new Rect(x + 31, y, a.w() - 54, 15);
         if (t != null && t.privateTab) Gfx.round(ui.ctx, addr.inset(-1), 6, 0xFF6E3AFF);
-        ui.input(addr, address);
+        if (ui.focused() == address) ui.input(addr, address);
+        else { // show where you are (host first), not the end of a long address
+            Gfx.round(ui.ctx, addr, 5, th.card());
+            String shown = t == null ? "" : t.url.replaceFirst("^https?://(www\\.)?", "");
+            ui.text(ui.trim(shown.isEmpty() ? address.placeholder() : shown, addr.w() - 10), addr.x() + 5, addr.cy() - 4, shown.isEmpty() ? th.muted() : th.text());
+            ui.onClick(addr, () -> ui.focus(address));
+            ui.mark("address", addr);
+        }
         boolean loading = t != null && t.loading;
         ui.button(new Rect(a.right() - 19, y, 16, 15), loading ? "x" : "R", () -> {
             WebTab v = engine.visible();
@@ -174,7 +181,8 @@ public final class BrowserUi implements BrowserEngine.Listener {
         Rect bar = new Rect(a.x(), a.bottom() - 16, a.w(), 16);
         Gfx.round(ui.ctx, bar, 0, th.surface());
         int n = 5, w = (bar.w() - 4) / n;
-        String[] labels = {"Home", "Tabs " + engine.tabs().size(), "Save", "Full", "More"};
+        // Symbols, so five fit on a phone: home, tabs (count), bookmark, full screen, menu. Game tests click them by label.
+        String[] labels = {"\u2302", "[" + engine.tabs().size() + "]", "\u2606", "\u2922", "\u2261"};
         Runnable[] acts = {
                 () -> { WebTab v = engine.visible(); if (v != null) engine.navigate(v, home()); else open(home(), true); },
                 () -> toggle(Panel.TABS),

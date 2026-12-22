@@ -206,8 +206,13 @@ public final class BrowserHost {
         int mods = Keys.awtMods(c.has("mods") ? c.get("mods").getAsInt() : 0);
         long now = System.currentTimeMillis();
         if (type.equals("char")) {
-            for (char ch : Character.toChars(c.get("c").getAsInt()))
-                b.key(new KeyEvent(b.component(), KeyEvent.KEY_TYPED, now, mods, KeyEvent.VK_UNDEFINED, ch));
+            int cp = c.get("c").getAsInt();
+            if (Character.isSupplementaryCodePoint(cp)) { // JCEF's key path mangles surrogate pairs (emoji): insert as text instead
+                CefFrame f = b.getFocusedFrame() != null ? b.getFocusedFrame() : b.getMainFrame();
+                f.executeJavaScript("document.execCommand('insertText',false,'" + jsEscape(new String(Character.toChars(cp))) + "')", "craftphone://input", 1);
+                return;
+            }
+            b.key(new KeyEvent(b.component(), KeyEvent.KEY_TYPED, now, mods, KeyEvent.VK_UNDEFINED, (char) cp));
             return;
         }
         int vk = Keys.awtKey(c.get("k").getAsInt());
@@ -218,9 +223,31 @@ public final class BrowserHost {
         b.key(new KeyEvent(b.component(), KeyEvent.KEY_RELEASED, now, mods, vk, ch)); // Minecraft screens get no key-up
     }
 
-    /** Runs code and reports its (awaited) value as JSON through the console, which the display handler intercepts. */
+    /**
+     * Runs code and reports its (awaited) value as JSON through the console, which the display handler intercepts.
+     * JCEF passes strings through JNI's modified UTF-8, which breaks characters outside the BMP (emoji), so text
+     * crosses the boundary as ASCII with \\u escapes in both directions.
+     */
     private static String jsWrapper(int id, String code) {
-        return "(async()=>{let r;try{r={ok:await (" + code + ")}}catch(e){r={err:String(e)}}console.log('" + JS_PREFIX + id + ":'+JSON.stringify(r))})()";
+        return "(async()=>{let r;try{r={ok:await (" + jsEscapeNonAscii(code) + ")}}catch(e){r={err:String(e)}}console.log('" + JS_PREFIX + id
+                + ":'+JSON.stringify(r).replace(/[\\u007f-\\uffff]/g,c=>'\\\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')))})()";
+    }
+
+    /** A JavaScript single-quoted string body: every non-ASCII UTF-16 unit, quote and backslash escaped. */
+    static String jsEscape(String s) {
+        StringBuilder b = new StringBuilder();
+        for (char ch : s.toCharArray()) {
+            if (ch < 0x20 || ch > 0x7E || ch == '\'' || ch == '\\') b.append(String.format("\\u%04x", (int) ch));
+            else b.append(ch);
+        }
+        return b.toString();
+    }
+
+    /** Source code with non-ASCII characters escaped (valid inside string literals, where tests put them). */
+    private static String jsEscapeNonAscii(String code) {
+        StringBuilder b = new StringBuilder();
+        for (char ch : code.toCharArray()) b.append(ch > 0x7E ? String.format("\\u%04x", (int) ch) : String.valueOf(ch));
+        return b.toString();
     }
 
     private void download(int id, String path) {
