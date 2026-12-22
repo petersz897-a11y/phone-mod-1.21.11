@@ -117,7 +117,10 @@ final class TwoClientCheck {
                 check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().backend().encryption(chat).verified().contains(bId), 100), "A's phone remembers that B is verified");
                 ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 
-                // Call B.
+                // Call B, while already recording gameplay.
+                dev.craftphone.record.Recorder early = RecordingConsentCheck.available() ? RecordingConsentCheck.startBeforeCall(ctx, check) : null;
+                if (early == null) log.accept("SKIPPED recording consent checks: no FFmpeg");
+                sync.put("a-rec-available", String.valueOf(early != null));
                 ctx.runOnClient(c -> PhoneOS.get().backend().post("/api/v1/conversations/direct", body("userId", bId))
                         .thenAccept(r -> PhoneOS.get().calls().start(r.getAsJsonObject().get("id").getAsLong())));
                 check.accept(sync.await(ctx, "b-in-call", 1500) != null, "B answered A's call");
@@ -129,6 +132,7 @@ final class TwoClientCheck {
                 TwoClients.encryptedCall(ctx, "A", bId, check);
                 ctx.takeScreenshot("craftphone-two-a-04c-encrypted-call");
                 if (LeakCheck.captureDir() != null) leaks.addKeys(chat, ctx.computeOnClient(c -> PhoneOS.get().calls().callId()));
+                if (early != null) RecordingConsentCheck.runA(ctx, sync, check, early);
                 if (TwoClients.restartDir() != null) {
                     check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > 50, 400), "A hears B before the restart");
                     sync.put("a-restart", "1");

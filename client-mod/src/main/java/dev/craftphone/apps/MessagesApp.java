@@ -333,7 +333,7 @@ public final class MessagesApp extends PhoneApp {
             JsonObject d = m.data;
             boolean mine = m.pending || m.failed || d.getAsJsonObject("sender").get("id").getAsLong() == myId;
             boolean deleted = d.has("deleted") && d.get("deleted").getAsBoolean();
-            String text = deleted ? "Message deleted" : AccountApp.str(d, "body");
+            String text = deleted ? "Message deleted" : dev.craftphone.record.RecordingRegions.hideMessages() ? "(hidden while recording)" : AccountApp.str(d, "body");
             List<OrderedText> lines = ui.font.wrapLines(Text.literal(text), maxBubble - 10);
             int w = 0;
             for (OrderedText l : lines) w = Math.max(w, ui.font.getWidth(l));

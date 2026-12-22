@@ -97,6 +97,7 @@ final class ClientB {
             check.accept(ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.serverSvc()) == null, "B's own world has no companion: nothing routed through Simple Voice Chat");
             TwoClients.encryptedCall(ctx, "B", aId, check);
             if (LeakCheck.captureDir() != null) leaks.addKeys(chat, ctx.computeOnClient(c -> PhoneOS.get().calls().callId()));
+            if ("true".equals(sync.await(ctx, "a-rec-available", 1200))) RecordingConsentCheck.runB(ctx, sync, check);
             if (TwoClients.restartDir() != null) {
                 check.accept(sync.await(ctx, "a-restart", 1200) != null, "A starts the backend restart");
                 sync.put("b-restart-ready", "1");
