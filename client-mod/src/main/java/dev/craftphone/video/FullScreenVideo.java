@@ -21,6 +21,7 @@ public final class FullScreenVideo extends Screen {
         Rect all = new Rect(0, 0, width, height);
         ui.begin(ctx, PhoneOS.get().theme(), mouseX, mouseY, all);
         VideoCallView.render(ui, all, true);
+        dev.craftphone.record.CallConsent.render(ui, new Rect(all.cx() - 90, all.y(), 180, 60));
         ui.end();
     }
 

@@ -69,6 +69,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
         });
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "toast"), new NotificationToast());
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "call"), new dev.craftphone.ui.CallIndicator());
+        dev.craftphone.record.RecordingStudio.init(category); // Recording Studio: hotkey, REC indicator, call-recording consent
         dev.craftphone.video.VideoCalls.init(category); // video calls: keys, HUD overlay, call glue (WebRTC loads lazily)
         ClientTickEvents.END_CLIENT_TICK.register(CraftPhoneClient::onEndTick);
         ClientLifecycleEvents.CLIENT_STARTED.register(c -> PhoneOS.get().backend().start());

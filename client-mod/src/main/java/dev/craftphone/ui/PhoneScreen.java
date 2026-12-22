@@ -56,6 +56,7 @@ public final class PhoneScreen extends Screen {
         Gfx.round(ctx, phone.inset(1), 19, Theme.mix(t.body(), 0xFF3A3F4A, 0.35f));
         Gfx.round(ctx, phone.inset(2), 18, t.body());
         display.render(ctx, screen, mouseX, mouseY - slide, PhoneDisplay.View.LIVE);
+        dev.craftphone.record.RecordingRegions.phone2d(slide == 0 ? screen : null); // "phone window only" recordings crop this
         m.popMatrix();
     }
 
@@ -117,5 +118,5 @@ public final class PhoneScreen extends Screen {
         return used;
     }
 
-    @Override public void removed() { display.blur(); }
+    @Override public void removed() { display.blur(); dev.craftphone.record.RecordingRegions.phone2d(null); }
 }
