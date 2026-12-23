@@ -35,7 +35,7 @@ final class EchoCanceller {
     private final double[] px = new double[BINS], yRe = new double[BINS], yIm = new double[BINS];
     private final double[] re = new double[N], im = new double[N];
     private final Fft fft = new Fft(N);
-    private double sF, sB, leak = MAX_LEAK, gain = 1;
+    private double sF, sB, sM, leak = MAX_LEAK, gain = 1;
 
     /** Removes the echo of {@code reference} (what the speakers played, already aligned) from the microphone frame. */
     void process(short[] reference, short[] frame) {
@@ -64,13 +64,14 @@ final class EchoCanceller {
 
         filter(wfRe, wfIm, yf);
         filter(wbRe, wbIm, yb);
-        double see = 0, sbb = 0, syy = 0;
+        double see = 0, sbb = 0, syy = 0, smm = 0;
         for (int i = 0; i < B; i++) {
             ef[i] = in[i] - yf[i];
             float eb = in[i] - yb[i];
             see += ef[i] * ef[i];
             sbb += eb * eb;
             syy += yf[i] * yf[i];
+            smm += in[i] * in[i];
             re[i] = 0;
             re[B + i] = eb;
         }
@@ -92,8 +93,18 @@ final class EchoCanceller {
         // foreground takes the background when it is clearly better; background is reset when it diverged (double talk)
         sF = 0.85 * sF + 0.15 * see;
         sB = 0.85 * sB + 0.15 * sbb;
+        sM = 0.85 * sM + 0.15 * smm;
         if (sB < 0.75 * sF) { copy(wbRe, wbIm, wfRe, wfIm); sF = sB; }
         else if (sB > 4 * sF + SILENT) { copy(wfRe, wfIm, wbRe, wbIm); sB = sF; }
+
+        // worse than doing nothing: it learned from sound that is not in the reference
+        if (sF > sM + SILENT) {
+            for (int m = 0; m < PARTS; m++) { Arrays.fill(wfRe[m], 0); Arrays.fill(wfIm[m], 0); }
+            sF = sM;
+            for (int i = 0; i < B; i++) ef[i] = in[i];
+            see = smm;
+            syy = 0;
+        }
 
         // residual echo suppression: "leak" tracks the smallest recent leftover-to-echo-estimate ratio
         double target = 1;

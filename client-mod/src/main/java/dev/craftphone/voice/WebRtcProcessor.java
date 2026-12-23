@@ -36,6 +36,7 @@ final class WebRtcProcessor implements AutoCloseable {
         c.noiseSuppression.level = AudioProcessingConfig.NoiseSuppression.Level.MODERATE;
         c.gainControllerDigital.enabled = gain;
         c.gainControllerDigital.adaptiveDigital.enabled = gain;
+        c.gainControllerDigital.adaptiveDigital.initialGainDb = 0; // the default, 15 dB, blew up the first second of every call
         apm.applyConfig(c);
     }
 
