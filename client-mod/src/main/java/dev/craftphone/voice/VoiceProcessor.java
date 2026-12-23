@@ -15,7 +15,7 @@ class VoiceProcessor implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
     private static final int FRAME = AudioEngine.FRAME;
     private static final long FRAME_NANOS = 20_000_000;
-    private static final int SETTLED = 15; // frames until the microphone clock has seen an arrival without delay
+    static final int SETTLED = 15; // frames until the microphone clock has seen an arrival without delay
 
     private final AudioTimeline reference = new AudioTimeline(20);
     private final AudioTimeline.Clock micClock = new AudioTimeline.Clock(), ownClock = new AudioTimeline.Clock();

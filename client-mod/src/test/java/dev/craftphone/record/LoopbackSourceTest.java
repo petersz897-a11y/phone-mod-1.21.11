@@ -50,7 +50,7 @@ class LoopbackSourceTest {
             for (; due < ms * 48; due += 4800) {
                 int n = Math.min(4800, ms * 48 - due);
                 s.read(out, n, T0 + ms * MS);
-                if (ms > 200) assertEquals((short) (due + n / 2 - 15 * 48), out[n], 2, "at " + ms);
+                if (ms > 200) assertEquals(0, (short) (out[n] - (due + n / 2 - 15 * 48)), 2, "samples off at " + ms + " ms");
                 if (n < 4800) { due += n; break; }
             }
         }

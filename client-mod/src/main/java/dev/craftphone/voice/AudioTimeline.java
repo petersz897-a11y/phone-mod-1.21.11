@@ -10,8 +10,8 @@ public final class AudioTimeline {
     private static final int GAP = RATE / 100;           // timestamps this close to the previous end are continuous
     private static final int JUMP = RATE / 100, JUMP_AFTER = 5; // this far off for 100 ms: move there instead of drifting
     // How far to trust what is measured, in samples (per read): one time stamp (its errors repeat, so they average out
-    // slowly; best of 100, 300 and 1000 in simulated calls), the drift expected of two sound cards (100 ppm), and its changes.
-    private static final double NOISE = 1000 * 1000, DRIFT = 0.1 * 0.1, CHANGE = 3e-4 * 3e-4;
+    // slowly; 100 to 1000 did about equally well in simulated calls), the drift expected of two sound cards (100 ppm), and its changes.
+    private static final double NOISE = 300 * 300, DRIFT = 0.1 * 0.1, CHANGE = 3e-4 * 3e-4;
     private static final double MAX_RATE = 1e-3;
 
     private final int lag; // how far behind "now" to read, so the newest packet has arrived
@@ -46,7 +46,6 @@ public final class AudioTimeline {
         double target = written + (endsAt - endNanos) * (RATE / 1e9) - lag - frames;
         // Straight line through the noisy targets. Following the noise, or a drift guessed from too little data, would
         // shake the reference by a few samples, which costs the canceller most of its depth.
-        ideal += frames * (1 + drift);
         double e = target - ideal;
         if (Double.isNaN(position) || Math.abs(e) > JUMP && ++off >= JUMP_AFTER) {
             if (!Double.isNaN(position)) jumps++;
@@ -76,6 +75,7 @@ public final class AudioTimeline {
             for (int k = 0; k < TAPS; k++) v += taps[k] * at(p + k - (TAPS / 2 - 1));
             out[i] = (short) Math.max(-32768, Math.min(32767, Math.round(v * 32768f)));
         }
+        ideal += frames * (1 + drift); // where the next read, of whatever size, starts
     }
 
     /** Forgets the reader's place: the next read starts exactly at its time instead of catching up. */

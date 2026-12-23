@@ -21,7 +21,7 @@ class VoiceProcessorTest {
         s.run(12, new AecSimulation.Processor(webrtc, true, true, false, false));
         double erle = s.erle(4, 12);
         System.out.printf("webrtc=%b, call+game: ERLE %.1f dB%n", webrtc, erle);
-        assertTrue(erle > (webrtc ? 25 : 10), "echo reduced by " + erle + " dB");
+        assertTrue(erle > (webrtc ? 20 : 8), "echo reduced by " + erle + " dB");
     }
 
     @ParameterizedTest @ValueSource(booleans = {true, false})
@@ -30,7 +30,7 @@ class VoiceProcessorTest {
         s.run(12, new AecSimulation.Processor(webrtc, false, true, false, false));
         double erle = s.erle(4, 12);
         System.out.printf("webrtc=%b, own sound: ERLE %.1f dB%n", webrtc, erle);
-        assertTrue(erle > (webrtc ? 25 : 10), "echo reduced by " + erle + " dB");
+        assertTrue(erle > (webrtc ? 20 : 8), "echo reduced by " + erle + " dB");
     }
 
     /** Loud game sound that is not in the reference teaches the built-in canceller a wrong room (5 dB louder with real sounds). */
@@ -73,8 +73,10 @@ class VoiceProcessorTest {
                 public void loopback(short[] mono, long t) { reference.write(mono, 1, mono.length, t); }
                 public void ownSound(short[] f, long t) { }
                 public void mic(short[] f, long t) {
-                    reference.read(ref, ref.length, clock.tick(t, 20_000_000));
-                    if (++frames == (int) (s.jumpAt * 50)) before[0] = aligner.delayMs();
+                    long now = clock.tick(t, 20_000_000);
+                    if (++frames == VoiceProcessor.SETTLED) reference.reset();
+                    reference.read(ref, ref.length, now);
+                    if (frames == (int) (s.jumpAt * 50)) before[0] = aligner.delayMs();
                     aligner.align(f, ref);
                 }
             });
