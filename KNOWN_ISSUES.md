@@ -9,7 +9,8 @@
 - Existing installs keep their saved "Open phone" key (P) until changed; new installs default to M.
 - Push-to-talk only works while the phone screen is closed (Minecraft only reports held keys during gameplay).
 - Minecraft's own sounds are not lowered during calls; use Call volume in Settings > Calls & audio.
-- Calls are relayed through your CraftPhone server (not peer-to-peer): audio is encrypted in transit with TLS but the server could technically read it. Not end-to-end encrypted.
+- Calls are relayed through your CraftPhone server (not peer-to-peer): the audio is end-to-end encrypted, except in a Simple Voice Chat group; the call screen says which. The server sees who calls whom and when.
+- A new phone has no old messages. Older CraftPhone versions can neither read nor write new messages in encrypted chats. Without a system credential store, messages and calls are off.
 - Live call state is held in memory by one backend instance: restarting the backend ends calls in progress.
 - No video calls.
 - No embedded browser: web apps open your normal browser.

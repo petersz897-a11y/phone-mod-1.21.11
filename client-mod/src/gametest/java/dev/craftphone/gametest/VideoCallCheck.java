@@ -106,6 +106,7 @@ final class VideoCallCheck {
     }
 
     static String descriptor(String name) {
+        if (Boolean.getBoolean("craftphone.noWebcam")) return null; // never open a real camera
         for (RtcSupport.Camera c : RtcSupport.cameras()) if (c.name().equals(name)) return c.descriptor();
         return null;
     }

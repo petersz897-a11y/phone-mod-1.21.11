@@ -3,6 +3,7 @@ package dev.craftphone.net;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.craftphone.e2ee.E2ee;
 import dev.craftphone.os.JsonStore;
 import dev.craftphone.os.PhoneOS;
 import net.minecraft.client.MinecraftClient;
@@ -19,10 +20,13 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Talks to the CraftPhone backend: REST over HTTP(S) and one WebSocket for live events. Everything is
@@ -66,6 +70,8 @@ public final class BackendClient {
     private volatile WebSocket socket;
     private volatile int reconnectAttempt;
     private volatile boolean wantSocket;
+    private volatile E2ee e2ee; // of the signed-in account
+    private long e2eeUser;
 
     public BackendClient(PhoneOS os) { this(os, null); }
 
@@ -177,7 +183,39 @@ public final class BackendClient {
         if (res.has("user")) a.user = res.getAsJsonObject("user");
         account().save();
         lastError = null;
+        openE2ee(a.user);
     }
+
+    // ---- end-to-end encryption ----
+
+    private void openE2ee(JsonObject user) {
+        if (user == null || e2ee != null && e2eeUser == user.get("id").getAsLong()) return;
+        if (e2ee != null) e2ee.close();
+        e2eeUser = user.get("id").getAsLong();
+        // With the creation time, because a new server database gives the same ids to other accounts.
+        String who = e2eeUser + "-" + (user.has("createdAt") ? user.get("createdAt").getAsLong() : 0), server = Integer.toHexString(base().hashCode());
+        String game = Integer.toHexString(os.dir().toAbsolutePath().normalize().toString().hashCode());
+        e2ee = new E2ee(e2eeUser, os.dir().resolve("e2ee").resolve(server + "-" + who), CredentialStore.forThisSystem(), "CraftPhone-E2EE/" + base() + "/" + who + "/" + game,
+                (method, path, body) -> {
+                    try { return request(method, path, body).get(30, TimeUnit.SECONDS); }
+                    catch (ExecutionException e) { throw unwrap(e) instanceof RuntimeException r ? r : e; }
+                    catch (TimeoutException e) { throw new ApiException(0, "network", "The CraftPhone server did not answer"); }
+                }, conv -> onClient(() -> os.calls().keysChanged(conv)));
+    }
+
+    /** Runs something on this account's encryption; completes on the client thread. */
+    public <T> CompletableFuture<T> encrypted(Function<E2ee, CompletableFuture<T>> action) {
+        E2ee e = e2ee;
+        return e == null ? CompletableFuture.failedFuture(new ApiException(401, "signed_out", "Not signed in")) : onClientThread(action.apply(e));
+    }
+
+    /** The encryption state of a chat as last seen; never blocks. */
+    public E2ee.Info encryption(long conversation) { E2ee e = e2ee; return e == null ? E2ee.UNKNOWN : e.peek(conversation); }
+    /** Something the user should be told about this device's keys, or null. */
+    public String encryptionNotice() { E2ee e = e2ee; return e == null ? null : e.problem() != null ? e.problem() : e.notice(); }
+
+    /** Fills in the readable text of encrypted messages before anything else sees them. */
+    private CompletableFuture<JsonElement> reveal(JsonElement json) { E2ee e = e2ee; return e == null ? CompletableFuture.completedFuture(json) : e.reveal(json); }
 
     public void logout() {
         os.calls().shutdown();
@@ -191,6 +229,9 @@ public final class BackendClient {
         if (ws != null) ws.abort();
         socket = null;
         accessToken = null;
+        E2ee e = e2ee;
+        e2ee = null;
+        if (e != null) e.close();
         Account a = account().get();
         refreshToken = null;
         vault().clear();
@@ -216,13 +257,19 @@ public final class BackendClient {
     public CompletableFuture<JsonElement> patch(String path, JsonObject body) { return call("PATCH", path, body); }
     public CompletableFuture<JsonElement> delete(String path) { return call("DELETE", path, null); }
 
-    /** Authenticated call; refreshes the access token once on 401. Completes on the client thread. */
+    /** Authenticated call, with encrypted messages in the answer made readable. Completes on the client thread. */
     private CompletableFuture<JsonElement> call(String method, String path, JsonObject body) {
+        CompletableFuture<JsonElement> r = request(method, path, body);
+        return onClientThread(path.startsWith("/api/v1/conversations") || path.startsWith("/api/v1/messages") ? r.thenCompose(this::reveal) : r);
+    }
+
+    /** Authenticated call; refreshes the access token once on 401. */
+    private CompletableFuture<JsonElement> request(String method, String path, JsonObject body) {
         if (!signedIn()) return CompletableFuture.failedFuture(new ApiException(401, "signed_out", "Not signed in"));
         CompletableFuture<JsonElement> first = accessToken == null
                 ? refresh().thenCompose(v -> send(method, path, body, true))
                 : send(method, path, body, true);
-        CompletableFuture<JsonElement> result = first.exceptionallyCompose(err -> {
+        return first.exceptionallyCompose(err -> {
             if (unwrap(err) instanceof ApiException ae && ae.status == 401) {
                 return refresh().exceptionallyCompose(re -> {
                     // The session itself is gone (revoked or expired): sign out cleanly instead of failing forever.
@@ -235,7 +282,6 @@ public final class BackendClient {
             }
             return CompletableFuture.failedFuture(err);
         });
-        return onClientThread(result);
     }
 
     private CompletableFuture<JsonElement> send(String method, String path, JsonObject body, boolean auth) {
@@ -338,7 +384,7 @@ public final class BackendClient {
                     JsonObject ev = JsonParser.parseString(text).getAsJsonObject();
                     String type = ev.get("type").getAsString();
                     if (type.equals("ready")) { state = State.ONLINE; reconnectAttempt = 0; lastError = null; }
-                    onClient(() -> dispatch(ev));
+                    receive(type, ev);
                 } catch (Exception e) {
                     LOG.warn("[CraftPhone] Bad event from server: {}", e.toString());
                 }
@@ -357,6 +403,15 @@ public final class BackendClient {
             socket = null;
             if (wantSocket) { state = State.OFFLINE; lastError = "Connection lost"; scheduleReconnect(); }
         }
+    }
+
+    private void receive(String type, JsonObject ev) {
+        E2ee e = e2ee;
+        if (type.startsWith("message.")) { reveal(ev.get("data")).whenComplete((r, x) -> onClient(() -> dispatch(ev))); return; }
+        if (e != null && type.equals("ready")) e.start().whenComplete((r, x) -> { if (x != null) LOG.warn("[CraftPhone] End-to-end encryption is not available: {}", message(x)); });
+        if (e != null && type.equals("e2ee.changed")) e.changed(ev.getAsJsonObject("data").get("conversationId").getAsLong())
+                .whenComplete((r, x) -> { if (x != null) LOG.info("[CraftPhone] Encryption keys were not updated yet: {}", message(x)); }); // tried again before the next message
+        onClient(() -> dispatch(ev));
     }
 
     private void dispatch(JsonObject ev) {

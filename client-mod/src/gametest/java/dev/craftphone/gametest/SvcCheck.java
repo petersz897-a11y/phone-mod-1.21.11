@@ -76,6 +76,7 @@ final class SvcCheck {
         check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL, 1200), phase + ": B answered, A in the call");
         long callId = ctx.computeOnClient(c -> PhoneOS.get().calls().callId());
         check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().audioRoute() == AudioRoute.SVC_GROUP, 400), phase + ": A's call audio routed to SVC_GROUP");
+        check.accept(ctx.computeOnClient(c -> !PhoneOS.get().calls().endToEnd() && PhoneOS.get().calls().protection().contains("not end-to-end encrypted")), phase + ": A's call screen says the sound is not end-to-end encrypted");
         long relayAtSwitch = ctx.computeOnClient(c -> PhoneOS.get().calls().relayPacketsSent());
         log.accept(phase + ": A sent " + relayAtSwitch + " relay packets before the switch (ringing + until the group formed)");
 
@@ -160,6 +161,7 @@ final class SvcCheck {
         check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL, 300), phase + ": B in the call");
         boolean svc = TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().audioRoute() == AudioRoute.SVC_GROUP, 400);
         check.accept(svc, phase + ": B's call audio routed to SVC_GROUP");
+        check.accept(ctx.computeOnClient(c -> !PhoneOS.get().calls().endToEnd() && PhoneOS.get().calls().protection().contains("not end-to-end encrypted")), phase + ": B's call screen says the sound is not end-to-end encrypted");
         long s1 = ctx.computeOnClient(c -> PhoneOS.get().calls().relayPacketsSent()), r1 = ctx.computeOnClient(c -> PhoneOS.get().calls().relayPacketsReceived());
         ctx.waitTicks(80);
         long s2 = ctx.computeOnClient(c -> PhoneOS.get().calls().relayPacketsSent()), r2 = ctx.computeOnClient(c -> PhoneOS.get().calls().relayPacketsReceived());
