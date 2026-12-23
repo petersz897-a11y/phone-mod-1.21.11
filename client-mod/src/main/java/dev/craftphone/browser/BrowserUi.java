@@ -280,12 +280,16 @@ public final class BrowserUi implements BrowserEngine.Listener {
     private void message(Ui ui, Rect r, String title, String detail, String action, Runnable onAction, Runnable external) {
         Theme th = ui.theme;
         Gfx.round(ui.ctx, r, 0, th.surface());
-        int y = r.y() + 24;
+        int buttons = r.bottom() - (action != null ? 19 : 0) - (external != null ? 19 : 0) - 4; // buttons always in view
+        ui.ctx.enableScissor(r.x(), r.y(), r.right(), buttons - 2);
+        int y = r.y() + 18;
         ui.centered(ui.trim(title, r.w() - 10), r.cx(), y, th.text());
         y += 14;
-        if (detail != null) y += ui.wrapped(detail, r.x() + 10, y, r.w() - 20, th.muted()) + 6;
-        if (action != null) { ui.button(new Rect(r.x() + 20, y, r.w() - 40, 15), action, true, onAction); y += 19; }
-        if (external != null) ui.button(new Rect(r.x() + 20, y, r.w() - 40, 15), "Open in system browser", external);
+        if (detail != null) ui.wrapped(detail, r.x() + 10, y, r.w() - 20, th.muted());
+        ui.ctx.disableScissor();
+        int by = buttons;
+        if (action != null) { ui.button(new Rect(r.x() + 12, by, r.w() - 24, 15), action, true, onAction); by += 19; }
+        if (external != null) ui.button(new Rect(r.x() + 12, by, r.w() - 24, 15), "Open in system browser", external);
     }
 
     private void drawPanel(Ui ui, Rect r) {
