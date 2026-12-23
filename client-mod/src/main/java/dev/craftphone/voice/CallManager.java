@@ -220,6 +220,7 @@ public final class CallManager {
                 if (active()) return; // busy: the caller keeps ringing until timeout; we don't interrupt this call
                 if (starter(d) == os.backend().myId()) return; // our own calls never ring here, so this is made up
                 call = d;
+                lastError = null;
                 chosenChat = conversation(d);
                 chosenCaller = starter(d);
                 os.backend().encrypted(x -> x.info(chosenChat)); // for caller()

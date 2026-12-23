@@ -26,13 +26,14 @@ public final class CallScreen {
             default -> "";
         };
         ui.centered(sub, s.cx(), s.y() + 52, Theme.alpha(fg, 0xB0));
-        if (cm.state() != CallManager.State.INCOMING) // which single path carries the audio
+        boolean ringing = cm.state() == CallManager.State.INCOMING;
+        if (!ringing) // which single path carries the audio
             ui.centered(ui.trim("Audio: " + dev.craftphone.svc.SvcDiagnostics.routeLabel(cm), s.w() - 16), s.cx(), s.y() + 62, Theme.alpha(fg, 0x80));
-        else ui.centered(ui.trim(cm.caller(), s.w() - 16), s.cx(), s.y() + 62, Theme.alpha(fg, 0x80));
+
 
         // Participants with speaking and mute indicators.
         int y = s.y() + 74;
-        if (cm.state() != CallManager.State.INCOMING) y += ui.wrapped(cm.protection(), s.x() + 14, y, s.w() - 28, cm.endToEnd() ? t.success() : t.danger()) + 3;
+        y += ui.wrapped(ringing ? cm.caller() : cm.protection(), s.x() + 14, y, s.w() - 28, ringing ? Theme.alpha(fg, 0xB0) : cm.endToEnd() ? t.success() : t.danger()) + 3;
         if (call != null) {
             AudioEngine e = cm.engine();
             long me = os.backend().myId();
@@ -54,7 +55,7 @@ public final class CallScreen {
         if (err != null) ui.wrapped(err, s.x() + 14, y + 4, s.w() - 28, t.danger());
 
         int btn = 34, bottom = s.bottom() - btn - 18;
-        if (cm.state() == CallManager.State.INCOMING) {
+        if (ringing) {
             round(ui, s.cx() - btn - 16, bottom, btn, t.danger(), "X", cm::decline);
             round(ui, s.cx() + 16, bottom, btn, t.success(), "\u2713", cm::accept);
             ui.centered("Decline", s.cx() - btn / 2 - 16, bottom + btn + 4, Theme.alpha(fg, 0xB0));

@@ -103,6 +103,7 @@ final class LiveCallCheck {
         check.accept(waitFor(() -> PhoneOS.get().calls().state() == CallManager.State.INCOMING, 100), "incoming call reached the phone live");
         ctx.waitTicks(10);
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().caller()).startsWith("Caller "), "the ringing screen says: " + ctx.computeOnClient(c -> PhoneOS.get().calls().caller()));
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().lastError() == null), "an earlier call's error is gone when a new call rings");
         ctx.takeScreenshot("craftphone-13-incoming-call");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER); // answer with the keyboard on the call screen
         check.accept(waitFor(() -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL && PhoneOS.get().calls().audioConnected(), 200),
