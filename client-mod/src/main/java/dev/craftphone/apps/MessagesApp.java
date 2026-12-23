@@ -268,7 +268,7 @@ public final class MessagesApp extends PhoneApp {
             JsonObject c = e.getAsJsonObject();
             JsonObject last = c.has("lastMessage") && c.get("lastMessage").isJsonObject() ? c.getAsJsonObject("lastMessage") : null;
             int unread = c.has("unread") ? c.get("unread").getAsInt() : 0;
-            String preview = last == null ? "No messages yet" : (last.get("deleted").getAsBoolean() ? "Message deleted" : (last.has("encrypted") && last.get("encrypted").getAsBoolean() ? "" : "(not encrypted) ") + AccountApp.str(last, "body"));
+            String preview = last == null ? "No messages yet" : (last.get("deleted").getAsBoolean() ? "Message deleted" : (last.has("encrypted") && last.get("encrypted").getAsBoolean() ? "" : "(not encrypted) ") + dev.craftphone.record.RecordingRegions.message(AccountApp.str(last, "body")));
             Rect r = new Rect(body.x() + 8, y, body.w() - 16, 28);
             ui.row(r, title(c), preview, last == null ? null : PhoneScreen.ago(last.get("createdAt").getAsLong()), () -> openChat(c));
             if (unread > 0) {
@@ -333,11 +333,11 @@ public final class MessagesApp extends PhoneApp {
             JsonObject d = m.data;
             boolean mine = m.pending || m.failed || d.getAsJsonObject("sender").get("id").getAsLong() == myId;
             boolean deleted = d.has("deleted") && d.get("deleted").getAsBoolean();
-            String text = deleted ? "Message deleted" : dev.craftphone.record.RecordingRegions.hideMessages() ? "(hidden while recording)" : AccountApp.str(d, "body");
+            String text = deleted ? "Message deleted" : dev.craftphone.record.RecordingRegions.message(AccountApp.str(d, "body"));
             List<OrderedText> lines = ui.font.wrapLines(Text.literal(text), maxBubble - 10);
             int w = 0;
             for (OrderedText l : lines) w = Math.max(w, ui.font.getWidth(l));
-            String reply = d.has("replyTo") && d.get("replyTo").isJsonObject() ? "> " + AccountApp.str(d.getAsJsonObject("replyTo"), "body") : null;
+            String reply = d.has("replyTo") && d.get("replyTo").isJsonObject() ? "> " + dev.craftphone.record.RecordingRegions.message(AccountApp.str(d.getAsJsonObject("replyTo"), "body")) : null;
             String name = group && !mine ? AccountApp.str(d.getAsJsonObject("sender"), "displayName") : null;
             int headH = (name != null ? 10 : 0) + (reply != null ? 10 : 0);
             if (reply != null) w = Math.max(w, Math.min(maxBubble - 10, ui.font.getWidth(reply)));
@@ -373,7 +373,7 @@ public final class MessagesApp extends PhoneApp {
 
         int iy = list.bottom() + 4;
         if (extra > 0) {
-            String label = editing != null ? "Editing message" : "Replying: " + AccountApp.str(replyTo, "body");
+            String label = editing != null ? "Editing message" : "Replying: " + dev.craftphone.record.RecordingRegions.message(AccountApp.str(replyTo, "body"));
             ui.muted(ui.trim(label, a.w() - 34), a.x() + 10, iy);
             ui.button(new Rect(a.right() - 20, iy - 2, 12, 11), "x", () -> { replyTo = null; if (editing != null) { editing = null; compose.clear(); } });
             iy += 12;

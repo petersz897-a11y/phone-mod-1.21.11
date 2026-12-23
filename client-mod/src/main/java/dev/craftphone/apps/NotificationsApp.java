@@ -40,7 +40,7 @@ public final class NotificationsApp extends PhoneApp {
         for (Notification n : all) {
             AppInfo info = AppRegistry.byId(n.appId());
             Rect r = new Rect(x, y, w, 28);
-            ui.row(r, (info == null ? "" : info.name() + ": ") + n.title(), n.body(), PhoneScreen.ago(n.time()), () -> {
+            ui.row(r, (info == null ? "" : info.name() + ": ") + n.title(), dev.craftphone.record.RecordingRegions.message(n.body()), PhoneScreen.ago(n.time()), () -> {
                 os.notifications().markRead(n.id());
                 if (info != null && !n.appId().equals("notifications")) os.open(n.appId(), n.target());
             });

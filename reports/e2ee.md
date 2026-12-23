@@ -166,34 +166,19 @@ the real keys in several encodings. Every search also has to find a text that re
 - Real webcams were not opened; video ran with a generated picture.
 - A packaged jar in a normal launcher, with the bundled libraries loaded by Fabric, was not started.
 
-## Lines to change in the shared docs
-**SECURITY.md**
-- "Known gaps", replace "- Messages are encrypted in transit (with TLS) and stored in plain text on the server. **Not end-to-end
-  encrypted.** Database backups must be encrypted." with: "- Messages from before the encryption and the metadata of all messages are stored in
-  plain text on the server; database backups must be encrypted. New messages and calls are end-to-end encrypted, with the limits in
-  `reports/e2ee.md` (trust on first use, metadata, young MLS library without an audit)."
-- "What is protected", add: "- **Messages and calls**: end-to-end encrypted with MLS (RFC 9420, Bouncy Castle) and SFrame (RFC 9605).
-  The server stores public keys and ciphertext, and refuses plain text in encrypted chats. Safety numbers show whether somebody sits in
-  between. Not covered: metadata, older messages, call audio in a Simple Voice Chat group."
-- "**Local data**", add: "Encryption keys and message history in `config/craftphone/e2ee/` are AES-256-GCM encrypted; the key is only
-  in the operating system's credential store."
-- "**Calls**", replace "nothing is recorded or stored" with "nothing is recorded or stored by the server, which relays encrypted audio it cannot decode".
-
-**KNOWN_ISSUES.md** line 12, replace with: "- Calls are relayed through your CraftPhone server (not peer-to-peer). The audio is end-to-end
-encrypted, except in a Simple Voice Chat group; the call screen says which. The server sees who calls whom and when."
-Add: "- A new phone has no old messages. Older CraftPhone versions can neither read nor write new messages in encrypted chats. Without a system credential store, messages and calls are off."
-
-**reports/video-calls.md** line 108, replace "Not end-to-end encrypted through TURN in the sense of SFrame (TURN only relays SRTP, which it cannot decrypt)." with:
-"End-to-end encrypted: the fingerprints are sealed and signed with the chat's MLS keys, and TURN only relays SRTP, which it cannot decrypt."
-
-**TESTING.md**, add a row: "End-to-end encryption, two clients through a recorder | `cd backend; gradlew bootJar`, then `cd client-mod; ./e2ee-test.sh <empty dir> -PnoWebcam` |
-all checks pass", and the options `-PgametestOnly=live` (skips the offline checks) and `-PnoWebcam` (generated picture instead of a camera).
-
-**ARCHITECTURE.md**, client: "- `e2ee/`: `E2ee` (engine for one device, own thread), `MlsGroup`/`MlsKeys`/`MlsState` (Bouncy Castle MLS), `CallCrypto`/`SFrame`/`CallKeys` (audio and signals),
-`SecretFiles` (encrypted files), `SafetyNumber`." Backend: "- `e2ee/`: key packages, ordered log, one commit per epoch."
-
-**CHANGELOG.md**, next version: "- End-to-end encryption for messages, calls and video, with safety numbers. Migration V5. Older clients can neither read nor write in encrypted chats."
-
 ## For whoever integrates this
 - `messages.body` is empty for encrypted messages (`encrypted = TRUE`). Any new server feature that reads message text will see nothing.
-- The hidden-while-recording option of Recording Studio hides message texts but not the quoted line above a reply. That comes from main and was not changed here.
+
+## Integration review (2026-12-23)
+The integrator (a second agent, not a professional auditor) read the engine, group handling, call audio and signals, encrypted files, migration
+and server rules, and the changes to calls and chat. No new hole was found in the encryption. The open points above stay open; the endless
+key-change log needs a cleanup before a public server. A cleanup must not delete rows: a phone that finds its place in the log gone treats the
+server as reset and sets its history aside.
+
+Fixed: "Hide message text" while recording covered only the chat bubbles and the pop-up. The chat list preview, the quoted line above a reply, the
+"Replying:" line, the notification lists and the lock screen still showed text. All go through `RecordingRegions.message` now. Names, notification titles and
+what you are typing (also a message you are editing) stay visible.
+
+Tests after this change: client unit tests 192 run, 1 skipped, 0 failed; backend unchanged (50, 0 failed, not rerun). Live with two clients,
+`restart-test.sh -PskipVideo`: client A 425 checks, client B 41, 0 failed. Screenshots during a real recording show the open chat and the notification
+list hidden. The chat list preview, quotes and lock screen use the same call but were not looked at live. The wire search (`e2ee-test.sh`) was not repeated.

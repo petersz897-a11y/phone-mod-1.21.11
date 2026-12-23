@@ -8,8 +8,9 @@
 - **Integrity**: message order from a locked per-conversation sequence; idempotency keys on messages and gift transfers; inventory can't go negative (`count > 0` guard + CHECK constraint).
 - **Abuse limits**: per-IP and per-username login limits, per-user message/gift/friend-request/report limits (in-memory; per instance).
 - **Errors**: one JSON envelope; internal exceptions are logged and returned as a generic message.
-- **Local data**: settings, notes, waypoints, bookmarks in `config/craftphone/`. PIN stored as PBKDF2-SHA256 (120k iterations, random salt).
-- **Calls**: the audio socket requires a valid access token and an answered call; muted users' audio is dropped by the server; packets are size- and rate-limited; nothing is recorded or stored. Microphone use is shown by a red dot in the in-game indicator.
+- **Local data**: settings, notes, waypoints, bookmarks in `config/craftphone/`. PIN stored as PBKDF2-SHA256 (120k iterations, random salt). Encryption keys and message history in `config/craftphone/e2ee/` are AES-256-GCM encrypted; the key is only in the operating system's credential store.
+- **Calls**: the audio socket requires a valid access token and an answered call; muted users' audio is dropped by the server; packets are size- and rate-limited; nothing is recorded or stored by the server, which relays encrypted audio it cannot decode. Microphone use is shown by a red dot in the in-game indicator.
+- **Messages and calls**: end-to-end encrypted with MLS (RFC 9420, Bouncy Castle) and SFrame (RFC 9605). The server stores public keys and ciphertext, and refuses plain text in encrypted chats. Safety numbers show whether somebody sits in between. Not covered: metadata, older messages, call audio in a Simple Voice Chat group.
 - **Links**: only `http(s)` and an allow-listed `discord:` scheme can be opened; typed text can't launch local files or programs.
 - **Minecraft linking**: the backend hands out a one-off random server id (2-minute expiry); the game announces it to Mojang's session server using its own login, exactly like joining a server; the backend then asks Mojang `hasJoined`. CraftPhone never receives a password, Microsoft token or Minecraft access token, and stores only the confirmed UUID and name. Typed-in names are never shown as verified. A newer proof moves the link.
 - **Discovery and presence**: every list (search, suggestions, online, recently met) applies blocks and each user's `discoverable` setting; status, activity and server follow `show_status`, `show_activity` and `share_server`; "invisible" always looks offline. "In Minecraft" only comes from the user's own client. The server address is not even sent unless the user shares it.
@@ -18,7 +19,8 @@
 
 ## Known gaps (fix before a public launch)
 - The refresh token is stored in a JSON file (`config/craftphone/data/account.json`) readable by the Windows user account. Planned: Windows Credential Manager.
-- Messages are encrypted in transit (with TLS) and stored in plain text on the server. **Not end-to-end encrypted.** Database backups must be encrypted.
+- Messages from before the encryption and the metadata of all messages (who, when, how long) are stored in plain text on the server; database backups must be encrypted. New messages and calls are end-to-end encrypted, with the limits in `reports/e2ee.md` (trust on first use, metadata, young MLS library without an audit).
+- The server's log of encryption key changes is never trimmed. An account can cause up to 600 changes an hour, so add a cleanup before a public launch.
 - Rate limits are per backend instance (use Redis for several replicas).
 - No password-reset email (needs an email provider); account recovery is not available yet.
 - No moderator UI; reports are stored in the `reports` table only.

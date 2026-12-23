@@ -3,6 +3,7 @@ package dev.craftphone.gametest;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.record.CallConsent;
 import dev.craftphone.record.Recorder;
+import dev.craftphone.record.RecordingRegions;
 import dev.craftphone.record.RecordingSettings;
 import dev.craftphone.record.RecordingStudio;
 import dev.craftphone.voice.CallManager;
@@ -33,7 +34,13 @@ final class RecordingConsentCheck {
         String msg = ctx.computeOnClient(c -> RecordingStudio.start());
         Recorder r = ctx.computeOnClient(c -> Recorder.active());
         check.accept(r != null, "without a call, recording starts without asking (" + msg + ")");
-        ctx.waitTicks(40);
+        check.accept(RecordingRegions.message("secret").equals("(hidden while recording)"), "message text is hidden while recording");
+        TwoClients.openPhone(ctx, "messages", null);
+        ctx.waitTicks(30);
+        ctx.takeScreenshot("craftphone-two-a-28-hidden-chat");
+        TwoClients.openPhone(ctx, "notifications", null);
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("craftphone-two-a-28-hidden-notifications");
         return r;
     }
 

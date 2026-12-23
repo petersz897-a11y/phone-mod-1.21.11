@@ -164,4 +164,12 @@ class RecordingLogicTest {
         assertEquals(ConsentState.Phase.DECLINED, b.phase());
         assertFalse(b.everyoneAgreed(), "a decline blocks");
     }
+
+    @Test void messageTextIsHiddenOnlyWhileThePrivacyOptionIsOn() {
+        try {
+            assertEquals("hello", RecordingRegions.message("hello"));
+            RecordingRegions.setHideMessages(true);
+            assertEquals("(hidden while recording)", RecordingRegions.message("hello"));
+        } finally { RecordingRegions.setHideMessages(false); }
+    }
 }

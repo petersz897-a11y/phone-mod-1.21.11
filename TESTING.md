@@ -9,6 +9,7 @@
 | Same flow on PostgreSQL 17.12 (embedded binaries, no Docker) | included in `.\gradlew.bat test` | 2/2 pass |
 | Calls: ring/answer/audio relay/mute/hang up, decline/cancel/missed | included in `.\gradlew.bat test` | 2/2 pass |
 | Discovery and privacy; Minecraft link against a fake Mojang session server; nearby with mutual sightings | included in `.\gradlew.bat test` | 2/2 pass |
+| End-to-end encryption, two clients through a recorder (`-PgametestOnly=live` skips the offline checks, `-PnoWebcam` uses a generated picture) | `cd backend; .\gradlew.bat bootJar`, then in Git Bash `cd client-mod; ./e2ee-test.sh <empty dir> -PnoWebcam` | all checks pass (2026-12-23) |
 
 ## What the game test checks
 Lock screen, Enter-to-unlock with animation, all 22 apps open and render without errors (screenshot each), app switcher and close-all, calculator typed with the real keyboard (12*(3+4) = 84), ESC goes back then closes, notes persisted to disk and found by search, wrong PIN rejected, right PIN accepted, PIN not in settings file, 3 themes, P opens the phone inside a singleplayer world, in-game toast while closed.

@@ -204,7 +204,7 @@ public final class PhoneDisplay {
             if (y + 30 > inner.bottom()) break;
             Rect row = new Rect(inner.x(), y, inner.w(), 28);
             AppInfo info = AppRegistry.byId(n.appId());
-            ui.row(row, n.title(), n.body(), PhoneScreen.ago(n.time()), () -> {
+            ui.row(row, n.title(), dev.craftphone.record.RecordingRegions.message(n.body()), PhoneScreen.ago(n.time()), () -> {
                 shadeOpen = false;
                 os.notifications().markRead(n.id());
                 if (info != null) os.open(n.appId(), n.target());
