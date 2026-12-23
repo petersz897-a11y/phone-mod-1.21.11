@@ -10,17 +10,15 @@ import java.io.File;
 import java.util.Locale;
 
 /**
- * Measurements for reports/aec.md (minutes long, so only with CRAFTPHONE_AEC_BENCH=1). CRAFTPHONE_AEC_SPEECH: a folder
- * with far.wav and near.wav (48 kHz mono speech); without it, speech-like noise is used.
+ * Measurements for reports/aec.md, minutes long. Skipped unless CRAFTPHONE_AEC_SPEECH names a folder with far.wav and
+ * near.wav (speech) and game.wav (Minecraft sounds), all 48 kHz 16 bit mono; they are not in the repository.
  */
-@EnabledIfEnvironmentVariable(named = "CRAFTPHONE_AEC_BENCH", matches = "1")
+@EnabledIfEnvironmentVariable(named = "CRAFTPHONE_AEC_SPEECH", matches = ".+", disabledReason = "needs speech recordings, see the class comment")
 class AecBenchTest {
     private static final int RATE = AudioEngine.RATE;
 
-    static float[] speech(String name, long seed) {
-        String dir = System.getenv("CRAFTPHONE_AEC_SPEECH");
-        if (dir == null) return EchoCancellerTest.speech(seed, 60 * RATE);
-        try (AudioInputStream in = AudioSystem.getAudioInputStream(new File(dir, name))) {
+    static float[] speech(String name) {
+        try (AudioInputStream in = AudioSystem.getAudioInputStream(new File(System.getenv("CRAFTPHONE_AEC_SPEECH"), name))) {
             byte[] b = in.readAllBytes();
             float[] s = new float[b.length / 2];
             for (int i = 0; i < s.length; i++) s[i] = (short) ((b[2 * i] & 0xFF) | (b[2 * i + 1] << 8)) / 32768f;
@@ -28,11 +26,9 @@ class AecBenchTest {
         } catch (Exception e) { throw new IllegalStateException(e); }
     }
 
-    /** game.wav (a mix of real Minecraft sounds) if there is one, else synthetic note blocks. */
     static AecSimulation simulation(float[] far, float[] near) {
         AecSimulation s = new AecSimulation(far, near);
-        String dir = System.getenv("CRAFTPHONE_AEC_SPEECH");
-        if (dir != null && new File(dir, "game.wav").exists()) s.game = speech("game.wav", 0);
+        s.game = speech("game.wav");
         return s;
     }
 
@@ -41,7 +37,7 @@ class AecBenchTest {
 
     @Test void table() {
         if (!RtcSupport.available()) throw new IllegalStateException(RtcSupport.error());
-        float[] far = speech("far.wav", 1), near = speech("near.wav", 8);
+        float[] far = speech("far.wav"), near = speech("near.wav");
         for (int i = 0; i < NAMES.length; i++) {
             StringBuilder line = new StringBuilder(String.format(Locale.ROOT, "BENCH %-26s", NAMES[i]));
             for (boolean game : new boolean[]{false, true}) {
@@ -78,7 +74,7 @@ class AecBenchTest {
 
     @Test void tenMinutesPerConfiguration() {
         if (!RtcSupport.available()) throw new IllegalStateException(RtcSupport.error());
-        float[] far = speech("far.wav", 1), near = speech("near.wav", 8);
+        float[] far = speech("far.wav"), near = speech("near.wav");
         java.util.stream.IntStream.range(0, NAMES.length * 2).parallel().forEach(k -> {
             AecSimulation s = simulation(far, near);
             s.ppm = k % 2 == 0 ? 120 : -120; s.gameOn = true;
@@ -92,12 +88,10 @@ class AecBenchTest {
     }
 
     @Test void jumps() {
-        float[] far = speech("far.wav", 1), near = speech("near.wav", 8);
-        double[][] variants = System.getenv("CRAFTPHONE_AEC_SWEEP") == null ? new double[][]{{9, .5, 2, 2}} : new double[][]{{9, .5, 2, 2}, {7, .5, 2, 2}, {9, .7, 2, 2}, {9, .5, 1, 2}, {9, .5, 2, 1}, {7, .7, 1, 1}};
-        for (double[] v : variants) for (int i = variants.length > 1 ? 3 : 0; i < 4; i++) for (boolean game : new boolean[]{false, true}) {
-            EchoAligner.CLEAR = v[0]; EchoAligner.KEEP = v[1]; EchoAligner.RAMP = v[2]; EchoAligner.EV = (int) v[3];
-            double[][] cases = new double[56][];
-            for (int k = 0; k < cases.length; k++) cases[k] = new double[]{new double[]{.03, .13, .05, .02}[k % 4], new double[]{.15, .01, .07, .30}[k % 4], 7.1 + k * 0.67};
+        float[] far = speech("far.wav"), near = speech("near.wav");
+        for (int i = 0; i < 4; i++) for (boolean game : new boolean[]{false, true}) {
+            double[][] cases = new double[112][];
+            for (int k = 0; k < cases.length; k++) cases[k] = new double[]{new double[]{.03, .13, .05, .02}[k % 4], new double[]{.15, .01, .07, .30}[k % 4], 7.1 + k * 0.37};
             int which = i;
             int[] ms = java.util.Arrays.stream(cases).parallel().mapToInt(c -> {
                 AecSimulation s = simulation(far, near), steady = simulation(far, near);
@@ -106,7 +100,7 @@ class AecBenchTest {
                 steady.run(c[2] + 3.2, chain(which));
                 return s.realignMs(c[2], steady);
             }).sorted().toArray();
-            System.out.printf(Locale.ROOT, "JUMP %s %-20s %s: %d of %d under 500 ms, median %d, 90%% %d, worst %d ms%n", java.util.Arrays.toString(v), NAMES[i], game ? "call+game" : "call     ",
+            System.out.printf(Locale.ROOT, "JUMP %-20s %s: %d of %d under 500 ms, median %d, 90%% %d, worst %d ms%n", NAMES[i], game ? "call+game" : "call     ",
                     java.util.Arrays.stream(ms).filter(m -> m < 500).count(), ms.length, ms[ms.length / 2], ms[ms.length * 9 / 10], ms[ms.length - 1]);
         }
     }

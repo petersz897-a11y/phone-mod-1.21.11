@@ -8,7 +8,7 @@ import org.slf4j.LoggerFactory;
  * Cleans the microphone before it is encoded: echo cancellation, noise suppression, automatic gain. WebRTC's audio
  * processing does the work; if its library can't load, the pure-Java {@link EchoCanceller} removes echo only.
  * What counts as echo is what the speakers really play (loopback of the output device: call, Minecraft, other apps),
- * or just the call's own sound when loopback is not possible.
+ * or just the call's own sound when loopback is not possible. Without an echo (headphones) the voice is left alone.
  * Threads: {@link #playback} speaker thread, {@link #process} microphone thread, loopback writes on its own.
  */
 class VoiceProcessor implements AutoCloseable {
@@ -25,6 +25,7 @@ class VoiceProcessor implements AutoCloseable {
     private EchoCanceller java;
     private volatile LoopbackCapture loopback;
     private boolean echo, noise, gain;
+    private volatile boolean cancelling; // an echo was heard
     private volatile String canceller; // null until the first frame, or while echo cancellation is off
 
     /** speakerDevice: the output the call plays on; null follows the Windows default. */
@@ -48,16 +49,20 @@ class VoiceProcessor implements AutoCloseable {
         if (!echo) { if (webrtc != null && (noise || gain)) clean(pcm, ref); return; }
         reference.read(ref, FRAME, at);
         if (aligner.align(pcm, ref)) {
-            // The echo moved. The canceller starts over with the last quarter second, aligned this time, so it knows the room at once.
+            // An echo appeared or moved. The canceller starts over with the last quarter second, aligned this time, so it knows the room at once.
+            cancelling = true;
             if (webrtc != null) webrtc.restartEcho();
             for (int ago = EchoAligner.RECALL - 1; ago > 0; ago--) { aligner.recall(ago, oldMic, oldRef); clean(oldMic, oldRef); }
             aligner.recall(0, pcm, ref);
+        } else if (cancelling && !aligner.found()) {
+            cancelling = false;
+            if (webrtc != null) webrtc.configure(false, noise, gain);
         }
         clean(pcm, ref);
     }
 
     private void clean(short[] pcm, short[] ref) {
-        if (webrtc == null) { java.process(ref, pcm); return; }
+        if (webrtc == null) { if (cancelling) java.process(ref, pcm); return; }
         try { webrtc.process(pcm, ref); }
         catch (RuntimeException e) {
             LOG.warn("[CraftPhone] {}; using the built-in echo canceller", e.getMessage());
@@ -67,9 +72,9 @@ class VoiceProcessor implements AutoCloseable {
 
     private void configure(boolean wantEcho, boolean wantNoise, boolean wantGain) {
         echo = wantEcho; noise = wantNoise; gain = wantGain;
-        if (webrtc != null) webrtc.configure(echo, noise, gain);
+        if (webrtc != null) webrtc.configure(echo && cancelling, noise, gain);
         else if (java == null) {
-            if (webRtcAvailable()) webrtc = new WebRtcProcessor(echo, noise, gain);
+            if (webRtcAvailable()) webrtc = new WebRtcProcessor(echo && cancelling, noise, gain);
             else fallBack(null);
         }
         canceller = !echo ? null : webrtc != null ? "WebRTC" : "built-in";
@@ -92,7 +97,7 @@ class VoiceProcessor implements AutoCloseable {
         String c = canceller;
         LoopbackCapture l = loopback;
         if (c == null || l == null) return null;
-        return c + (l.active() ? ", all sound on " + l.deviceName() : ", call sound only (" + (l.error() == null ? "starting" : l.error()) + ")");
+        return c + (cancelling ? "" : ", no echo heard yet") + (l.active() ? ", all sound on " + l.deviceName() : ", call sound only (" + (l.error() == null ? "starting" : l.error()) + ")");
     }
 
     /** After both audio threads ended. */
