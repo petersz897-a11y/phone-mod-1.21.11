@@ -33,6 +33,15 @@ class VoiceProcessorTest {
         assertTrue(erle > (webrtc ? 25 : 10), "echo reduced by " + erle + " dB");
     }
 
+    /** Loud game sound that is not in the reference teaches the built-in canceller a wrong room (5 dB louder with real sounds). */
+    @Test void builtInCancellerDoesNotMakeUnknownSoundLouder() {
+        AecSimulation s = room();
+        s.gameOn = true;
+        for (int i = 0; i < s.call.length; i++) { if (i / AudioEngine.RATE % 10 >= 4) s.call[i] *= 0.3f; s.game[i] *= 3; }
+        s.run(40, new AecSimulation.Processor(false, false, true, false, false));
+        for (int t = 0; t < 40; t += 5) assertTrue(s.erle(t, t + 5) > -0.1, "from " + t + " s: " + s.erle(t, t + 5) + " dB");
+    }
+
     @Test void echoIsGoneHalfASecondAfterADelayJump() {
         for (double[] j : new double[][]{{0.03, 0.15}, {0.13, 0.01}}) {
             AecSimulation s = room(), steady = room();

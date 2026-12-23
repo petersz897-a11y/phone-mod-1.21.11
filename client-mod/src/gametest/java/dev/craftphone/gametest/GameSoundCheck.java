@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  */
 final class GameSoundCheck {
     private static final int RATE = 48000, NOTES = 6;
-    private static final double TONE = 3137; // Hz, between the harmonics of the note
+    static final double TONE = 3137; // Hz, between the harmonics of the note
     private static final double FRAME_MS = 1000 / 60.0;
 
     /** Audio placed by its timestamps on the recording's clock. */
@@ -40,7 +40,7 @@ final class GameSoundCheck {
 
     private final Placed game, device;
     private final LoopbackCapture gameCapture, deviceCapture;
-    private final Process tone;
+    private final ProcessHandle tone;
     private final double[] played = new double[NOTES]; // recording clock, ms
 
     /** Call when the recording runs; plays the notes. */
@@ -50,8 +50,8 @@ final class GameSoundCheck {
         device = new Placed(zero);
         gameCapture = LoopbackCapture.process(ProcessHandle.current().pid(), game::write);
         deviceCapture = LoopbackCapture.device(null, device::write);
-        tone = new ProcessBuilder(ProcessHandle.current().info().command().orElse("java"), "-cp",
-                Path.of(GameSoundCheck.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(), Tone.class.getName()).inheritIO().start();
+        tone = unrelated('"' + ProcessHandle.current().info().command().orElseThrow() + "\" -cp \""
+                + Path.of(GameSoundCheck.class.getProtectionDomain().getCodeSource().getLocation().toURI()) + "\" " + Tone.class.getName());
         try {
             ctx.waitTicks(40);
             for (int i = 0; i < NOTES; i++) {
@@ -67,6 +67,27 @@ final class GameSoundCheck {
             gameCapture.close();
             deviceCapture.close();
         }
+    }
+
+    /** Starts a program that is not a child of the game (Windows starts it): the capture includes the game's children. */
+    private static ProcessHandle unrelated(String command) throws Exception {
+        ProcessBuilder b = new ProcessBuilder("powershell", "-NoProfile", "-Command",
+                "(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:TONE}).ProcessId");
+        b.environment().put("TONE", command);
+        return ProcessHandle.of(Long.parseLong(new String(b.start().getInputStream().readAllBytes()).strip())).orElseThrow();
+    }
+
+    /** A web page plays the tone meanwhile: which captures hear it. Chromium plays it from a process below its helper. */
+    static String webSound(ClientGameTestContext ctx, long helper) {
+        long zero = System.nanoTime();
+        Placed game = new Placed(zero), host = new Placed(zero), device = new Placed(zero);
+        try (LoopbackCapture a = LoopbackCapture.process(ProcessHandle.current().pid(), game::write);
+             LoopbackCapture b = LoopbackCapture.process(helper, host::write); LoopbackCapture c = LoopbackCapture.device(null, device::write)) {
+            ctx.waitTicks(50);
+        }
+        int from = RATE / 2, to = RATE * 2;
+        return String.format(Locale.ROOT, "web page tone above its surroundings: this game only %.1f dB, browser helper only %.1f dB, whole device %.1f dB",
+                tone(game.pcm, from, to), tone(host.pcm, from, to), tone(device.pcm, from, to));
     }
 
     void verify(Path ffmpeg, Path file, BiConsumer<Boolean, String> check, Consumer<String> log) throws Exception {
