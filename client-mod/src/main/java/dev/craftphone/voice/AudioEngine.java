@@ -108,7 +108,7 @@ public final class AudioEngine {
         if (testSource == null) {
             try {
                 mic = (TargetDataLine) AudioSystem.getMixer(find(options.micDevice())).getLine(new DataLine.Info(TargetDataLine.class, FORMAT));
-                mic.open(FORMAT, FRAME_BYTES * 3);
+                mic.open(FORMAT, FRAME_BYTES * 10); // read as soon as it arrives, so only a stall ever fills it
                 mic.start();
             } catch (Exception e) {
                 error = "Microphone unavailable (check Windows privacy settings): " + e.getMessage();
