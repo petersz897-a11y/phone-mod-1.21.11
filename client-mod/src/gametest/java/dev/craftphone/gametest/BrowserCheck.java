@@ -393,9 +393,13 @@ final class BrowserCheck {
         check.accept(waitFor(() -> engine().state() == BrowserEngine.State.CRASHED, 200), "helper death detected: " + ctx.computeOnClient(c -> engine().error()));
         ctx.waitTicks(10);
         ctx.takeScreenshot("browser-10-helper-killed");
-        ctx.waitTicks(100);
-        List<Long> leftover = jcefHelpers();
-        leftover.removeAll(before);
+        List<Long> leftover = new ArrayList<>();
+        for (int i = 0; i < 30; i++) { // Chromium's children notice the dead browser process within a few seconds
+            ctx.waitTicks(10);
+            leftover = jcefHelpers();
+            leftover.removeAll(before);
+            if (leftover.isEmpty()) break;
+        }
         check.accept(leftover.isEmpty(), "no Chromium processes left after the helper died (" + leftover + ")");
         check.accept(TwoClients.click(ctx, "Restart"), "Restart clicked");
         check.accept(waitFor(() -> engine().ready(), 600), "helper restarted");

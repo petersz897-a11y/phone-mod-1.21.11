@@ -357,7 +357,7 @@ public final class BrowserEngine {
         boolean anyLive = tabs.values().stream().anyMatch(t -> t.live);
         if (state == State.READY && anyLive && lastDrawn > 0 && now - lastDrawn > suspendMillis) suspendAll();
         if (state == State.READY && !anyLive && now - lastUse > idleStopMillis) stop();
-        if (process != null && now - lastSnapshot > 2000) { // remember Chromium's processes, to clean up after a helper crash
+        if (process != null && now - lastSnapshot > 500) { // remember Chromium's processes, to clean up after a helper crash
             lastSnapshot = now;
             helpers.clear();
             helpers.addAll(process.descendants().toList());
