@@ -294,7 +294,7 @@ public final class RecordingStudioApp extends PhoneApp {
         from.addAll(devs);
         y = cycle(ui, x, y, w, "From", s.gameAudioDevice.isEmpty() ? "this game only" : s.gameAudioDevice.equals("*") ? "everything you hear" : s.gameAudioDevice,
                 () -> { s.gameAudioDevice = next(from.toArray(String[]::new), s.gameAudioDevice); save(); });
-        if (s.gameAudio && s.gameAudioDevice.length() <= 1) y += ui.wrapped((s.gameAudioDevice.isEmpty() ? "Other programs are not recorded. " : "Records every program: music, other voice chats, notifications. ")
+        if (s.gameAudio && s.gameAudioDevice.length() <= 1) y += ui.wrapped((s.gameAudioDevice.isEmpty() ? "Other programs and web pages in the phone's browser are not recorded. " : "Records every program: music, other voice chats, notifications. ")
                 + "In a call, the voices are part of this sound: they are recorded once, only with everyone's OK and \"Call audio\" on; otherwise this track stays silent. "
                 + "Voices from a voice chat mod are in it too: ask those players first.", x, y, w, t.muted()) + 2;
         ui.toggle(new Rect(x, y, w, 16), "Microphone", s.micAudio, () -> { s.micAudio = !s.micAudio; save(); });

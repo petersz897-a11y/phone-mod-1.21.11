@@ -223,8 +223,8 @@ final class BrowserCheck {
         String audio = eval("window.audioState");
         log.accept("Web Audio after the click: " + audio + " (a 440 Hz beep played through the speakers)");
         check.accept(audio != null && audio.contains("running"), "audio context runs after a real click");
-        eval("{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();g.gain.value=0.03;o.frequency.value=" + GameSoundCheck.TONE + ";o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+4)}1");
-        log.accept("RECORDING " + GameSoundCheck.webSound(ctx, engine().hostPid()));
+        String played = eval("(()=>{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();g.gain.value=0.03;o.frequency.value=" + GameSoundCheck.TONE + ";o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+4);return a.state})()");
+        GameSoundCheck.webSound(ctx, engine().hostPid(), played, check, log);
 
         // keyboard + Unicode into the input at page (20..320, 130..170)
         clickPage(150, 150);

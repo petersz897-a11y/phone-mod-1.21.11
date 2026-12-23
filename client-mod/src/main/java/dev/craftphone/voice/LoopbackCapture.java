@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * What Windows is playing, as 48 kHz stereo: either everything on an output device (WASAPI loopback) or only one
- * process and its children (process loopback, Windows 10 2004+). Windows converts sample rate and channels.
+ * process and its direct children, not their children (measured; process loopback, Windows 10 2004+). Windows converts sample rate and channels.
  * Plain COM calls through the JNA that ships with Minecraft. One daemon thread owns all native objects; it reopens by
  * itself when the default device changes, the device is unplugged, or another app releases exclusive mode.
  */
@@ -67,7 +67,7 @@ public final class LoopbackCapture implements AutoCloseable {
     /** Everything the output device plays; {@code name} null or empty follows the Windows default. */
     public static LoopbackCapture device(String name, Sink sink) { return new LoopbackCapture(-1, name, sink); }
 
-    /** Only what this process and its children play. */
+    /** Only what this process and its direct children play: not the phone's browser, whose sound comes from a grandchild. */
     public static LoopbackCapture process(long pid, Sink sink) { return new LoopbackCapture(pid, null, sink); }
 
     public static boolean supported() { return System.getProperty("os.name", "").startsWith("Windows") && Native.POINTER_SIZE == 8; }

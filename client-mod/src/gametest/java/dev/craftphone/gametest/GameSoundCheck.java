@@ -78,7 +78,7 @@ final class GameSoundCheck {
     }
 
     /** A web page plays the tone meanwhile: which captures hear it. Chromium plays it from a process below its helper. */
-    static String webSound(ClientGameTestContext ctx, long helper) {
+    static void webSound(ClientGameTestContext ctx, long helper, String state, BiConsumer<Boolean, String> check, Consumer<String> log) {
         long zero = System.nanoTime();
         Placed game = new Placed(zero), host = new Placed(zero), device = new Placed(zero);
         try (LoopbackCapture a = LoopbackCapture.process(ProcessHandle.current().pid(), game::write);
@@ -86,8 +86,10 @@ final class GameSoundCheck {
             ctx.waitTicks(50);
         }
         int from = RATE / 2, to = RATE * 2;
-        return String.format(Locale.ROOT, "web page tone above its surroundings: this game only %.1f dB, browser helper only %.1f dB, whole device %.1f dB",
-                tone(game.pcm, from, to), tone(host.pcm, from, to), tone(device.pcm, from, to));
+        double all = tone(device.pcm, from, to);
+        log.accept(String.format(Locale.ROOT, "RECORDING web page tone (audio %s) above its surroundings: this game only %.1f dB, browser helper only %.1f dB, whole device %.1f dB",
+                state, tone(game.pcm, from, to), tone(host.pcm, from, to), all));
+        check.accept(all > 20, "the web page's tone really played (or the line above says nothing)");
     }
 
     void verify(Path ffmpeg, Path file, BiConsumer<Boolean, String> check, Consumer<String> log) throws Exception {
@@ -154,7 +156,7 @@ final class GameSoundCheck {
                 line.start();
                 byte[] b = new byte[960];
                 for (int i = 0; i < RATE * 30; ) {
-                    for (int k = 0; k < b.length; k += 2, i++) { int v = (int) (Math.sin(2 * Math.PI * TONE * i / RATE) * 700); b[k] = (byte) v; b[k + 1] = (byte) (v >> 8); }
+                    for (int k = 0; k < b.length; k += 2, i++) { int v = (int) (Math.sin(2 * Math.PI * TONE * i / RATE) * 1400); b[k] = (byte) v; b[k + 1] = (byte) (v >> 8); }
                     line.write(b, 0, b.length);
                 }
             }
