@@ -242,6 +242,16 @@ final class BrowserCheck {
                 "one Backspace deletes the whole emoji (" + afterBack + ")");
         ctx.takeScreenshot("browser-02-typed");
 
+        // fast mixed typing: every character must arrive in order (emoji once took a faster way in and overtook letters)
+        eval("(document.getElementById('inp').value='')");
+        StringBuilder want = new StringBuilder();
+        for (int i = 0; i < 40; i++) for (int cp : new int[]{'a' + i % 26, 0x65E5, 0x1F389, '0' + i % 10, 0x1F600}) {
+            ctx.getInput().typeChar(cp);
+            want.appendCodePoint(cp);
+        }
+        String[] mixed = new String[1];
+        check.accept(waitForValue(want.toString(), mixed), "200 characters typed fast, letters and emoji mixed, arrive in order (" + (want.toString().equals(mixed[0]) ? "all" : mixed[0]) + ")");
+
         // drag to select text in the paragraph at page y ~ 215
         double[] a = pageToWindow(22, 222), b = pageToWindow(300, 222);
         ctx.getInput().setCursorPos(a[0], a[1]);
@@ -430,7 +440,7 @@ final class BrowserCheck {
         openBrowser(BASE + "/");
         check.accept(waitFor(() -> engine().state() == BrowserEngine.State.FAILED, 400), "tampered Chromium package rejected: " + ctx.computeOnClient(c -> engine().error()));
         check.accept(ctx.computeOnClient(c -> engine().error()).contains("SHA-256"), "the error names the SHA-256 check");
-        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("Open in system browser") != null, 40), "and the system browser is offered");
+        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("System browser") != null, 40), "and the system browser is offered");
         check.accept(!Files.exists(partial) && !Files.exists(dir.resolve("install.lock")), "the tampered file was deleted and nothing was unpacked");
         ctx.waitTicks(3);
         ctx.takeScreenshot("browser-00-tampered-package");
@@ -524,11 +534,20 @@ final class BrowserCheck {
         check.accept(TwoClients.click(ctx, "Cancel"), "download card dismissed");
     }
 
+    private boolean waitForValue(String want, String[] got) {
+        for (int i = 0; i < 20; i++) {
+            got[0] = com.google.gson.JsonParser.parseString(eval("document.getElementById('inp').value")).getAsJsonObject().get("ok").getAsString();
+            if (want.equals(got[0])) return true;
+            ctx.waitTicks(5);
+        }
+        return false;
+    }
+
     /** Sign-in pages keep an "Open in system browser" button in view. */
     private void signInHint() {
         ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/login"));
         loaded("Sign in", 300, "sign-in test page loaded");
-        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("Open in system browser") != null, 100), "sign-in page shows the system-browser button");
+        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("System browser") != null, 100), "sign-in page shows the system-browser button");
         ctx.takeScreenshot("browser-04b-sign-in-hint");
     }
 
@@ -576,7 +595,7 @@ final class BrowserCheck {
         check.accept(waitFor(() -> engine().state() == BrowserEngine.State.FAILED, 600), "broken Chromium install fails cleanly: " + ctx.computeOnClient(c -> engine().error()));
         ctx.waitTicks(5);
         ctx.takeScreenshot("browser-12-start-failure");
-        check.accept(ctx.computeOnClient(c -> dev.craftphone.ui.Ui.lastButton("Open in system browser") != null), "failure screen offers the system browser");
+        check.accept(ctx.computeOnClient(c -> dev.craftphone.ui.Ui.lastButton("System browser") != null), "failure screen offers the system browser");
         check.accept(ctx.computeOnClient(c -> !BrowserApp.embeddedEnabled()), "other apps fall back to the system browser while Chromium can't start");
         ctx.runOnClient(c -> { BrowserEngine.overrideInstallDir(null); engine().stop(); PhoneOS.get().closeApp("browser"); BrowserApp.store().get().embedded = false; });
         try (var files = Files.list(broken)) { for (Path f : files.toList()) Files.deleteIfExists(f); }

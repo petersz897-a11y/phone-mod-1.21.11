@@ -204,8 +204,8 @@ public final class BrowserUi implements BrowserEngine.Listener {
         if (t != null && t.signIn && t.crashed == null && t.error == null) { // keep the safer way in sight on sign-in pages
             Rect strip = new Rect(pageRect.x(), pageRect.bottom() - 30, pageRect.w(), 30);
             Gfx.round(ui.ctx, strip, 0, Theme.alpha(th.card(), 0xF2));
-            ui.text(ui.trim("Signing in? Safer in your browser:", strip.w() - 8), strip.x() + 4, strip.y() + 3, th.text());
-            ui.button(new Rect(strip.x() + 4, strip.y() + 14, strip.w() - 8, 14), "Open in system browser", true, this::openExternally);
+            ui.text(ui.trim("Safer sign-in:", strip.w() - 8), strip.x() + 4, strip.y() + 3, th.text());
+            ui.button(new Rect(strip.x() + 4, strip.y() + 14, strip.w() - 8, 14), "System browser", true, this::openExternally);
         }
 
         // bottom toolbar
@@ -232,7 +232,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
     private boolean drawState(Ui ui, Rect r, WebTab t) {
         if (engine.state() == BrowserEngine.State.FAILED && engine.protectionFailed()) { drawProtectionFailed(ui, r); return true; }
         switch (engine.state()) {
-            case FAILED -> { message(ui, r, "Browser can't start", friendly(engine.error()), "Retry", engine::start, this::openExternally); return true; }
+            case FAILED -> { message(ui, r, "Can't start", friendly(engine.error()), "Retry", engine::start, this::openExternally); return true; }
             case CRASHED -> { message(ui, r, "Browser stopped", engine.error(), "Restart", engine::start, this::openExternally); return true; }
             default -> {}
         }
@@ -271,7 +271,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
     /** A short reason for the phone screen; the full error is in the log and host.log. */
     private static String friendly(String error) {
         if (error == null) return null;
-        if (error.contains("SHA-256")) return "The Chromium download didn't match its pinned SHA-256 checksum, so it was deleted. Nothing was installed.";
+        if (error.contains("SHA-256")) return "The Chromium download was damaged or changed, so it was deleted.";
         if (error.contains("UnsatisfiedLinkError")) return "Chromium's files couldn't be loaded (missing, damaged or blocked by antivirus).";
         if (error.contains("IOException") || error.contains("UnknownHost")) return "Chromium couldn't be downloaded. Check the connection.";
         return error.length() > 90 ? error.substring(0, 90) + "..." : error;
@@ -289,7 +289,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
         ui.ctx.disableScissor();
         int by = buttons;
         if (action != null) { ui.button(new Rect(r.x() + 12, by, r.w() - 24, 15), action, true, onAction); by += 19; }
-        if (external != null) ui.button(new Rect(r.x() + 12, by, r.w() - 24, 15), "Open in system browser", external);
+        if (external != null) ui.button(new Rect(r.x() + 4, by, r.w() - 8, 15), "System browser", external);
     }
 
     private void drawPanel(Ui ui, Rect r) {
@@ -312,7 +312,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
                     ui.button(new Rect(x + half + 4, y, half, 14), "Zoom +", () -> engine.zoom(t, Math.min(4, t.zoom + 0.5)));
                     y += 17;
                 }
-                y = item(ui, x, y, w, "Open in system browser", this::openExternally);
+                y = item(ui, x, y, w, "System browser", this::openExternally);
                 y = item(ui, x, y, w, "Search: " + BrowserApp.engineName(BrowserApp.store().get().engine), app::nextEngine);
                 y = item(ui, x, y, w, "Close all tabs", () -> { engine.closeAll(); panel = Panel.NONE; });
                 item(ui, x, y, w, "Use system browser instead", () -> { panel = Panel.NONE; app.setEmbedded(false); });

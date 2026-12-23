@@ -271,3 +271,6 @@ it is not an uncapped benchmark, and in-world FPS with a page open was not measu
   visible breaks, but its cause was not found.
 - Downloads: "complete" is inferred (see Protection 4); a download that stops for another reason while its final file
   exists would also count as complete.
+
+## Integration review (2026-12-23)
+Fixed after the hardening: `icacls /T` followed a junction that a hacked page could plant in the downloads folder and unlocked files behind it (`WinSecurityTest` fails on the old code); a swapped temp folder is refused; malformed helper events cannot crash the game; private-tab downloads carry no address; helper jars are compared by content, not size; emoji typed quickly overtook letters (now `Input.insertText`; the game test types 200 mixed characters). Full game test before the emoji and wording changes: 352 of 352 with `-PbrowserTest`. After them: 77 of 77 browser checks, 126 unit tests (1 skipped).

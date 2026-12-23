@@ -231,9 +231,11 @@ public final class BrowserHost {
         long now = System.currentTimeMillis();
         if (type.equals("char")) {
             int cp = c.get("c").getAsInt();
-            if (Character.isSupplementaryCodePoint(cp)) { // JCEF's key path mangles surrogate pairs (emoji): insert as text instead
-                CefFrame f = b.getFocusedFrame() != null ? b.getFocusedFrame() : b.getMainFrame();
-                f.executeJavaScript("document.execCommand('insertText',false,'" + jsEscape(new String(Character.toChars(cp))) + "')", "craftphone://input", 1);
+            if (Character.isSupplementaryCodePoint(cp)) {
+                // JCEF's key path mangles surrogate pairs (emoji). Chromium's own text input queues with the keys, so the order
+                // stays right (JavaScript insertion overtook letters). jsEscape's \\u escapes are valid JSON for these characters.
+                b.getDevToolsClient().executeDevToolsMethod("Input.insertText", "{\"text\":\"" + jsEscape(new String(Character.toChars(cp))) + "\"}")
+                        .exceptionally(t -> { System.err.println("[host] emoji input failed: " + t); return null; });
                 return;
             }
             b.key(new KeyEvent(b.component(), KeyEvent.KEY_TYPED, now, mods, KeyEvent.VK_UNDEFINED, (char) cp));
