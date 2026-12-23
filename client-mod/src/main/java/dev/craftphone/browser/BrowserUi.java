@@ -26,7 +26,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
     private enum Panel { NONE, MENU, TABS, BOOKMARKS, HISTORY, DOWNLOADS }
 
     public static final class Download { public String name, url; public int pct; public String state = "progress"; public Path path; public boolean marked; }
-    private record Ask(int id, String name, long size, String url) {}
+    private record Ask(int id, String name, long size, String url, boolean priv) {}
 
     private final BrowserEngine engine = BrowserEngine.get();
     private final BrowserApp app;
@@ -104,7 +104,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
                 Download d = new Download();
                 d.name = target.getFileName().toString();
                 d.path = target;
-                d.url = ask.url();
+                d.url = ask.priv() ? "" : ask.url(); // the address is stored next to the file: not for private tabs
                 downloads.put(ask.id(), d);
             }
         }
@@ -138,7 +138,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
                 if (on && !(c.currentScreen instanceof BrowserFullScreen)) c.setScreen(new BrowserFullScreen(c.currentScreen));
                 else if (!on && c.currentScreen instanceof BrowserFullScreen f) f.close();
             }
-            case "download-ask" -> ask = new Ask(e.get("id").getAsInt(), e.get("name").getAsString(), e.get("size").getAsLong(), e.get("url").getAsString());
+            case "download-ask" -> ask = new Ask(e.get("id").getAsInt(), e.get("name").getAsString(), e.get("size").getAsLong(), e.get("url").getAsString(), tab != null && tab.privateTab);
             case "download" -> {
                 Download d = downloads.get(e.get("id").getAsInt());
                 if (!"progress".equals(e.get("state").getAsString()))

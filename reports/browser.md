@@ -70,7 +70,7 @@ PageView: DrawContext.drawTexture         <--stdout JSON lines--  events (url/ti
 - Before Chromium is loaded, the helper JVM lowers its **own** token to Low integrity (`OpenProcessToken`
   TOKEN_ADJUST_DEFAULT|TOKEN_QUERY, `SetTokenInformation(TokenIntegrityLevel, S-1-16-4096)`, through Minecraft's own
   JNA jar on the helper's class path; `LowIntegrity.java`). Every Chromium process inherits it.
-- Only these folders get a Low label (`icacls <dir> /setintegritylevel (OI)(CI)L /T`): the per-game work folder
+- Only these folders get a Low label (`icacls <dir> /setintegritylevel (OI)(CI)L`, deliberately without `/T`, which follows junctions a hacked page could plant): the per-game work folder
   `%LOCALAPPDATA%\CraftPhone\browser\run-<hash>` (profile/cache, the helper's TEMP/TMP, the shared frame file, cef.log)
   and `<game>\craftphone\downloads`. Never the game folder, `LOCALAPPDATA` or `CraftPhone\browser` itself.
 - The Chromium installation stays Medium (read-only for the Low processes). The first download and unpack happen at

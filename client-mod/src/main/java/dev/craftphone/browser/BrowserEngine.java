@@ -194,6 +194,9 @@ public final class BrowserEngine {
                 try { WinSecurity.labelLow(workDir()); WinSecurity.labelLow(downloadsDir()); }
                 catch (IOException e) { failProtection("Couldn't prepare the browser's folders: " + e.getMessage()); return; }
             }
+            // The browser may write in its work folder, so it could have swapped tmp for a link to somewhere we may write.
+            if (!tempDir().toRealPath().equals(workDir().toRealPath().resolve("tmp")))
+                throw new IOException("The browser's temporary folder is a link. Delete " + workDir() + " and try again.");
             Path frameFile = mapFrame();
             List<String> cmd = new ArrayList<>(List.of(javaCmd(), "-Xmx192m", "-XX:+UseSerialGC", "-XX:-UsePerfData", "-Djava.awt.headless=true",
                     "-Djava.io.tmpdir=" + tempDir().toAbsolutePath(),
@@ -309,7 +312,7 @@ public final class BrowserEngine {
         try (Stream<Path> files = Files.list(src)) {
             for (Path f : files.toList()) {
                 Path dst = hostDir.resolve(f.getFileName().toString());
-                if (!Files.exists(dst) || Files.size(dst) != Files.size(f)) Files.copy(f, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                if (!Files.exists(dst) || Files.mismatch(dst, f) >= 0) Files.copy(f, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
         }
     }
@@ -352,7 +355,10 @@ public final class BrowserEngine {
     /** Called every client tick: applies helper events, releases idle resources, notices crashes. */
     public void tick() {
         JsonObject e;
-        while ((e = inbox.poll()) != null) handle(e);
+        while ((e = inbox.poll()) != null) {
+            try { handle(e); } // the helper is not trusted: a malformed event must not take Minecraft down
+            catch (RuntimeException bad) { LOG.warn("[CraftPhone] Ignored a bad browser event: {}", bad.toString()); }
+        }
         long now = System.currentTimeMillis();
         boolean anyLive = tabs.values().stream().anyMatch(t -> t.live);
         if (state == State.READY && anyLive && lastDrawn > 0 && now - lastDrawn > suspendMillis) suspendAll();

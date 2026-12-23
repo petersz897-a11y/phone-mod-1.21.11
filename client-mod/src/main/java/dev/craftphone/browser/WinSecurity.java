@@ -59,10 +59,12 @@ public final class WinSecurity {
     /**
      * Gives one folder (and everything in it) a Low integrity label so the Low helper may write there. Only ever
      * called on folders the browser owns, never on a parent like the game folder or LOCALAPPDATA.
+     * Never add /T: icacls would follow a junction that a hacked page left in the folder and unlock the files behind
+     * it. Windows passes the inheritable label on to what is really inside by itself.
      */
     public static void labelLow(Path dir) throws IOException {
         Files.createDirectories(dir);
-        Process p = new ProcessBuilder("icacls", dir.toAbsolutePath().toString(), "/setintegritylevel", "(OI)(CI)L", "/T", "/C", "/Q")
+        Process p = new ProcessBuilder("icacls", dir.toAbsolutePath().toString(), "/setintegritylevel", "(OI)(CI)L", "/Q")
                 .redirectErrorStream(true).start();
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         try {
