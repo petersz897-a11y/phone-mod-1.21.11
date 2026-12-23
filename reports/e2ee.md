@@ -12,7 +12,7 @@ The server delivers ciphertext and public keys and cannot read either. Branch `s
 | Video | yes | WebRTC mesh (DTLS-SRTP); its fingerprints are sealed and signed with keys from the chat's MLS group |
 | Call audio in a Simple Voice Chat group | **no** | goes over the Minecraft server; the call screen says "Sound is not end-to-end encrypted (Simple Voice Chat)" |
 | Messages from before the encryption | **no** | stay readable in the database, marked "Not encrypted" in the chat |
-| Who, when, how long, how often, message sizes, members, devices, calls, reactions to read state, which message is a reply/edit/delete | **no** | metadata the server needs or can observe |
+| Who, when, how long, how often, message sizes, members, devices, calls, read state, which message is a reply/edit/delete | **no** | metadata the server needs or can observe |
 | Gift messages, profile, status, group names, reports | **no** | outside this work |
 
 On the device: keys and readable history are in AES-256-GCM files under `config/craftphone/e2ee/`; the file key is random and
@@ -83,6 +83,8 @@ audit. All serious findings assume a hostile server.
 | 3 | `3eaa632` | High and critical findings closed. Four medium gaps in the new member check and the ringing screen |
 | 4 | `f8977d1` | **Approved**: no critical or high finding open, the four medium ones fixed |
 
+Changed after round 4 and not reviewed: the merge of main, the wrapping of the caller line, clearing an old error when a call rings, and test code.
+
 The attacks on the encryption engine are reproduced in `HostileServerTest` (19 tests), those on calls in `LiveCallCheck`. In round 1,
 11 of 12 attack tests failed on the old code (the twelfth was itself wrong at first). For the last five fixes, each was taken
 out on purpose and a test failed every time.
@@ -99,12 +101,39 @@ out on purpose and a test failed every time.
 | low | Two suspected points were judged impractical, not tested: reuse of a handshake key when the server forces retries (only the 4-byte MLS reuse guard protects then), and replay of video signals within one epoch. |
 
 ## Test results
-Not final yet: the runs on the final code are still to be done.
+On commit `98382b5` (main `90acb4a` with the in-phone browser merged in), Windows 11, 23 December 2026:
+
+| Run | Result |
+|---|---|
+| Backend unit and integration tests | 50 run, 0 skipped, 0 failed. 16 are about encryption: 7 on H2, the same 7 on PostgreSQL 17, 2 for the upgrade |
+| Client unit tests | 191 run, 1 skipped, 0 failed. 65 are about encryption, 19 of them a hostile server |
+| Full game test, two clients, `-PnoWebcam` | 462 checks passed, 7 min 22 s; real webcams reported as not verified, on purpose |
+| Two clients with Simple Voice Chat | 213 checks passed. In a voice chat group the call screen says the sound is not end-to-end encrypted |
+| `restart-test.sh`, backend killed during a call | 424 checks passed. Same call, encrypted again, new random key id |
+| Upgrade, real V4 and V5 backend jars, H2 | 8 of 8 checks passed (run before the last merge; the backend code has not changed since) |
+
+- **What the server saw** (full run): no message text and no key in its traffic, database, log or in A's game folder. Every audio
+  packet it relayed had an SFrame header, and the test tone could not be heard in any of them. The only exceptions were the 10 plain packets that
+  the test plants on purpose; they were found, and the phone refused them.
+- **Nonces:** no key id was used on two connections and no pair of key id and counter came twice (full and restart run).
+- **Restart:** the sound was back about 8 seconds after the backend was ready, in three runs. The clients retry at growing intervals.
+- **Recording consent with encryption on:** a call starting stops a running recording; recording in a call asks first; "declined" means no
+  recording; withdrawn consent stops it.
+- **Upgrade:** one migration, sessions stay valid, all 43 messages read back the same and are marked as not encrypted, unread counts,
+  replies, edits and deletions unchanged. The old chat then becomes encrypted and refuses plain text.
+
+Two test problems came up on the way. The tone search once raised a false alarm: it read one public key id byte as the start of an Opus packet.
+The same recording with its encrypted bytes replaced by random ones gave the same alarm in 60 of 60 simulations. The check now demands an
+SFrame header on every packet and searches the encrypted part: no false alarm in 200 random recordings, and four deliberate leaks are all
+caught, also one plain packet in 200. The folder scan once missed a file
+that the phone was renaming; it now reads the renamed file.
+
+The in-phone browser's own checks (`-PbrowserTest`) were not run here, because they download Chromium.
 
 Run them: `gradlew test` in `backend` and `client-mod`; `client-mod/e2ee-test.sh <empty work dir> [-PnoWebcam] [-PskipVideo]
 [-PgametestOnly=live] [-PwithSvc]` after `gradlew bootJar` in `backend`. It puts a recorder between two real Minecraft clients
-and the backend, then searches the recording, database, server log and A's game folder for the message texts and for 200 forms
-of the real keys. Every search also has to find a text that really is there.
+and the backend, then searches the recording, database, server log and A's game folder for about 200 patterns: the message texts and
+the real keys in several encodings. Every search also has to find a text that really is there.
 
 ## Limits
 **Security**
