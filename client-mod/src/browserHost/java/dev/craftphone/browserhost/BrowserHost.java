@@ -65,6 +65,7 @@ public final class BrowserHost {
     private final Map<Integer, CefDownloadItemCallback> runningDownloads = new ConcurrentHashMap<>();
     private final Set<Integer> rejectedDownloads = ConcurrentHashMap.newKeySet();
     private final Map<Integer, Integer> lastPercent = new ConcurrentHashMap<>();
+    private final Map<Integer, String> downloadPaths = new ConcurrentHashMap<>();
     private final Path downloads;
     private final FrameSink frames;
     private volatile int visible = -1;
@@ -393,17 +394,33 @@ public final class BrowserHost {
                 return true;
             }
             @Override public void onDownloadUpdated(CefBrowser b, CefDownloadItem item, CefDownloadItemCallback cb) {
-                int id = item.getId();
-                if (rejectedDownloads.contains(id)) { cb.cancel(); }
-                if (item.isInProgress()) runningDownloads.put(id, cb); else runningDownloads.remove(id);
-                String state = item.isComplete() ? "complete" : item.isCanceled() ? "canceled" : "progress";
-                int pct = item.getPercentComplete();
-                Integer last = lastPercent.put(id, pct);
-                if (state.equals("progress") && last != null && last == pct) return; // throttle: one event per percent
-                emit(ev("download").put("id", id).put("state", state).put("pct", pct).put("received", item.getReceivedBytes())
-                        .put("total", item.getTotalBytes()).put("path", String.valueOf(item.getFullPath())));
+                try { downloadUpdated(item, cb); }
+                catch (Throwable t) { System.err.println("[host] download update failed: " + t); t.printStackTrace(); System.err.flush(); }
             }
         });
+    }
+
+    /**
+     * JCEF 152 never reports a finished download as complete: the last update has inProgress=false, complete=false and
+     * zeroed sizes (seen in our logs). So a download counts as complete when it stops without being cancelled and the
+     * file is at the path CEF reported while it ran.
+     */
+    private void downloadUpdated(CefDownloadItem item, CefDownloadItemCallback cb) {
+        int id = item.getId();
+        if (rejectedDownloads.contains(id)) cb.cancel();
+        if (item.isInProgress()) runningDownloads.put(id, cb); else runningDownloads.remove(id);
+        String path = item.getFullPath();
+        if (path != null && !path.isEmpty()) downloadPaths.put(id, path);
+        String known = downloadPaths.get(id);
+        boolean finished = item.isComplete() || (!item.isInProgress() && !item.isCanceled() && !rejectedDownloads.contains(id)
+                && known != null && java.nio.file.Files.isRegularFile(Path.of(known)));
+        String state = finished ? "complete" : item.isCanceled() || (!item.isInProgress() && !finished) ? "canceled" : "progress";
+        int pct = finished ? 100 : item.getPercentComplete();
+        Integer last = lastPercent.put(id, pct);
+        if (state.equals("progress") && last != null && last == pct) return; // throttle: one event per percent
+        if (!state.equals("progress")) downloadPaths.remove(id);
+        emit(ev("download").put("id", id).put("state", state).put("pct", pct).put("received", item.getReceivedBytes())
+                .put("total", item.getTotalBytes()).put("path", known == null ? "" : known));
     }
 
     // ---- output ----

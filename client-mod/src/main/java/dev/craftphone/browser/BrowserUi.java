@@ -141,6 +141,8 @@ public final class BrowserUi implements BrowserEngine.Listener {
             case "download-ask" -> ask = new Ask(e.get("id").getAsInt(), e.get("name").getAsString(), e.get("size").getAsLong(), e.get("url").getAsString());
             case "download" -> {
                 Download d = downloads.get(e.get("id").getAsInt());
+                if (!"progress".equals(e.get("state").getAsString()))
+                    org.slf4j.LoggerFactory.getLogger("CraftPhone").info("[CraftPhone] Download {} {}", e.get("id"), e.get("state"));
                 if (d == null) return;
                 d.pct = e.get("pct").getAsInt();
                 d.state = e.get("state").getAsString();
