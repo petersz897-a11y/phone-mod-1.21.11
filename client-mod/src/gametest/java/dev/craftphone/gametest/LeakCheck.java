@@ -106,7 +106,7 @@ final class LeakCheck {
         return false;
     }
 
-    /** Plays the relay's packets the way a curious server would: as Opus, with any number of header bytes skipped. */
+    /** Plays the relay's packets the way a curious server would: as Opus, from the start and from every place after the public SFrame header. */
     void listenAtTheRelay(Path wire) throws Exception {
         List<byte[]> plain = new ArrayList<>();
         OpusEncoder enc = new OpusEncoder(48000, 1, OpusApplication.OPUS_APPLICATION_VOIP);
@@ -115,7 +115,7 @@ final class LeakCheck {
         for (int f = 0; f < 100; f++) plain.add(Arrays.copyOf(out, enc.encode(LiveCallCheck.tone(f, 440), 0, AudioEngine.FRAME, out, 0, out.length)));
         double heard = tone(plain, 0);
         check.accept(heard > 0.5, "relay: the test ear hears the tone in unencrypted Opus (" + percent(heard) + ")");
-        int packets = 0, streams = 0, planted = 0;
+        int packets = 0, streams = 0, planted = 0, bare = 0;
         double loudest = 0, noise = 0;
         java.util.Random random = new java.util.Random(1);
         for (Path f : files(wire)) {
@@ -124,16 +124,28 @@ final class LeakCheck {
             int all = frames.size();
             frames.removeIf(p -> PLANTED.stream().anyMatch(x -> Arrays.equals(x, p)));
             planted += all - frames.size();
+            bare += (int) frames.stream().filter(p -> headerLength(p) < 0).count();
+            frames.removeIf(p -> headerLength(p) < 0);
             if (frames.size() < 20) continue;
             streams++;
             packets += frames.size();
             frames = frames.subList(0, Math.min(MAX_FRAMES, frames.size()));
-            List<byte[]> meaningless = frames.stream().map(p -> { byte[] b = new byte[p.length]; random.nextBytes(b); return b; }).toList();
-            for (int skip = 0; skip <= HEADERS; skip++) { loudest = Math.max(loudest, tone(frames, skip)); noise = Math.max(noise, tone(meaningless, skip)); }
+            loudest = Math.max(loudest, tone(frames, 0));
+            // Not from inside the header: a constant key id byte read as an Opus header sounds up to 80% like the tone by chance.
+            List<byte[]> sealed = frames.stream().map(p -> Arrays.copyOfRange(p, headerLength(p), p.length)).toList();
+            List<byte[]> meaningless = sealed.stream().map(p -> { byte[] b = new byte[p.length]; random.nextBytes(b); return b; }).toList();
+            for (int skip = 0; skip <= HEADERS; skip++) { loudest = Math.max(loudest, tone(sealed, skip)); noise = Math.max(noise, tone(meaningless, skip)); }
         }
+        check.accept(bare == 0, "relay: every other packet has an SFrame header with a random key id (" + bare + " without)");
         check.accept(streams >= 4 && packets > 400, "relay: recorded " + packets + " audio packets in " + streams + " streams");
         check.accept(!PLANTED.isEmpty() && planted == 2 * PLANTED.size() && tone(PLANTED, 0) > 0.5, "relay: the unencrypted packets planted by the test are found and audible in the recording (" + planted + ")");
         check.accept(loudest < 0.5, "relay: the tone can't be heard in what the server relays (at most " + percent(loudest) + "; random bytes give up to " + percent(noise) + ")");
+    }
+
+    /** Length of an SFrame header with a long (random) key id as our calls use it, or -1: the test's Opus never starts like that. */
+    private static int headerLength(byte[] p) {
+        int key = (p[0] & 0xFF) >> 4, counter = p[0] & 15, length = 1 + key - 7 + Math.max(0, counter - 7);
+        return key >= 12 && p.length > length ? length : -1;
     }
 
     private static String percent(double d) { return Math.round(d * 100) + "% of the sound"; }
@@ -150,21 +162,25 @@ final class LeakCheck {
         return out;
     }
 
-    /** The share of the decoded sound that is the 440 or 660 Hz test tone. */
+    /** The share of the decoded sound that is the 440 or 660 Hz test tone; 0 unless a quarter of the packets have it, so a few loud chance hits don't count. */
     private static double tone(List<byte[]> packets, int skip) throws Exception {
         OpusDecoder dec = new OpusDecoder(48000, 1);
         short[] pcm = new short[5760];
         double total = 0, tones = 0;
+        int withTone = 0;
         for (byte[] p : packets) {
             if (p.length <= skip) continue;
             int n;
             try { n = dec.decode(p, skip, p.length - skip, pcm, 0, pcm.length, false); }
             catch (Exception | AssertionError notOpus) { continue; }
             if (n <= 0) continue;
-            for (int i = 0; i < n; i++) total += pcm[i] * (double) pcm[i];
-            tones += energy(pcm, n, 440) + energy(pcm, n, 660);
+            double all = 0, tone = energy(pcm, n, 440) + energy(pcm, n, 660);
+            for (int i = 0; i < n; i++) all += pcm[i] * (double) pcm[i];
+            total += all;
+            tones += tone;
+            if (tone > all / 2) withTone++;
         }
-        return total == 0 ? 0 : tones / total;
+        return withTone * 4 < packets.size() || total == 0 ? 0 : tones / total;
     }
 
     private static double energy(short[] pcm, int n, double hz) {
