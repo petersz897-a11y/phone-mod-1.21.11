@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -192,18 +193,19 @@ public final class AudioEngine {
         NoiseGate gate = new NoiseGate();
         while (running) {
             boolean got;
+            long arrived;
             if (testSource != null) {
                 got = testSource.read(pcm);
                 sleepFrame();
+                arrived = System.nanoTime();
             } else if (mic != null) {
-                int n = 0;
-                while (running && n < FRAME_BYTES) n += mic.read(raw, n, FRAME_BYTES - n);
+                arrived = readFrame(mic, raw, () -> running);
                 for (int i = 0; i < FRAME; i++) pcm[i] = (short) ((raw[2 * i] & 0xFF) | (raw[2 * i + 1] << 8));
-                got = n == FRAME_BYTES;
+                got = arrived != 0;
             } else { sleepFrame(); continue; }
             if (!got) continue;
             Options o = options;
-            processor.process(pcm, System.nanoTime(), o.echoCancellation(), o.noiseSuppression(), o.autoGain());
+            processor.process(pcm, arrived, o.echoCancellation(), o.noiseSuppression(), o.autoGain());
             float rms = rms(pcm);
             micLevel = micLevel * 0.7f + Math.min(1f, rms * 4f) * 0.3f;
             boolean open = !options.noiseGate() || gate.open(rms);
@@ -219,6 +221,19 @@ public final class AudioEngine {
                 LOG.debug("[CraftPhone] encode/send failed: {}", e.toString());
             }
         }
+    }
+
+    /**
+     * Reads 20 ms from the microphone and returns when they arrived (0: stopped). Drivers hand over larger blocks (31 ms
+     * with a USB microphone) and a blocking read looks only every 15 ms: that jitter would shake the echo reference.
+     */
+    static long readFrame(TargetDataLine mic, byte[] raw, BooleanSupplier running) {
+        while (mic.available() < FRAME_BYTES) {
+            if (!running.getAsBoolean()) return 0;
+            LockSupport.parkNanos(1_000_000);
+        }
+        if (mic.read(raw, 0, FRAME_BYTES) < FRAME_BYTES) return 0;
+        return System.nanoTime() - mic.available() / 2 * 1_000_000_000L / RATE; // what is still waiting came after this frame
     }
 
     // ---- playback ----

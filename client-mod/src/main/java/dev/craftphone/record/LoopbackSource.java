@@ -22,7 +22,8 @@ final class LoopbackSource implements AudioSources.Source {
     private final LoopbackCapture capture;
     private final String name;
     private short[] l = new short[0], r = new short[0], inL = new short[0], inR = new short[0];
-    private long blockedAt;
+    private long blockedAt, began, frames;
+    private volatile boolean restart = true;
     private boolean blocked;
     private volatile float level;
 
@@ -54,25 +55,30 @@ final class LoopbackSource implements AudioSources.Source {
 
     @Override public int read(short[] dst, int frames) { return read(dst, frames, System.nanoTime()); }
 
-    int read(short[] dst, int frames, long now) {
-        if (l.length < frames) { l = new short[frames]; r = new short[frames]; }
-        left.read(l, frames, now);
-        right.read(r, frames, now);
+    int read(short[] dst, int n, long now) {
+        if (l.length < n) { l = new short[n]; r = new short[n]; }
+        // The recorder asks for exactly the time that passed, but on a busy PC it may ask late: count, don't look at the clock.
+        if (restart) { restart = false; began = Long.MAX_VALUE; frames = 0; }
+        frames += n;
+        long length = frames * 1_000_000_000L / AudioSources.RATE;
+        began = Math.min(began, now - length);
+        left.read(l, n, began + length);
+        right.read(r, n, began + length);
         if (!mayRecord.getAsBoolean()) { blocked = true; blockedAt = now; }
         else if (blocked && now - blockedAt > QUIET_AFTER) blocked = false;
         double sum = 0;
-        for (int i = 0; i < frames; i++) {
+        for (int i = 0; i < n; i++) {
             dst[2 * i] = blocked ? 0 : l[i];
             dst[2 * i + 1] = blocked ? 0 : r[i];
             sum += (double) dst[2 * i] * dst[2 * i];
         }
-        if (frames > 0) level = level * 0.7f + (float) Math.min(1, Math.sqrt(sum / frames) / 32768 * 4) * 0.3f;
-        return frames;
+        if (n > 0) level = level * 0.7f + (float) Math.min(1, Math.sqrt(sum / n) / 32768 * 4) * 0.3f;
+        return n;
     }
 
     @Override public String name() { return name; }
     @Override public void start() { }
-    @Override public void flush() { left.reset(); right.reset(); }
+    @Override public void flush() { restart = true; left.reset(); right.reset(); }
     @Override public float level() { return level; }
     @Override public String error() { return capture == null ? null : capture.error(); }
     @Override public void close() { if (capture != null) capture.close(); }

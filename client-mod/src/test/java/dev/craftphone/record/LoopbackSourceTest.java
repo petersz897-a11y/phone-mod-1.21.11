@@ -39,6 +39,23 @@ class LoopbackSourceTest {
         }
     }
 
+    /** The recorder asks for sound by its own clock; when the PC is busy it only gets around to it later, in larger pieces. */
+    @Test void aBusyComputerDoesNotShiftTheSound() {
+        LoopbackSource s = new LoopbackSource(() -> true);
+        short[] p = new short[960], out = new short[9600];
+        for (int ms = 10, due = 0; ms <= 4000; ms += 10) {
+            for (int i = 0; i < 480; i++) p[2 * i] = p[2 * i + 1] = (short) (ms * 48 + i - 480); // each sample tells when it was played
+            s.write(p, 480, T0 + (ms - 10) * MS);
+            if (ms > 1000 && ms < 3000 && ms % 200 != 0) continue; // reads come 200 ms late
+            for (; due < ms * 48; due += 4800) {
+                int n = Math.min(4800, ms * 48 - due);
+                s.read(out, n, T0 + ms * MS);
+                if (ms > 200) assertEquals((short) (due + n / 2 - 15 * 48), out[n], 2, "at " + ms);
+                if (n < 4800) { due += n; break; }
+            }
+        }
+    }
+
     @Test void nothingFromAPauseLeaksIn() {
         LoopbackSource s = new LoopbackSource(() -> true);
         short[] out = new short[960], quiet = new short[960];

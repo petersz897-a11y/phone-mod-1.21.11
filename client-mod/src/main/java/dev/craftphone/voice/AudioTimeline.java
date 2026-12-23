@@ -9,7 +9,9 @@ public final class AudioTimeline {
     private static final int RATE = AudioEngine.RATE, SIZE = 1 << 17, MASK = SIZE - 1; // 2.7 s
     private static final int GAP = RATE / 100;           // timestamps this close to the previous end are continuous
     private static final int JUMP = RATE / 100, JUMP_AFTER = 5; // this far off for 100 ms: move there instead of drifting
-    private static final int MEMORY = 1500;              // drift is measured over the last 30 s
+    // How far to trust what is measured, in samples (per read): one time stamp (its errors repeat, so they average out
+    // slowly; best of 100, 300 and 1000 in simulated calls), the drift expected of two sound cards (100 ppm), and its changes.
+    private static final double NOISE = 1000 * 1000, DRIFT = 0.1 * 0.1, CHANGE = 3e-4 * 3e-4;
     private static final double MAX_RATE = 1e-3;
 
     private final int lag; // how far behind "now" to read, so the newest packet has arrived
@@ -17,7 +19,8 @@ public final class AudioTimeline {
     private long written, endNanos;
     private double position = Double.NaN; // NaN: nothing played yet
     private double ideal, drift;          // where position should be, and samples gained per sample
-    private int seen, off, jumps;
+    private double pOffset, pBoth, pDrift; // how uncertain the two are (Kalman filter)
+    private int off, jumps;
 
     public AudioTimeline(int lagMs) { lag = lagMs * RATE / 1000; }
 
@@ -41,20 +44,29 @@ public final class AudioTimeline {
     public synchronized void read(short[] out, int frames, long endsAt) {
         if (written == 0) { java.util.Arrays.fill(out, 0, frames, (short) 0); return; }
         double target = written + (endsAt - endNanos) * (RATE / 1e9) - lag - frames;
-        // Straight line through the noisy targets: least squares at first, then a memory of 30 s. Following the noise
-        // instead would shake the reference by a few samples, which costs the canceller most of its depth.
+        // Straight line through the noisy targets. Following the noise, or a drift guessed from too little data, would
+        // shake the reference by a few samples, which costs the canceller most of its depth.
         ideal += frames * (1 + drift);
         double e = target - ideal;
         if (Double.isNaN(position) || Math.abs(e) > JUMP && ++off >= JUMP_AFTER) {
             if (!Double.isNaN(position)) jumps++;
             position = ideal = target;
-            drift = e = seen = off = 0;
+            drift = e = off = 0;
+            pOffset = NOISE;
+            pBoth = 0;
+            pDrift = DRIFT;
         }
         if (Math.abs(e) <= JUMP) {
             off = 0;
-            double k = Math.min(++seen, MEMORY);
-            ideal += e * (2 * (2 * k - 1) / (k * (k + 1)));
-            if (k > 1) drift += e * (6 / (k * (k + 1))) / frames;
+            pOffset += 2 * pBoth + pDrift;
+            pBoth += pDrift;
+            pDrift += CHANGE;
+            double k = pOffset / (pOffset + NOISE), kDrift = pBoth / (pOffset + NOISE);
+            ideal += k * e;
+            drift += kDrift * e / frames;
+            pDrift -= kDrift * pBoth;
+            pOffset *= 1 - k;
+            pBoth *= 1 - k;
         }
         double step = 1 + Math.max(-MAX_RATE, Math.min(MAX_RATE, drift + (ideal - position) / (RATE + frames)));
         for (int i = 0; i < frames; i++, position += step) {

@@ -15,6 +15,7 @@ class VoiceProcessor implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
     private static final int FRAME = AudioEngine.FRAME;
     private static final long FRAME_NANOS = 20_000_000;
+    private static final int SETTLED = 15; // frames until the microphone clock has seen an arrival without delay
 
     private final AudioTimeline reference = new AudioTimeline(20);
     private final AudioTimeline.Clock micClock = new AudioTimeline.Clock(), ownClock = new AudioTimeline.Clock();
@@ -25,6 +26,7 @@ class VoiceProcessor implements AutoCloseable {
     private EchoCanceller java;
     private volatile LoopbackCapture loopback;
     private boolean echo, noise, gain;
+    private int frames;
     private volatile boolean cancelling; // an echo was heard
     private volatile String canceller; // null until the first frame, or while echo cancellation is off
 
@@ -45,6 +47,7 @@ class VoiceProcessor implements AutoCloseable {
     /** Microphone thread: replaces the 20 ms frame that just arrived with the cleaned one. */
     void process(short[] pcm, long now, boolean wantEcho, boolean wantNoise, boolean wantGain) {
         long at = micClock.tick(now, FRAME_NANOS);
+        if (++frames == SETTLED) reference.reset(); // or it would glide away from the first guess (up to 10 ms off) for seconds
         if (wantEcho != echo || wantNoise != noise || wantGain != gain || webrtc == null && java == null) configure(wantEcho, wantNoise, wantGain);
         if (!echo) { if (webrtc != null && (noise || gain)) clean(pcm, ref); return; }
         reference.read(ref, FRAME, at);

@@ -88,6 +88,19 @@ class AudioTimelineTest {
         assertEquals(0, ref.jumps());
     }
 
+    /** As measured with a USB microphone: 31.25 ms at a time, handed over on a 10 ms grid; readFrame subtracts what still waits. */
+    @Test void microphoneDriversThatDeliverInBlocksDoNotLookLikeLostAudio() {
+        AudioTimeline.Clock clock = new AudioTimeline.Clock();
+        Random r = new Random(2);
+        double min = 1e9, max = -1e9;
+        for (int k = 1; k < 30_000; k++) {
+            double block = Math.ceil(k * 20 / 31.25) * 31.25, seen = Math.ceil(block / 10) * 10 + r.nextDouble() * 2;
+            double late = clock.tick(T0 + (long) ((seen - (block - k * 20)) * 1e6), 20_000_000) / 1e6 - T0 / 1e6 - k * 20;
+            if (k > 250) { min = Math.min(min, late); max = Math.max(max, late); }
+        }
+        assertTrue(max - min < 2, "the clock wanders by " + (max - min) + " ms");
+    }
+
     @Test void clockMovesOnWithin300MsWhenMicrophoneAudioWasLost() {
         AudioTimeline.Clock clock = new AudioTimeline.Clock();
         long lost = 80_000_000, got = 0;

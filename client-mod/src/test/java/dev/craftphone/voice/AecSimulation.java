@@ -12,6 +12,7 @@ final class AecSimulation {
     private static final java.util.Map<Long, float[]> ECHOES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final long T0 = 5_000_000_000L;
     private static final double CAPTURE_LATENCY = 0.040, PLAY_BUFFER = 0.080;
+    static final int MIC_BLOCK = 1500; // the driver hands over 31.25 ms at a time (measured with a USB microphone)
 
     /** The device under test. ownSound: the call frame as the speaker thread writes it (80 ms before it is heard). */
     interface Chain { void loopback(short[] mono, long startNanos); void ownSound(short[] frame, long writtenNanos); void mic(short[] frame, long arrivedNanos); }
@@ -89,7 +90,8 @@ final class AecSimulation {
                 if (t >= nearFrom && t < nearTo) v += near[(int) (j % LOOP)];
                 mic[i] = EchoCancellerTest.pcm((float) v);
             }
-            double arrives = j / (RATE * (1 + ppm * 1e-6)) + CAPTURE_LATENCY + r.nextDouble() * 0.003;
+            long delivered = (j + MIC_BLOCK - 1) / MIC_BLOCK * MIC_BLOCK; // and the driver looks every 480 samples whether a block is full
+            double micRate = RATE * (1 + ppm * 1e-6), arrives = (delivered + 479) / 480 * 480 / micRate + CAPTURE_LATENCY + r.nextDouble() * 0.002;
             for (; ownFrames * 0.02 - PLAY_BUFFER + 0.004 < arrives; ownFrames++) {
                 for (int i = 0; i < FRAME; i++) own[i] = EchoCancellerTest.pcm(call[(int) ((ownFrames * FRAME + i) % LOOP)]);
                 chain.ownSound(own, T0 + (long) ((ownFrames * 0.02 - PLAY_BUFFER + r.nextDouble() * 0.004) * 1e9));
@@ -99,7 +101,7 @@ final class AecSimulation {
                 chain.loopback(packet, T0 + packets * 10_000_000L + (long) (r.nextGaussian() * 200_000));
             }
             long t0 = System.nanoTime();
-            chain.mic(mic, T0 + (long) (arrives * 1e9));
+            chain.mic(mic, T0 + (long) ((arrives - (delivered - j) / (double) RATE) * 1e9)); // as AudioEngine.readFrame
             processNanos += System.nanoTime() - t0;
             for (int i = 0; i < FRAME; i++) {
                 outE[m] += (mic[i] / 32768.0) * (mic[i] / 32768.0);
