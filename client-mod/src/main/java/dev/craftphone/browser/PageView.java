@@ -1,0 +1,179 @@
+package dev.craftphone.browser;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.TextureFormat;
+import dev.craftphone.CraftPhoneClient;
+import dev.craftphone.render.LiveScreen;
+import dev.craftphone.ui.Rect;
+import dev.craftphone.ui.Ui;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.input.CharInput;
+import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.texture.AbstractTexture;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.util.Identifier;
+
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * Draws the visible tab's page into a rectangle through the normal GUI path (so it also appears on the held 3D phone)
+ * and turns mouse and keyboard input on that rectangle into page events. Takes the phone's keyboard focus when the
+ * page is clicked, so typing into a web page counts as typing (push-to-talk stays quiet).
+ */
+public final class PageView implements Ui.Pointer, Ui.Focusable {
+    private static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/browser_page");
+    private static PageTexture texture;
+    private static int uploadedSeq = -1;
+
+    private final BrowserEngine engine = BrowserEngine.get();
+    private Rect rect = new Rect(0, 0, 1, 1);
+    private Ui ui;
+    private boolean fullScreen, focused;
+    private int lastMoveX = -1, lastMoveY = -1, pressedButton = -1;
+
+    public PageView(boolean fullScreen) { this.fullScreen = fullScreen; }
+
+    public Rect rect() { return rect; }
+    public boolean hasFocus() { return focused; }
+
+    /** Draws the visible tab into r. Returns false when there is no frame to show yet (the caller draws a placeholder). */
+    public boolean draw(DrawContext ctx, Ui ui, Rect r) {
+        this.ui = ui;
+        this.rect = r;
+        WebTab t = engine.visible();
+        if (t == null) return false;
+        double scale = MinecraftClient.getInstance().getWindow().getScaleFactor();
+        int[] view = WebPolicy.viewSize(r.w(), r.h(), fullScreen, scale);
+        engine.ensure(t, view[0], view[1]);
+        if (ui != null) {
+            ui.onPointer(r, this);
+            if (focused && ui.focused() != this) { focused = false; engine.focus(t, false); }
+            hover(ui.mouseX, ui.mouseY);
+        }
+        if (!t.live || !upload(t)) return false;
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, TEXTURE, r.x(), r.y(), 0, 0, r.w(), r.h(),
+                texture.w, texture.h, texture.w, texture.h);
+        return true;
+    }
+
+    /** Copies a new frame from the shared file into the GPU texture. True when the texture holds this tab's page. */
+    private boolean upload(WebTab t) {
+        int seq = engine.frameSeq();
+        if (seq == 0) return false;
+        if (seq != uploadedSeq && engine.frameTab() == t.id) {
+            int w = engine.frameW(), h = engine.frameH();
+            if (w <= 0 || h <= 0 || w > WebPolicy.MAX_W || h > WebPolicy.MAX_H) return false;
+            if (texture == null || texture.w != w || texture.h != h) {
+                if (texture == null) { texture = new PageTexture(); MinecraftClient.getInstance().getTextureManager().registerTexture(TEXTURE, texture); }
+                texture.resize(w, h);
+            }
+            RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.gpu(), engine.framePixels(w, h), NativeImage.Format.RGBA, 0, 0, 0, 0, w, h);
+            uploadedSeq = seq;
+            texture.tab = t.id;
+            LiveScreen.markDirty();
+        }
+        return texture != null && texture.tab == t.id;
+    }
+
+    static void resetUpload() { uploadedSeq = -1; }
+
+    /** Whether a newer frame than the one on screen is waiting (used to refresh the held phone's screen). */
+    public static boolean frameWaiting() { return BrowserEngine.get().frameSeq() != uploadedSeq && BrowserEngine.get().visible() != null; }
+
+    private int[] page(double x, double y) {
+        WebTab t = engine.visible();
+        return WebPolicy.toPage(x, y, rect.x(), rect.y(), rect.w(), rect.h(), Math.max(1, t.viewW), Math.max(1, t.viewH));
+    }
+
+    // ---- mouse ----
+    public void press(double x, double y, int button, boolean doubled) {
+        WebTab t = engine.visible();
+        if (t == null) return;
+        if (ui != null) ui.focus(this);
+        if (!focused) { focused = true; engine.focus(t, true); }
+        int[] p = page(x, y);
+        pressedButton = button;
+        engine.mouse(t, "press", p[0], p[1], button, doubled ? 2 : 1, mods(), 0);
+    }
+
+    @Override public void press(double x, double y) { press(x, y, 0, ui != null && ui.doubleClick); }
+
+    @Override public void drag(double x, double y) {
+        WebTab t = engine.visible();
+        if (t == null || pressedButton < 0) return;
+        int[] p = page(x, y);
+        engine.mouse(t, "drag", p[0], p[1], pressedButton, 0, mods(), 0);
+    }
+
+    @Override public void release(double x, double y) {
+        WebTab t = engine.visible();
+        if (t == null || pressedButton < 0) return;
+        int[] p = page(x, y);
+        engine.mouse(t, "release", p[0], p[1], pressedButton, 1, mods(), 0);
+        pressedButton = -1;
+    }
+
+    public void hover(double x, double y) {
+        WebTab t = engine.visible();
+        if (t == null || pressedButton >= 0 || !rect.contains(x, y)) return;
+        int[] p = page(x, y);
+        if (p[0] == lastMoveX && p[1] == lastMoveY) return;
+        lastMoveX = p[0];
+        lastMoveY = p[1];
+        engine.mouse(t, "move", p[0], p[1], 0, 0, 0, 0);
+    }
+
+    /** Mouse wheel; amount is Minecraft's (positive = up). */
+    public boolean scroll(double x, double y, double amount) {
+        WebTab t = engine.visible();
+        if (t == null || !rect.contains(x, y)) return false;
+        int[] p = page(x, y);
+        engine.mouse(t, "wheel", p[0], p[1], 0, 0, mods(), amount); // same sign convention as Chromium: positive = up
+        return true;
+    }
+
+    // ---- keyboard ----
+    @Override public boolean keyPressed(KeyInput input, Supplier<String> clipboardGet, Consumer<String> clipboardSet) {
+        WebTab t = engine.visible();
+        if (t != null) engine.key(t, input.key(), input.scancode(), input.modifiers());
+        return true; // everything goes to the page while it has focus
+    }
+
+    @Override public boolean charTyped(CharInput input) {
+        WebTab t = engine.visible();
+        if (t != null) engine.chr(t, input.codepoint(), input.modifiers());
+        return true;
+    }
+
+    public void blur() {
+        WebTab t = engine.visible();
+        if (focused && t != null) engine.focus(t, false);
+        focused = false;
+        if (ui != null && ui.focused() == this) ui.focus(null);
+    }
+
+    private static int mods() { return (Ui.shiftDown() ? 1 : 0) | (Ui.ctrlDown() ? 2 : 0); }
+
+    /** The page bitmap on the GPU; one texture serves whichever tab is visible. */
+    private static final class PageTexture extends AbstractTexture {
+        int w, h, tab = -1;
+
+        PageTexture() { sampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR); }
+
+        void resize(int w, int h) {
+            close();
+            this.w = w;
+            this.h = h;
+            glTexture = RenderSystem.getDevice().createTexture("CraftPhone browser", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
+                    TextureFormat.RGBA8, w, h, 1, 1);
+            glTextureView = RenderSystem.getDevice().createTextureView(glTexture);
+        }
+
+        GpuTexture gpu() { return glTexture; }
+    }
+}
