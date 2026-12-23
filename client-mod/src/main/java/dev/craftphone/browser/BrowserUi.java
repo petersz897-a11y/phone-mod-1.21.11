@@ -264,13 +264,14 @@ public final class BrowserUi implements BrowserEngine.Listener {
                 x, y, w, th.text()) + 4;
         ui.wrapped(friendly(engine.error()), x, y, w, th.muted());
         ui.ctx.disableScissor();
-        ui.button(new Rect(x, buttons, w, 15), "Open in system browser", true, this::openExternally);
-        ui.button(new Rect(x, buttons + 19, w, 15), "Continue without protection", engine::continueWithoutProtection);
+        ui.button(new Rect(x, buttons, w, 15), "System browser", true, this::openExternally);
+        ui.button(new Rect(x, buttons + 19, w, 15), "Run unprotected", engine::continueWithoutProtection);
     }
 
     /** A short reason for the phone screen; the full error is in the log and host.log. */
     private static String friendly(String error) {
         if (error == null) return null;
+        if (error.contains("SHA-256")) return "The Chromium download didn't match its pinned SHA-256 checksum, so it was deleted. Nothing was installed.";
         if (error.contains("UnsatisfiedLinkError")) return "Chromium's files couldn't be loaded (missing, damaged or blocked by antivirus).";
         if (error.contains("IOException") || error.contains("UnknownHost")) return "Chromium couldn't be downloaded. Check the connection.";
         return error.length() > 90 ? error.substring(0, 90) + "..." : error;
@@ -369,7 +370,9 @@ public final class BrowserUi implements BrowserEngine.Listener {
     private void drawNotice(Ui ui, Rect r) {
         Theme th = ui.theme;
         int h = ui.wrappedHeight(notice, r.w() - 24) + (noticeUrl != null ? 24 : 8);
-        Rect card = new Rect(r.x() + 6, r.bottom() - h - 6, r.w() - 12, h);
+        WebTab t = engine.visible();
+        int lift = t != null && t.signIn ? 32 : 0; // stay above the sign-in bar
+        Rect card = new Rect(r.x() + 6, r.bottom() - h - 6 - lift, r.w() - 12, h);
         Gfx.round(ui.ctx, card, 6, Theme.alpha(th.card(), 0xF0));
         ui.wrapped(notice, card.x() + 6, card.y() + 4, card.w() - 18, th.text());
         ui.button(new Rect(card.right() - 12, card.y() + 2, 10, 10), "x", () -> notice = null);

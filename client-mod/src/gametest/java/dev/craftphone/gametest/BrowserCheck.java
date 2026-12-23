@@ -430,6 +430,7 @@ final class BrowserCheck {
         openBrowser(BASE + "/");
         check.accept(waitFor(() -> engine().state() == BrowserEngine.State.FAILED, 400), "tampered Chromium package rejected: " + ctx.computeOnClient(c -> engine().error()));
         check.accept(ctx.computeOnClient(c -> engine().error()).contains("SHA-256"), "the error names the SHA-256 check");
+        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("Open in system browser") != null, 40), "and the system browser is offered");
         check.accept(!Files.exists(partial) && !Files.exists(dir.resolve("install.lock")), "the tampered file was deleted and nothing was unpacked");
         ctx.waitTicks(3);
         ctx.takeScreenshot("browser-00-tampered-package");
@@ -538,7 +539,7 @@ final class BrowserCheck {
         check.accept(waitFor(() -> engine().protectionFailed(), 300), "a protection failure stops the start (" + ctx.computeOnClient(c -> engine().error()) + ")");
         ctx.waitTicks(3);
         ctx.takeScreenshot("browser-13-protection-failed");
-        check.accept(TwoClients.click(ctx, "Continue without protection"), "player chose to continue without protection");
+        check.accept(TwoClients.click(ctx, "Run unprotected"), "player chose to continue without protection");
         check.accept(waitFor(() -> engine().ready(), 600), "browser runs after the explicit choice");
         check.accept(WinSecurity.MEDIUM.equals(WinSecurity.integrityOf(ctx.computeOnClient(c -> engine().hostPid()))),
                 "and then really runs at Medium (normal) integrity: " + ctx.computeOnClient(c -> engine().protection()));
