@@ -48,7 +48,8 @@ final class LoopbackSource implements AudioSources.Source {
 
     void write(short[] stereo, int frames, long startNanos) {
         if (inL.length < frames) { inL = new short[frames]; inR = new short[frames]; }
-        for (int i = 0; i < frames; i++) { inL[i] = stereo[2 * i]; inR[i] = stereo[2 * i + 1]; }
+        boolean quiet = quiet(startNanos + frames * 1_000_000_000L / AudioSources.RATE); // here too: the recorder may read it much later
+        for (int i = 0; i < frames; i++) { inL[i] = quiet ? 0 : stereo[2 * i]; inR[i] = quiet ? 0 : stereo[2 * i + 1]; }
         left.write(inL, 1, frames, startNanos);
         right.write(inR, 1, frames, startNanos);
     }
@@ -61,19 +62,28 @@ final class LoopbackSource implements AudioSources.Source {
         if (restart) { restart = false; began = Long.MAX_VALUE; frames = 0; }
         frames += n;
         long length = frames * 1_000_000_000L / AudioSources.RATE;
-        began = Math.min(began, now - length);
+        if (now - length < began) {
+            if (began - (now - length) > 1_000_000) { left.reset(); right.reset(); } // the reads before were late: go to the right place at once
+            began = now - length;
+        }
         left.read(l, n, began + length);
         right.read(r, n, began + length);
-        if (!mayRecord.getAsBoolean()) { blocked = true; blockedAt = now; }
-        else if (blocked && now - blockedAt > QUIET_AFTER) blocked = false;
+        boolean quiet = quiet(now);
         double sum = 0;
         for (int i = 0; i < n; i++) {
-            dst[2 * i] = blocked ? 0 : l[i];
-            dst[2 * i + 1] = blocked ? 0 : r[i];
+            dst[2 * i] = quiet ? 0 : l[i];
+            dst[2 * i + 1] = quiet ? 0 : r[i];
             sum += (double) dst[2 * i] * dst[2 * i];
         }
         if (n > 0) level = level * 0.7f + (float) Math.min(1, Math.sqrt(sum / n) / 32768 * 4) * 0.3f;
         return n;
+    }
+
+    /** Whether nothing may be recorded: during a call without everyone's OK, and shortly after it. */
+    private synchronized boolean quiet(long now) {
+        if (!mayRecord.getAsBoolean()) { blocked = true; blockedAt = now; }
+        else if (blocked && now - blockedAt > QUIET_AFTER) blocked = false;
+        return blocked;
     }
 
     @Override public String name() { return name; }
