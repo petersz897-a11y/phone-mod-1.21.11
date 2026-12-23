@@ -45,12 +45,22 @@ of both people in the chat; both compare it and press "The numbers match". From 
 - another key of an *unverified* contact: warning in the chat and call; writing goes on;
 - another key of a *verified* contact: messages, call audio and video signals stop until the user looks;
 - another device on *your own* account: always shown, with "That is me" / "Sign it out";
-- a message sent with a key you have not accepted is marked "New safety number".
+- a message sent with a key you have not accepted is marked "New safety number";
+- everyone who has the keys must be on the member list the phone shows. Whoever is not, or came later, or left and came back, is
+  pointed out ("Someone was added"). If somebody in the chat was ever verified, everything stops until the user has looked.
+  This includes ordinary additions to a group: every member is asked once per new person, also the one who added them.
 
 **Calls.** One SFrame key per sender and epoch, derived from the MLS exporter with the call id. The key id carries 40 random
 bits, the sender's leaf and the epoch; the nonce is a counter. A restart takes a new random key id, so a nonce is not used
-twice. Receivers have a replay window. Position and sender are authenticated. Without keys nothing is sent and nothing is
-played. The chat of a call cannot change under it, and only the user's click opens the microphone or the camera.
+twice. After a reconnect the key id is new as well, and the counter goes on. Receivers have a replay window. Position and sender
+are authenticated. Without keys nothing is sent and nothing is played. The chat of a call cannot change under it, and only the
+user's click opens the microphone or the camera. While it rings, the phone says whether the caller is verified in that very chat.
+
+**Recording.** Unchanged from main: recording during a call needs everybody's consent and stops when somebody withdraws it, a
+call starts or the connection to the backend drops. The consent goes through the server and is not encrypted.
+
+**Upgrade.** V5 only adds tables and one column. Old messages stay as they are and are marked "Not encrypted". Editing one in a
+chat that is encrypted by now stores the new text encrypted and removes the plain one.
 
 **Server features that needed the text.** The server has no message search, so nothing was lost there. Previews, quotes and
 notifications are filled in on the client. The 4000 character limit is checked by the client; the server limits ciphertext size.
@@ -63,11 +73,30 @@ Reports still arrive, but moderators cannot read an encrypted message, and the p
 - Video signals are sealed and signed instead of only authenticated, so the server does not learn fingerprints or addresses.
 
 ## Review
-An independent security review of the finished code found one critical and six high problems, all with a hostile server:
-unnoticed hidden devices, forged messages without a mark, verification leaking between chats, call keys mixed up between
-chats, a server answering a call for the user, and others. The attacks on the encryption engine are reproduced in
-`HostileServerTest` (11 of 12 worked before the fix; the twelfth test was wrong at first and was corrected), those on calls in
-`LiveCallCheck`. The re-check of the fixes is recorded below as soon as it is finished.
+The reviewer was a separate security agent that read the code in four rounds; it ran nothing itself. This is not a professional
+audit. All serious findings assume a hostile server.
+
+| Round | Code | Result |
+|---|---|---|
+| 1 | `396c9db` | Blocked: 10 findings, one critical (forged messages and a silent listener without any mark), six high |
+| 2 | `5899809` | 8 fixed, 2 partly. New: one high (a hidden *member* instead of a hidden device) |
+| 3 | `3eaa632` | High and critical findings closed. Four medium gaps in the new member check and the ringing screen |
+| 4 | `f8977d1` | **Approved**: no critical or high finding open, the four medium ones fixed |
+
+The attacks on the encryption engine are reproduced in `HostileServerTest` (19 tests), those on calls in `LiveCallCheck`. In round 1,
+11 of 12 attack tests failed on the old code (the twelfth was itself wrong at first). For the last five fixes, each was taken
+out on purpose and a test failed every time.
+
+**Still open**
+
+| Severity | What |
+|---|---|
+| low to medium | If somebody leaves a chat and a hostile server brings them back before the phone has loaded the member list again, there is no warning. |
+| low to medium | "Caller verified" is about the account, not the name. A hostile server can show a verified contact under another contact's name, in the chat with that verified contact. |
+| low | Key changes stay in the server's log for good. An account can cause 60 a minute and 600 an hour; there is no limit in bytes. |
+| low | Whoever is named in the very first member list of a group is trusted without a warning (trust on first use). |
+| low | While somebody is being removed, "Someone was added" can show for a moment. |
+| low | Two suspected points were judged impractical, not tested: reuse of a handshake key when the server forces retries (only the 4-byte MLS reuse guard protects then), and replay of video signals within one epoch. |
 
 ## Test results
 Not final yet: the runs on the final code are still to be done.
