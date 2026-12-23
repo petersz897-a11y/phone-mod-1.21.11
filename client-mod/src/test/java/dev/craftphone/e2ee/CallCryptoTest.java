@@ -89,6 +89,23 @@ class CallCryptoTest {
         }
     }
 
+    @Test void aReconnectTakesANewKeyIdAndTheCallGoesOn() {
+        CallCrypto ca = call(a, "42"), cb = call(b, "42");
+        byte[] before = ca.seal(1, OPUS), last = ca.seal(2, OPUS);
+        assertArrayEquals(OPUS, cb.open(1, 1, before));
+        ca.renew();
+        byte[] after = ca.seal(3, OPUS);
+        assertNotEquals(SFrame.header(before).kid(), SFrame.header(after).kid());
+        assertEquals(SFrame.header(after).kid(), ca.keyId());
+        assertEquals(2, SFrame.header(after).ctr(), "the counter does not start over");
+        assertArrayEquals(OPUS, cb.open(1, 3, after));
+        assertArrayEquals(OPUS, cb.open(1, 2, last), "still on its way");
+        assertNull(cb.open(1, 1, before), "a replay from before the reconnect");
+        CallCrypto none = new CallCrypto();
+        none.renew();
+        assertNull(none.seal(0, OPUS), "a reconnect without keys sends nothing");
+    }
+
     @Test void removedMembersAreCutOffAndOthersKeepTalkingThroughTheChange() {
         CallCrypto ca = call(a, "42"), cb = call(b, "42");
         byte[] before = ca.seal(1, OPUS);

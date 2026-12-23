@@ -58,7 +58,7 @@ final class TwoClients {
 
     /** In a call while the backend process is killed and restarted: notices, gets back into the same call, audio flows again. */
     static void surviveBackendRestart(ClientGameTestContext ctx, String who, java.util.function.BiConsumer<Boolean, String> check) {
-        long id = ctx.computeOnClient(c -> PhoneOS.get().calls().callId());
+        long id = ctx.computeOnClient(c -> PhoneOS.get().calls().callId()), key = ctx.computeOnClient(c -> PhoneOS.get().calls().audioKeyId());
         check.accept(waitFor(ctx, () -> PhoneOS.get().backend().state() != BackendClient.State.ONLINE, 1200), who + " notices the killed backend");
         check.accept(waitFor(ctx, () -> PhoneOS.get().backend().state() == BackendClient.State.ONLINE, 2400), who + " reconnects to the restarted backend");
         long t0 = System.nanoTime(), before = ctx.computeOnClient(c -> PhoneOS.get().calls().relayPacketsReceived());
@@ -67,6 +67,10 @@ final class TwoClients {
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().callId() == id && PhoneOS.get().calls().state() == dev.craftphone.voice.CallManager.State.IN_CALL),
                 who + " is still in the same call " + id + " (audio back " + ms + " ms after reconnecting)");
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().joinedCount()) == 2, who + ": two participants, no duplicates");
+        // relayPacketsReceived counts only frames that decrypted, so what is heard above was encrypted.
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().endToEnd() && PhoneOS.get().calls().protection().startsWith("End-to-end encrypted")),
+                who + "'s call screen after the restart says: " + ctx.computeOnClient(c -> PhoneOS.get().calls().protection()));
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioKeyId()) != key, who + " sends with a new random key id after the restart");
     }
 
     /** Asks this client's encryption something and waits for the answer. */

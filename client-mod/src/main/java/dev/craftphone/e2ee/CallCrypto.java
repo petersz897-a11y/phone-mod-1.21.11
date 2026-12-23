@@ -30,7 +30,7 @@ public final class CallCrypto {
 
     private final LongSupplier clock;
     private Epoch current, previous;
-    private long previousUntil, counter;
+    private long previousUntil, counter, keyId;
     private SFrame sending;
 
     public CallCrypto() { this(System::currentTimeMillis); }
@@ -42,9 +42,20 @@ public final class CallCrypto {
         previous = current;
         previousUntil = clock.getAsLong() + KEEP_PREVIOUS_MS;
         current = new Epoch(k, new HashMap<>());
-        sending = new SFrame(k.audioKey, (RANDOM.nextLong() & 0xFFFFFFFFFFL) << 24 | (long) k.myLeaf << 8 | k.epoch & 0xFF);
         counter = 0;
+        renew();
     }
+
+    /** A new random key id, also after a reconnect. The counter goes on there, so not even two equal ids could repeat a nonce. */
+    public synchronized void renew() {
+        if (current == null) return;
+        CallKeys k = current.keys;
+        keyId = (RANDOM.nextLong() & 0xFFFFFFFFFFL) << 24 | (long) k.myLeaf << 8 | k.epoch & 0xFF;
+        sending = new SFrame(k.audioKey, keyId);
+    }
+
+    /** The key id in our frames; the relay sees it too. */
+    public synchronized long keyId() { return keyId; }
 
     /** The keys may not be used any more (someone's safety number changed, or we are no longer in the group). */
     public synchronized void clear() { current = previous = null; sending = null; }

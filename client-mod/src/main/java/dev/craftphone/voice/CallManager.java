@@ -97,7 +97,7 @@ public final class CallManager {
         os.backend().encrypted(x -> x.callKeys(conversation, id)).whenComplete((k, e) -> {
             if (id != callId()) return;
             keyProblem = e == null ? null : BackendClient.message(e);
-            if (e == null && !k.has(call.getAsJsonObject("startedBy").get("id").getAsLong())) { // rung by one person, but the keys belong to a chat with others
+            if (e == null && !crypto.ready() && !k.has(call.getAsJsonObject("startedBy").get("id").getAsLong())) { // rung by one person, but the keys belong to a chat with others (whoever leaves it later is no reason to stop)
                 keyProblem = "the caller is not in this chat";
                 crypto.clear();
             } else if (e == null) crypto.update(k);
@@ -108,6 +108,7 @@ public final class CallManager {
 
     /** True while the sound of this call is end-to-end encrypted by CraftPhone. */
     public boolean endToEnd() { return active() && !svcRoute && crypto.ready(); }
+    public long audioKeyId() { return crypto.keyId(); }
 
     /** What protects the sound of this call, in words for every call screen. */
     public String protection() {
@@ -231,6 +232,7 @@ public final class CallManager {
     private void refreshActive() {
         long id = callId();
         boolean wasJoined = state == State.IN_CALL || state == State.OUTGOING && engine != null;
+        crypto.renew();
         os.backend().get("/api/v1/calls/active").whenComplete((r, e) -> {
             if (e != null || id != callId()) return; // offline: the next reconnect tries again
             JsonObject c = CallRecovery.find(r.getAsJsonArray(), id);
