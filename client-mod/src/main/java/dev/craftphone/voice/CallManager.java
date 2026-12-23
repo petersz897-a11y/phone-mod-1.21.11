@@ -20,7 +20,7 @@ public final class CallManager {
     public enum State { IDLE, OUTGOING, INCOMING, IN_CALL }
 
     private final PhoneOS os;
-    private State state = State.IDLE;
+    private volatile State state = State.IDLE; // the recorder's audio thread reads it too
     private JsonObject call;
     private AudioEngine engine;
     private VoiceConnection voice;

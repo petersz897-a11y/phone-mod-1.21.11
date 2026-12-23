@@ -60,6 +60,7 @@ public final class LoopbackCapture implements AutoCloseable {
         this.sink = sink;
         thread = new Thread(this::run, "CraftPhone-Loopback");
         thread.setDaemon(true);
+        thread.setPriority(Thread.MAX_PRIORITY); // little work, but a late packet is a gap in a recording
         thread.start();
     }
 

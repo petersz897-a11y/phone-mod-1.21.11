@@ -1,26 +1,28 @@
 package dev.craftphone.voice;
 
 /**
- * What the speakers play, on one timeline, read in step with the microphone. Writers place audio by the time it was
- * played (gaps become silence: Windows delivers nothing while nothing plays); the reader follows the microphone's
- * clock and resamples very slightly, so two sound cards whose clocks drift apart stay aligned for hours.
+ * What the speakers play, on one timeline, read in step with another clock: the microphone's, or a recording's.
+ * Writers place audio by the time it was played (gaps become silence: Windows may deliver nothing while nothing
+ * plays); the reader resamples very slightly, so clocks that drift apart stay aligned for hours.
  */
-final class EchoReference {
+public final class AudioTimeline {
     private static final int RATE = AudioEngine.RATE, SIZE = 1 << 17, MASK = SIZE - 1; // 2.7 s
-    private static final int LAG = RATE / 50;            // read 20 ms behind the microphone, so the newest packet has arrived
     private static final int GAP = RATE / 100;           // timestamps this close to the previous end are continuous
     private static final int JUMP = RATE / 100, JUMP_AFTER = 5; // this far off for 100 ms: move there instead of drifting
     private static final int MEMORY = 1500;              // drift is measured over the last 30 s
     private static final double MAX_RATE = 1e-3;
 
+    private final int lag; // how far behind "now" to read, so the newest packet has arrived
     private final float[] ring = new float[SIZE];
     private long written, endNanos;
     private double position = Double.NaN; // NaN: nothing played yet
-    private double ideal, drift;          // where position should be, and samples gained per frame
+    private double ideal, drift;          // where position should be, and samples gained per sample
     private int seen, off, jumps;
 
+    public AudioTimeline(int lagMs) { lag = lagMs * RATE / 1000; }
+
     /** Audio that is played from {@code startNanos} on (System.nanoTime()). Overlapping audio is replaced. */
-    synchronized void write(short[] pcm, int channels, int frames, long startNanos) {
+    public synchronized void write(short[] pcm, int channels, int frames, long startNanos) {
         long gap = written == 0 ? 0 : Math.round((startNanos - endNanos) * (RATE / 1e9));
         if (gap > GAP) {
             for (long i = Math.max(written, written + gap - SIZE); i < written + gap; i++) ring[(int) i & MASK] = 0;
@@ -35,13 +37,13 @@ final class EchoReference {
         endNanos = startNanos + frames * 1_000_000_000L / RATE;
     }
 
-    /** The reference for the microphone frame that ended at {@code micNanos}; silence where nothing was played. */
-    synchronized void read(short[] out, long micNanos) {
-        if (written == 0) { java.util.Arrays.fill(out, (short) 0); return; }
-        double target = written + (micNanos - endNanos) * (RATE / 1e9) - LAG - out.length;
+    /** What played during the {@code frames} samples that ended at {@code endsAt} (minus the lag); silence where nothing did. */
+    public synchronized void read(short[] out, int frames, long endsAt) {
+        if (written == 0) { java.util.Arrays.fill(out, 0, frames, (short) 0); return; }
+        double target = written + (endsAt - endNanos) * (RATE / 1e9) - lag - frames;
         // Straight line through the noisy targets: least squares at first, then a memory of 30 s. Following the noise
         // instead would shake the reference by a few samples, which costs the canceller most of its depth.
-        ideal += out.length + drift;
+        ideal += frames * (1 + drift);
         double e = target - ideal;
         if (Double.isNaN(position) || Math.abs(e) > JUMP && ++off >= JUMP_AFTER) {
             if (!Double.isNaN(position)) jumps++;
@@ -52,27 +54,47 @@ final class EchoReference {
             off = 0;
             double k = Math.min(++seen, MEMORY);
             ideal += e * (2 * (2 * k - 1) / (k * (k + 1)));
-            if (k > 1) drift += e * (6 / (k * (k + 1)));
+            if (k > 1) drift += e * (6 / (k * (k + 1))) / frames;
         }
-        double step = 1 + Math.max(-MAX_RATE, Math.min(MAX_RATE, (drift + (ideal - position) / 50) / out.length));
-        for (int i = 0; i < out.length; i++, position += step) {
+        double step = 1 + Math.max(-MAX_RATE, Math.min(MAX_RATE, drift + (ideal - position) / (RATE + frames)));
+        for (int i = 0; i < frames; i++, position += step) {
             long p = (long) Math.floor(position);
-            float t = (float) (position - p), a = at(p - 1), b = at(p), c = at(p + 1), d = at(p + 2);
-            out[i] = (short) Math.max(-32768, Math.min(32767, Math.round(cubic(a, b, c, d, t) * 32768f)));
+            float[] taps = taps(position - p);
+            float v = 0;
+            for (int k = 0; k < TAPS; k++) v += taps[k] * at(p + k - (TAPS / 2 - 1));
+            out[i] = (short) Math.max(-32768, Math.min(32767, Math.round(v * 32768f)));
         }
     }
 
-    /** The value between b and c, at t of the way, on the cubic through four neighbouring samples. */
-    static float cubic(float a, float b, float c, float d, float t) {
-        return b + t * ((c - a / 3 - b / 2 - d / 6) + t * ((a + c) / 2 - b + t * ((b - c) / 2 + (d - a) / 6)));
+    /** Forgets the reader's place: the next read starts exactly at its time instead of catching up. */
+    public synchronized void reset() { position = Double.NaN; }
+
+    // ---- windowed-sinc interpolation ----
+    static final int TAPS = 16;
+    private static final int PHASES = 1024;
+    private static final float[][] SINC = new float[PHASES + 1][TAPS];
+    static {
+        for (int p = 0; p <= PHASES; p++) {
+            double sum = 0;
+            for (int k = 0; k < TAPS; k++) {
+                double d = k - (TAPS / 2 - 1) - p / (double) PHASES;
+                double v = (Math.abs(d) < 1e-9 ? 1 : Math.sin(Math.PI * d) / (Math.PI * d)) * (0.5 + 0.5 * Math.cos(Math.PI * d / (TAPS / 2.0 + 0.5)));
+                SINC[p][k] = (float) v;
+                sum += v;
+            }
+            for (int k = 0; k < TAPS; k++) SINC[p][k] /= (float) sum;
+        }
     }
+
+    /** Weights of the {@link #TAPS} samples around a point {@code t} (0..1) past the middle-left one. */
+    static float[] taps(double t) { return SINC[(int) Math.round(t * PHASES)]; }
 
     private float at(long i) { return i < 0 || i >= written || i < written - SIZE ? 0 : ring[(int) i & MASK]; }
 
     /** How often alignment had to jump (diagnostics). */
     synchronized int jumps() { return jumps; }
     /** Measured difference between the two sound cards' clocks in parts per million (diagnostics). */
-    synchronized double driftPpm() { return drift / AudioEngine.FRAME * 1e6; }
+    synchronized double driftPpm() { return drift * 1e6; }
 
     /**
      * Turns jittery "frame arrived" times into the steady clock behind them: arrivals are never early, only late, so

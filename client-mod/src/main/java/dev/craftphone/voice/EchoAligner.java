@@ -12,7 +12,8 @@ final class EchoAligner {
     private static final int N = 1 << 15, WINDOW = RECALL * FRAME, MAX_LAG = RATE / 2; // 240 ms of microphone; echoes up to 500 ms late
     private static final int TARGET = RATE / 100, EVERY = 2, SAME = RATE / 1000;
     private static final int LOW = 200 * (N / 2) / (RATE / 2), HIGH = 6000 * (N / 2) / (RATE / 2);
-    private static final double CLEAR = 9, SILENT = 1e-7;
+    static double CLEAR = 9, KEEP = 0.5, RAMP = 2; static int EV = 2;
+    private static final double SILENT = 1e-7;
 
     private final float[] ref = new float[N], mic = new float[WINDOW]; // newest sample last
     private final double[] re = new double[N], im = new double[N];
@@ -29,7 +30,7 @@ final class EchoAligner {
         push(ref, refFrame);
         push(mic, micFrame);
         int before = moves;
-        if (++frames % EVERY == 0) search();
+        if (++frames % EV == 0) search();
         recall(0, micFrame, refFrame);
         return moves != before;
     }
@@ -53,10 +54,12 @@ final class EchoAligner {
     }
 
     private short at(double x) {
-        int p = (int) Math.floor(x);
-        float t = (float) (x - p);
-        if (p < 1) return 0;
-        float v = t == 0 ? ref[p] : EchoReference.cubic(ref[p - 1], ref[p], ref[Math.min(N - 1, p + 1)], ref[Math.min(N - 1, p + 2)], t);
+        int p = (int) Math.floor(x), from = p - (AudioTimeline.TAPS / 2 - 1);
+        if (from < 0) return 0; // older than what is kept
+        if (x == p) return (short) Math.round(ref[p] * 32768f);
+        float[] taps = AudioTimeline.taps(x - p);
+        float v = 0;
+        for (int k = 0; k < taps.length; k++) v += taps[k] * ref[from + k];
         return (short) Math.max(-32768, Math.min(32767, Math.round(v * 32768f)));
     }
 
@@ -76,7 +79,7 @@ final class EchoAligner {
         if (power(mic) < SILENT || power(ref) < SILENT) return;
         // one transform for both real signals; the microphone window sits at the end, later samples count more
         for (int i = 0; i < N; i++) { re[i] = ref[i]; im[i] = 0; }
-        for (int i = 0; i < WINDOW; i++) im[N - WINDOW + i] = mic[i] * Math.min(1, (i + 1.0) / WINDOW * 2) * Math.min(1, (WINDOW - i) / 480.0);
+        for (int i = 0; i < WINDOW; i++) im[N - WINDOW + i] = mic[i] * Math.min(1, (i + 1.0) / WINDOW * RAMP) * Math.min(1, (WINDOW - i) / 480.0);
         fft.transform(re, im, false);
         // cross spectrum with its magnitude removed (GCC-PHAT): a sharp peak at the delay, whatever the sound is
         double[] cr = new double[N], ci = new double[N];
@@ -91,11 +94,11 @@ final class EchoAligner {
         int best = 0;
         double sum = 0;
         for (int lag = 0; lag < MAX_LAG; lag++) { sum += cr[lag] * cr[lag]; if (cr[lag] > cr[best]) best = lag; }
-        double enough = cr[best] / 2;
+        double enough = cr[best] / 2, keep = cr[best] * KEEP;
         if (cr[best] < CLEAR * Math.sqrt(sum / MAX_LAG)) { candidate = -1; return; }
         // still (also) where it was: a room has several strong reflections, and which one is strongest keeps changing
         int near = peak(cr, seen - SAME, seen + SAME);
-        if (seen >= 0 && cr[near] >= enough) { seen = near; candidate = -1; return; }
+        if (seen >= 0 && cr[near] >= keep) { seen = near; candidate = -1; return; }
         int first = 0;
         while (cr[first] < enough) first++;
         first = peak(cr, first, first + SAME);
@@ -105,7 +108,8 @@ final class EchoAligner {
         // a parabola through the peak gives the fraction of a sample
         double l = cr[Math.max(0, first - 1)], c = cr[first], r = cr[first + 1], bend = l - 2 * c + r;
         seen = first;
-        delay = Math.max(0, first + (bend < 0 ? (l - r) / (2 * bend) : 0) - TARGET);
+        double wanted = first + (bend < 0 ? (l - r) / (2 * bend) : 0) - TARGET;
+        delay = wanted < AudioTimeline.TAPS ? 0 : wanted; // interpolation needs a few newer samples
         moves++;
     }
 }

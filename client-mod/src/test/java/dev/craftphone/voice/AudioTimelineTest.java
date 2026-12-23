@@ -6,7 +6,7 @@ import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class EchoReferenceTest {
+class AudioTimelineTest {
     private static final int RATE = AudioEngine.RATE, FRAME = AudioEngine.FRAME;
     private static final long T0 = 5_000_000_000L;
 
@@ -33,8 +33,8 @@ class EchoReferenceTest {
 
     @Test void staysAlignedForTenMinutesWhileTheClocksDrift() {
         for (double ppm : new double[]{-300, 0, 150, 300}) {
-            EchoReference ref = new EchoReference();
-            EchoReference.Clock clock = new EchoReference.Clock();
+            AudioTimeline ref = new AudioTimeline(20);
+            AudioTimeline.Clock clock = new AudioTimeline.Clock();
             Random r = new Random(1);
             short[] packet = new short[480 * 2], out = new short[FRAME];
             long packets = 0;
@@ -46,7 +46,7 @@ class EchoReferenceTest {
                     ref.write(packet, 2, 480, T0 + packets * 10_000_000 + (long) (r.nextGaussian() * 200_000));
                 }
                 long arrival = T0 + (long) (t * 1e9 + r.nextDouble() * 4e6 + (r.nextInt(500) == 0 ? 60e6 : 0)); // up to 4 ms late, sometimes 60
-                ref.read(out, clock.tick(arrival, 20_000_000));
+                ref.read(out, FRAME, clock.tick(arrival, 20_000_000));
                 if (k > 1500) { double late = lateMs(out, t); min = Math.min(min, late); max = Math.max(max, late); if (k % 50 == 0) { if (before != 0) shake = Math.max(shake, Math.abs(late - before)); before = late; } }
             }
             assertEquals(0, ref.jumps(), ppm + " ppm: no jumps");
@@ -56,7 +56,7 @@ class EchoReferenceTest {
     }
 
     @Test void silenceWhileNothingPlaysThenAlignedAtOnce() {
-        EchoReference ref = new EchoReference();
+        AudioTimeline ref = new AudioTimeline(20);
         short[] packet = new short[480], out = new short[FRAME];
         for (int p = 0; p < 200; p++) {
             if (p >= 50 && p < 150) continue; // Windows delivers nothing for a second
@@ -64,11 +64,11 @@ class EchoReferenceTest {
             ref.write(packet, 1, 480, T0 + p * 10_000_000L);
             if (p % 2 == 1) {
                 double end = (p + 1) * 0.01;
-                ref.read(out, T0 + (long) (end * 1e9));
+                ref.read(out, FRAME, T0 + (long) (end * 1e9));
                 if (p > 5 && p < 50 || p > 155) assertTrue(error(out, end) < 100, "aligned at packet " + p);
             }
             if (p == 49) for (int q = 51; q < 150; q += 2) {
-                ref.read(out, T0 + (q + 1) * 10_000_000L);
+                ref.read(out, FRAME, T0 + (q + 1) * 10_000_000L);
                 if (q > 55) for (short v : out) assertEquals(0, v);
             }
         }
@@ -76,20 +76,20 @@ class EchoReferenceTest {
     }
 
     @Test void laterAudioReplacesWhatWasWrittenAheadForTheSameTime() {
-        EchoReference ref = new EchoReference();
+        AudioTimeline ref = new AudioTimeline(20);
         short[] ahead = new short[FRAME], out = new short[FRAME], real = new short[FRAME];
         java.util.Arrays.fill(ahead, (short) 1000);
         java.util.Arrays.fill(real, (short) 2000);
         for (int i = 0; i < 10; i++) ref.write(ahead, 1, FRAME, T0 + i * 20_000_000L);
-        ref.read(out, T0 + 60_000_000L);
+        ref.read(out, FRAME, T0 + 60_000_000L);
         for (int i = 3; i < 10; i++) ref.write(real, 1, FRAME, T0 + i * 20_000_000L); // loopback took over at 60 ms
-        for (int k = 4; k <= 8; k++) ref.read(out, T0 + k * 20_000_000L);
+        for (int k = 4; k <= 8; k++) ref.read(out, FRAME, T0 + k * 20_000_000L);
         for (short v : out) assertEquals(2000, v, 2);
         assertEquals(0, ref.jumps());
     }
 
     @Test void clockMovesOnWithin300MsWhenMicrophoneAudioWasLost() {
-        EchoReference.Clock clock = new EchoReference.Clock();
+        AudioTimeline.Clock clock = new AudioTimeline.Clock();
         long lost = 80_000_000, got = 0;
         for (int k = 0; k < 100; k++) got = clock.tick(T0 + k * 20_000_000L, 20_000_000);
         assertEquals(T0 + 99 * 20_000_000L, got, 100_000);

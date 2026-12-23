@@ -93,21 +93,21 @@ class AecBenchTest {
 
     @Test void jumps() {
         float[] far = speech("far.wav", 1), near = speech("near.wav", 8);
-        for (int i = 0; i < 4; i++) for (boolean game : new boolean[]{false, true}) {
-            int worst = 0, sum = 0, n = 0, quick = 0;
-            StringBuilder l = new StringBuilder();
-            for (double[] j : new double[][]{{0.03, 0.15}, {0.13, 0.01}, {0.05, 0.07}, {0.02, 0.30}})
-                for (double at : new double[]{8.5, 10, 12.3, 13.7, 15.1, 17.7, 19.2}) {
-                    AecSimulation s = simulation(far, near), steady = simulation(far, near);
-                    s.gameOn = steady.gameOn = game; s.ppm = steady.ppm = 80; s.jumpAt = at; s.latency = j[0]; s.latencyAfter = steady.latency = steady.latencyAfter = j[1];
-                    s.run(at + 3.2, chain(i));
-                    steady.run(at + 3.2, chain(i));
-                    int ms = s.realignMs(at, steady);
-                    worst = Math.max(worst, ms); sum += ms; n++;
-                    if (ms < 500) quick++;
-                    l.append(' ').append(ms);
-                }
-            System.out.printf(Locale.ROOT, "JUMP %-20s %s: %d of %d under 500 ms, mean %d ms, worst %d ms:%s%n", NAMES[i], game ? "call+game" : "call     ", quick, n, sum / n, worst, l);
+        double[][] variants = System.getenv("CRAFTPHONE_AEC_SWEEP") == null ? new double[][]{{9, .5, 2, 2}} : new double[][]{{9, .5, 2, 2}, {7, .5, 2, 2}, {9, .7, 2, 2}, {9, .5, 1, 2}, {9, .5, 2, 1}, {7, .7, 1, 1}};
+        for (double[] v : variants) for (int i = variants.length > 1 ? 3 : 0; i < 4; i++) for (boolean game : new boolean[]{false, true}) {
+            EchoAligner.CLEAR = v[0]; EchoAligner.KEEP = v[1]; EchoAligner.RAMP = v[2]; EchoAligner.EV = (int) v[3];
+            double[][] cases = new double[56][];
+            for (int k = 0; k < cases.length; k++) cases[k] = new double[]{new double[]{.03, .13, .05, .02}[k % 4], new double[]{.15, .01, .07, .30}[k % 4], 7.1 + k * 0.67};
+            int which = i;
+            int[] ms = java.util.Arrays.stream(cases).parallel().mapToInt(c -> {
+                AecSimulation s = simulation(far, near), steady = simulation(far, near);
+                s.gameOn = steady.gameOn = game; s.ppm = steady.ppm = 80; s.jumpAt = c[2]; s.latency = c[0]; s.latencyAfter = steady.latency = steady.latencyAfter = c[1];
+                s.run(c[2] + 3.2, chain(which));
+                steady.run(c[2] + 3.2, chain(which));
+                return s.realignMs(c[2], steady);
+            }).sorted().toArray();
+            System.out.printf(Locale.ROOT, "JUMP %s %-20s %s: %d of %d under 500 ms, median %d, 90%% %d, worst %d ms%n", java.util.Arrays.toString(v), NAMES[i], game ? "call+game" : "call     ",
+                    java.util.Arrays.stream(ms).filter(m -> m < 500).count(), ms.length, ms[ms.length / 2], ms[ms.length * 9 / 10], ms[ms.length - 1]);
         }
     }
 }

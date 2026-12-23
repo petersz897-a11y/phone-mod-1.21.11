@@ -16,8 +16,8 @@ class VoiceProcessor implements AutoCloseable {
     private static final int FRAME = AudioEngine.FRAME;
     private static final long FRAME_NANOS = 20_000_000;
 
-    private final EchoReference reference = new EchoReference();
-    private final EchoReference.Clock micClock = new EchoReference.Clock(), ownClock = new EchoReference.Clock();
+    private final AudioTimeline reference = new AudioTimeline(20);
+    private final AudioTimeline.Clock micClock = new AudioTimeline.Clock(), ownClock = new AudioTimeline.Clock();
     private final EchoAligner aligner = new EchoAligner();
     private final short[] ref = new short[FRAME], oldMic = new short[FRAME], oldRef = new short[FRAME];
     private final String speaker;
@@ -46,7 +46,7 @@ class VoiceProcessor implements AutoCloseable {
         long at = micClock.tick(now, FRAME_NANOS);
         if (wantEcho != echo || wantNoise != noise || wantGain != gain || webrtc == null && java == null) configure(wantEcho, wantNoise, wantGain);
         if (!echo) { if (webrtc != null && (noise || gain)) clean(pcm, ref); return; }
-        reference.read(ref, at);
+        reference.read(ref, FRAME, at);
         if (aligner.align(pcm, ref)) {
             // The echo moved. The canceller starts over with the last quarter second, aligned this time, so it knows the room at once.
             if (webrtc != null) webrtc.restartEcho();

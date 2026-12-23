@@ -196,6 +196,13 @@ public final class SettingsApp extends PhoneApp {
         y += 21;
         ui.toggle(new Rect(c.x(), y, c.w(), 18), "Echo cancellation", s.echoCancellation, () -> { s.echoCancellation = !s.echoCancellation; audioChanged(); });
         y += 21;
+        dev.craftphone.voice.AudioEngine live = os.calls().engine();
+        String echo = live == null ? null : live.echoStatus();
+        if (echo != null) y += ui.wrapped("In use: " + echo, c.x(), y, c.w(), ui.theme.muted()) + 4;
+        ui.toggle(new Rect(c.x(), y, c.w(), 18), "Noise suppression", s.noiseSuppression, () -> { s.noiseSuppression = !s.noiseSuppression; audioChanged(); });
+        y += 21;
+        ui.toggle(new Rect(c.x(), y, c.w(), 18), "Automatic volume", s.autoGain, () -> { s.autoGain = !s.autoGain; audioChanged(); });
+        y += 21;
         ui.toggle(new Rect(c.x(), y, c.w(), 18), "Push-to-talk", s.pushToTalk, () -> { s.pushToTalk = !s.pushToTalk; audioChanged(); });
         y += 21;
         if (s.pushToTalk) {
@@ -233,7 +240,7 @@ public final class SettingsApp extends PhoneApp {
             if (micTest.error() != null) y += ui.wrapped(micTest.error(), c.x(), y, c.w(), ui.theme.danger()) + 2;
         }
         y = dev.craftphone.svc.SvcDiagnostics.render(ui, c, y + 4);
-        y += ui.wrapped("Calls use Opus audio relayed by your CraftPhone server over the encrypted connection. Echo cancellation removes the call's own sound from your mic; Minecraft's sounds can still leak through, so headphones are best.", c.x(), y + 2, c.w(), ui.theme.muted());
+        y += ui.wrapped("Calls use Opus audio relayed by your CraftPhone server over the encrypted connection. Echo cancellation removes what your speakers play (the call, Minecraft, other apps) from your mic. Headphones are still best.", c.x(), y + 2, c.w(), ui.theme.muted());
         return y + 6;
     }
 
