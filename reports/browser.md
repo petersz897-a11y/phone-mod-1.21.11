@@ -32,9 +32,8 @@ PageView: DrawContext.drawTexture         <--stdout JSON lines--  events (url/ti
   helper JVM: Minecraft keeps running, the app shows "Browser stopped / Restart / Open in system browser", no
   Chromium process is left behind, Restart brings the tab back. The helper exits on its own when Minecraft's
   process ends (parent watchdog + stdin EOF), so it can't outlive the game.
-- **Not isolated:** Chromium's renderers run with `--no-sandbox` (JCEF on Windows has no sandbox helper), so the
-  process split protects Minecraft from crashes, not the computer from a compromised renderer. Minecraft and the
-  helper share the user account like any other app.
+- **Security:** see "Protection" below: no Chromium sandbox (not possible with JCEF), but the helper and every
+  Chromium process run at Windows' Low integrity level.
 - **Resource release.** Closing the Browser app closes its tabs (renderers exit). Tabs not drawn for 2 minutes
   (phone put away) are suspended (closed in Chromium, address kept; private tabs are discarded). With no tab open
   for 60 s the helper JVM and every Chromium process stop. Leaving a world and quitting the game stop it at once.
@@ -49,6 +48,91 @@ PageView: DrawContext.drawTexture         <--stdout JSON lines--  events (url/ti
   with their scancode (JCEF on Windows ignores keys without one, e.g. Backspace, arrows, Enter, Ctrl shortcuts).
   Emoji and other non-BMP characters are inserted with `execCommand('insertText')` and titles/JS results cross JNI
   as ASCII escapes, because JCEF's JNI strings mangle surrogate pairs.
+
+## Protection
+
+### 1. The real Chromium sandbox: not possible with JCEF (checked in the sources)
+
+- JCEF forces it off in native code: `java-cef/native/context.cpp` (master) sets `settings.no_sandbox = true` with the
+  comment "Sandbox is not supported because: Use of a separate sub-process executable on Windows. Use of a temporary
+  file to communicate custom schemes to the renderer process."
+- CEF's own requirements (https://chromiumembedded.github.io/cef/sandbox_setup, Windows section): the same executable
+  must be the browser process and every sub-process (`browser_subprocess_path` can't be used), the executable must link
+  `cef_sandbox` and call `cef_sandbox_info_create()` itself; since M138 `cef_sandbox` can only be linked into apps built
+  inside the Chromium toolchain, otherwise the client must be a DLL started by CEF's `bootstrap.exe` / `bootstrapc.exe`
+  (`RunWinMain`/`RunConsoleMain` in `include/cef_sandbox_win.h`).
+- Here the browser process is the Java VM (`javaw.exe`) and sub-processes are `jcef_helper.exe`: neither condition
+  can be met without forking JCEF's native layer, building it in the Chromium toolchain and replacing the JVM as the
+  browser process. Not a reasonable effort for this mod; so all Chromium processes keep `--no-sandbox`.
+
+### 2. Low integrity (what is on)
+
+- Before Chromium is loaded, the helper JVM lowers its **own** token to Low integrity (`OpenProcessToken`
+  TOKEN_ADJUST_DEFAULT|TOKEN_QUERY, `SetTokenInformation(TokenIntegrityLevel, S-1-16-4096)`, through Minecraft's own
+  JNA jar on the helper's class path; `LowIntegrity.java`). Every Chromium process inherits it.
+- Only these folders get a Low label (`icacls <dir> /setintegritylevel (OI)(CI)L /T`): the per-game work folder
+  `%LOCALAPPDATA%\CraftPhone\browser\run-<hash>` (profile/cache, the helper's TEMP/TMP, the shared frame file, cef.log)
+  and `<game>\craftphone\downloads`. Never the game folder, `LOCALAPPDATA` or `CraftPhone\browser` itself.
+- The Chromium installation stays Medium (read-only for the Low processes). The first download and unpack happen at
+  normal integrity, in a separate step, before any Low process exists.
+- The helper is started with `javaw.exe`, so no console host (conhost.exe, which ran at Medium) hangs under it.
+- After start, Minecraft reads the helper's integrity level from outside; if it is not Low, the helper is stopped.
+  If lowering or labelling fails, the browser does **not** start: the app shows "Protection is off" with
+  "Open in system browser" and "Continue without protection"; only that explicit choice (for this game session) runs
+  the helper at normal integrity, and the menu then says "Protection: OFF (your choice)".
+- **What it does not stop:** reading files the account can read (Low integrity blocks writing up, not reading:
+  documents, browser profiles of other apps, `.minecraft` contents such as the launcher's account files could be read
+  by a compromised renderer), network access (a compromised renderer can talk to the Internet and the local network),
+  anything the Low folders contain (cookies of the in-phone browser, downloads), reading the screen/clipboard
+  via Windows APIs that Low processes may still use, and attacks on Windows itself. It is a second line behind Chromium's
+  same-origin rules, not a sandbox.
+
+### 3. Pinned Chromium package
+
+- CraftPhone downloads `jcef-natives-windows-amd64-<tag>.jar` itself from Maven Central and checks it against a SHA-256
+  pinned in the mod (`ChromiumPackage`: `0dc2ce28766d267f551398e24af7a9bec244b888e651bd97a14ac2d128550875`, 171 200 308
+  bytes; its SHA-1 matched Maven Central's published `.sha1` when it was pinned). Only after the hash matches is the
+  jar put on the class path of a one-off "--install-only" helper, which unpacks it (jcefmaven's own downloader is given
+  no mirrors and installation is skipped at normal start, so nothing unverified is ever fetched). A mismatch deletes
+  the file and shows the error. Older installs without CraftPhone's verified marker are removed and reinstalled.
+- Only Windows x64 is pinned; other platforms get a clear "only verified for Windows x64 so far" error.
+
+### 4. Downloads
+
+- Saved only directly inside `<game>\craftphone\downloads` (checked in Minecraft and again in the helper: a path whose
+  parent isn't that folder is refused). The Low helper can't write to `mods` anyway.
+- Every finished download gets the Mark of the Web (`:Zone.Identifier`, `ZoneId=3`, `HostUrl=`), so SmartScreen and
+  Office apply, also for `.exe`/`.jar`. Nothing is ever opened or run automatically; "Open downloads folder" only
+  opens the folder.
+- `safeFileName` also strips trailing dots/spaces and prefixes device names including `con .txt`, `COM¹`, `nul...`.
+- JCEF 152 never reports a finished download as complete (last update: inProgress=false, complete=false, sizes 0;
+  logged in the helper while chasing a missing Mark of the Web). The helper now treats "stopped, not cancelled, file at
+  the path CEF reported" as complete.
+
+### 5. Telling the player
+
+- First-use screen (safety text first, buttons always in view): "Safety: pages can't change your files, game or mods
+  (Windows Low integrity). They could still read your files: Chromium's own sandbox isn't available here. Sign in to
+  important accounts (bank, email, Microsoft) in your system browser." The text follows the real mode (OFF after the
+  player's choice; "no extra protection" on other systems).
+- The browser menu shows the protection read from the running helper: "Protection: Low integrity (checked)".
+- Sign-in pages (a password field, or addresses like `login.`, `accounts.`, `/signin`) keep a bar with
+  "Open in system browser" at the bottom of the page.
+
+### 6. Chromium switches
+
+Set by CraftPhone: `--renderer-process-limit=4` (memory cap), `--disable-features=Translate,MediaRouter` (no translate
+prompts or casting UI), `--js-flags=--max-old-space-size=512` (V8 heap cap per renderer), `--user-agent=<phone UA>`
+(mobile layout), `--user-data-dir=<run-hash>\profile` (from the cache path), `--log-severity=warning`.
+Added by JCEF/CEF (seen on the real command lines read from the processes during the game test):
+`--no-sandbox` (JCEF forces it, see 1), `--service-sandbox-type=none` (utility processes, same reason),
+`--libcef-path`, `--lang=en-US`, `--no-pre-read-main-dll`, `--start-stack-profiler`, `--device-scale-factor=2`
+(Windows display scaling), `--num-raster-threads=4`, `--enable-main-frame-before-activation`,
+`--video-capture-use-gpu-memory-buffer`, `--gpu-preferences=...`, plus Chromium's internal plumbing
+(`--type`, `--utility-sub-type`, `--renderer-client-id`, `--field-trial-handle`, `--metrics-shmem-handle`,
+`--mojo-platform-channel-handle`, `--enable-logging=handle`, `--log-file=<handle>`, `--trace-process-track-uuid`,
+`--pseudonymization-salt-handle`, `--variations-seed-version`, `--launch-time-ticks`, `/prefetch:N`).
+Not passed: `--disable-web-security`, autoplay overrides, `--disable-gpu`, `--single-process`.
 
 ## Features in the app
 
@@ -70,10 +154,12 @@ documents in a normal Chromium, so sites' own rules apply.
 Nothing extra to install: the helper's jars (3.3 MB: craftphone-browser-host, jcef-api, jcefmaven, gson,
 commons-compress/io/codec/lang3) ship inside the CraftPhone jar as plain resources and are copied to
 `<game>/craftphone/browser/host/`. The first time a player taps **Browse inside the phone**, the app says what it
-will download, how big and where, and only then jcefmaven downloads Chromium from Maven Central:
+will download, how big and where and which protection is on, and only then CraftPhone downloads Chromium from Maven
+Central and checks its SHA-256:
 **171 MB download (Windows x64), 372 MB unpacked**, into a short per-user folder shared by all instances:
 `%LOCALAPPDATA%\CraftPhone\browser\jcef-152.0.6` (macOS `~/Library/Application Support/CraftPhone/browser`,
-Linux `$XDG_DATA_HOME/craftphone/browser`). Cookies/cache: `...\browser\profile-<hash of game folder>`.
+Linux `$XDG_DATA_HOME/craftphone/browser`; but only Windows x64 has a pinned package). Cookies/cache:
+`...\browser\run-<hash of game folder>\profile` (older `profile-<hash>` folders from earlier builds are no longer used).
 A short path is required: from the long test folder Chromium's `chrome_elf.dll` failed to load ("filename too long"),
 and the cache folder could not be created. "Use system browser instead" in the menu turns it off again.
 
@@ -84,55 +170,72 @@ and CEF's licence files. No profile, download or Chromium file is committed.
 
 ## Files
 
-- `client-mod/src/browserHost/java/dev/craftphone/browserhost/` `BrowserHost` (helper main, protocol, handlers), `FrameSink` (shared frame), `Keys` (GLFW to AWT codes, scancodes); `org/cef/browser/CraftOsrBrowser` (window-less browser).
-- `client-mod/src/main/java/dev/craftphone/browser/` `BrowserEngine` (helper process, tabs, idle release, crash handling), `PageView` (texture + input), `BrowserUi` (in-phone browser UI), `BrowserFullScreen`, `BrowserHooks` (tick, world exit, game exit), `WebTab`, `WebPolicy` (pure rules).
+- `client-mod/src/browserHost/java/dev/craftphone/browserhost/` `BrowserHost` (helper main, protocol, handlers, `--install-only`, `--low`), `LowIntegrity` (lowers its own token), `FrameSink` (shared frame), `Keys` (GLFW to AWT codes, scancodes); `org/cef/browser/CraftOsrBrowser` (window-less browser).
+- `client-mod/src/main/java/dev/craftphone/browser/` `BrowserEngine` (helper process, verified install, Low labels, protection state, tabs, idle release, crash handling), `ChromiumPackage` (pinned SHA-256 download), `WinSecurity` (icacls labels, integrity of a process, Mark of the Web), `PageView` (texture + input), `BrowserUi` (in-phone browser UI), `BrowserFullScreen`, `BrowserHooks` (tick, world exit, game exit), `WebTab`, `WebPolicy` (pure rules).
 - Changed: `apps/BrowserApp` (consent, embedded mode, fallback), `apps/WebLauncherApp` (open inside), `CraftPhoneClient` (one line), `voice/PushToTalk` (one line), `build.gradle` (helper source set, `-PbrowserTest`).
-- Tests: `src/test/.../browser/WebPolicyTest` (7 tests), `src/gametest/.../BrowserCheck`.
+- Tests: `src/test/.../browser/WebPolicyTest` (8 tests), `src/gametest/.../BrowserCheck`.
 
 ## Tests and real results
 
-Unit: `WebPolicyTest` 7/7 (page size, coordinate mapping, scheme allow-list, Google sign-in rule, download names).
+Unit: `WebPolicyTest` 8/8 (page size, coordinate mapping, scheme allow-list, Google sign-in rule, download names incl.
+trailing dots/spaces and `con .txt`, downloads never inside `mods`).
 
 Game test `./gradlew runClientGameTest -PgametestOnly=browser` (or full run with `-PbrowserTest`), real Minecraft
 window, real mouse/keyboard input through Fabric's test input, local page served by the test on 127.0.0.1:18107.
-Final run (after merging main 4e80b2e; full game test with `-PbrowserTest`): **325/325 game-test checks passed, 49 of
-them browser checks**; client unit tests 124 run, 0 failed, 1 skipped (pre-existing); backend tests 33/33. The live-backend
-and two-client game checks were skipped (no `-PtestBackend`). Actual browser output, abridged:
+Final run after the hardening (main 4e80b2e already merged; `./gradlew test runClientGameTest -PbrowserTest`):
+**352/352 game-test checks passed, 76 of them browser checks**; client unit tests 125 run, 0 failed, 1 skipped
+(pre-existing); backend tests 33/33. The live-backend and two-client game checks were skipped (no `-PtestBackend`).
+One cosmetic commit came after it (state screens keep their buttons in view); the browser-only game test was run
+again after it (result in the hand-off message). Actual browser output, abridged:
 
 ```
+PASS tampered Chromium package rejected: ChecksumMismatch: The Chromium download failed its SHA-256 check (got 3850430f92a4a5b0...). It was deleted.
+PASS the error names the SHA-256 check; the tampered file was deleted and nothing was unpacked; the system browser is offered
+PASS first-use screen asks before downloading, buttons in view
+PASS first-use screen states the active protection: Safety: pages can't change your files, game or mods (Windows Low integrity)...
+[first install in an earlier run: Chromium downloaded, SHA-256 verified and unpacked; helper ready after 22 327 ms]
 PASS Chromium helper started (JCEF Version = 152.0.6.359 CEF Version = 152.0.6 Chromium Version = 152.0.7977.83)
-helper ready after 441 ms; host pid 72368, Minecraft pid 62720
-PASS Chromium runs as separate processes under the helper (6)
-PASS mouse click on mapped coordinates runs page JavaScript (title 'clicked')
-Web Audio after the click: {"ok":"running"} (a 440 Hz beep played through the speakers)
-PASS clicking the page takes keyboard focus (counts as typing for push-to-talk)
-PASS typed Unicode text incl. emoji reaches the page ("Hello Мир ñ 日本 🎉")
-PASS page title with emoji reaches Minecraft intact
-PASS one Backspace deletes the whole emoji
-PASS mouse drag selects page text ({"ok":"Select this sentence by drag"})
-PASS mouse wheel scrolls the page (scrollY 499)
+integrity: Minecraft S-1-16-8192, helper S-1-16-4096
+PASS helper JVM runs at Low integrity (S-1-16-4096)
+  pid 65940 gpu-process integrity S-1-16-4096
+  pid 67268 utility integrity S-1-16-4096       (network service)
+  pid 48860 utility integrity S-1-16-4096       (storage service)
+  pid 80780 renderer integrity S-1-16-4096
+  pid 47208 renderer integrity S-1-16-4096
+PASS every Chromium process (5) runs at Low integrity
+PASS helper writing into the home folder: denied / game folder: denied / mods folder: denied
+PASS helper writing into the downloads folder: written / browser work folder: written
+WebGL renderer at Low integrity: ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 SUPER ... Direct3D11 ...)
+PASS GPU/WebGL works at Low integrity
+PASS browser menu shows the checked protection: Protection: Low integrity (checked)
+PASS mouse click on mapped coordinates runs page JavaScript; Web Audio "running" (440 Hz beep through the speakers)
+PASS typed Unicode text incl. emoji reaches the page; emoji title intact; one Backspace deletes the emoji
+PASS mouse drag selects page text; mouse wheel scrolls the page (scrollY 499)
 HTML5 video + codec support: {"time":0.61,"w":160,"h264":false,"aac":false,"vp9":true,"av1":true,"opus":true}
 permission requests (geolocation, microphone, notifications): ["no answer","denied:NotAllowedError","no answer"]
 PASS file:// navigation blocked
 PASS download asks for confirmation / saved under craftphone/downloads with a safe name / complete (100000 bytes)
+PASS downloaded file carries the Mark of the Web ([ZoneTransfer] ZoneId=3 HostUrl=http://127.0.0.1:18107/file)
+PASS second download asks for confirmation; a download aimed at the mods folder is refused
+PASS sign-in page shows the system-browser button
 PASS https://example.com loads over HTTPS; page is a secure context
-PASS private tab does not see normal cookies; private tab adds no history; normal browsing is in history
-PASS YouTube launcher opens inside the phone            -> https://m.youtube.com/
-YouTube video element: {"time":12.06,"paused":false,"w":320,"h":240,"muted":true,"q":186}   (watch?v=jNQXAC9IVRw)
-FPS with YouTube open in the phone: 60; phone home screen (tabs still alive): 59
-PASS full screen opens; Esc returns from full screen to the phone
+PASS private tab does not see normal cookies; adds no history; normal browsing is in history
+PASS YouTube launcher opens inside the phone   -> https://m.youtube.com/
+YouTube video element: {"time":11.88,"paused":false,"w":320,"h":240,"muted":true,"q":183}   (watch?v=jNQXAC9IVRw)
+FPS with YouTube open in the phone: 57; phone home screen (tabs still alive): 57
+PASS full screen opens; Esc returns to the phone
 PASS killed renderer reported (TS_PROCESS_WAS_KILLED); helper still running; page reloads in a new renderer
-PASS helper death detected: The browser engine stopped (code 1). Minecraft is fine.
-PASS no Chromium processes left after the helper died; Restart; tab restored after the restart
+PASS helper death detected; no Chromium processes left after the helper died; Restart; tab restored
 Chromium processes: before 0, while browsing +5, after stop +0
-PASS no Chromium or helper process leaks after close
-PASS helper starts in a world; leaving the world stops the browser helper; no Chromium processes after world exit
-PASS broken Chromium install fails cleanly: UnsatisfiedLinkError: Can't load library: ...\cp-broken-jcef...\chrome_elf.dll
-PASS failure screen offers the system browser; other apps fall back to the system browser while Chromium can't start
+PASS no Chromium or helper process leaks after close; world exit stops the helper; none left after world exit
+PASS a protection failure stops the start; player chose "Run unprotected"; browser runs after the explicit choice
+PASS and then really runs at Medium (normal) integrity; browser menu says protection is off: Protection: OFF (your choice)
+PASS broken Chromium install fails cleanly (UnsatisfiedLinkError ... chrome_elf.dll); failure screen offers the system browser
 ```
 
 After the game process exited, `tasklist /FI "IMAGENAME eq jcef_helper.exe"` reported no processes.
-Screenshots (looked at): local page in the phone, typed text, download card, example.com, private tab, m.youtube.com
+Screenshots (looked at): tampered-package error, first-use safety notice (buttons in view, text scrolls),
+protection-failed choice, sign-in bar, local page in the phone, typed text, download card, example.com, private tab, m.youtube.com
 home, "Me at the zoo" playing in the phone, full screen, page-crashed state, browser-stopped state, page on the
 held 3D phone in a world, start-failure state.
 
@@ -161,3 +264,10 @@ it is not an uncapped benchmark, and in-world FPS with a page open was not measu
 - The first start downloads 171 MB; offline start fails with a message and the system-browser fallback (the offline
   case itself was not run; the missing-natives case was).
 - MCEF Modern was evaluated from its source code, not run in the game.
+- Not tested: the real lowering failure (simulated by a test switch; Windows has refused nothing on this machine),
+  icacls being unavailable, Windows Home vs Pro differences, a Low process reading the clipboard or screen.
+- JCEF prints "Exception in thread AWT-EventQueue-0" a few times into host.log without a stack trace (JNI
+  `ExceptionDescribe` from CEF callbacks on the AWT thread); it was already there before the hardening and nothing
+  visible breaks, but its cause was not found.
+- Downloads: "complete" is inferred (see Protection 4); a download that stops for another reason while its final file
+  exists would also count as complete.
