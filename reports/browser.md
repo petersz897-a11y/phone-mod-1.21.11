@@ -186,7 +186,7 @@ Final run after the hardening (main 4e80b2e already merged; `./gradlew test runC
 **352/352 game-test checks passed, 76 of them browser checks**; client unit tests 125 run, 0 failed, 1 skipped
 (pre-existing); backend tests 33/33. The live-backend and two-client game checks were skipped (no `-PtestBackend`).
 One cosmetic commit came after it (state screens keep their buttons in view); the browser-only game test was run
-again after it (result in the hand-off message). Actual browser output, abridged:
+again after it: 76/76 browser checks passed, and its screenshots show the buttons in view. Actual browser output, abridged:
 
 ```
 PASS tampered Chromium package rejected: ChecksumMismatch: The Chromium download failed its SHA-256 check (got 3850430f92a4a5b0...). It was deleted.
