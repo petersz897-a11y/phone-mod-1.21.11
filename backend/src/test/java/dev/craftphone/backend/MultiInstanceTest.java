@@ -199,6 +199,44 @@ class MultiInstanceTest {
 
     // ---- tests ----
 
+    /** Two members on different instances: one commit per epoch, no key package twice, and both hear about the change. */
+    @Test
+    void encryptionKeysStayConsistentAcrossInstances() throws Exception {
+        User a = register(app1, "ann"), b = register(app2, "ben");
+        Conn ca = connect(app1, a), cb = connect(app2, b);
+        befriend(app1, a, app2, b, cb);
+        long conv = direct(app1, a, b);
+        String da = UUID.randomUUID().toString(), dbb = UUID.randomUUID().toString();
+        StringBuilder packages = new StringBuilder();
+        for (int i = 0; i < 10; i++) packages.append(i == 0 ? "" : ",").append('"').append(b64("one-time " + i)).append('"');
+        assertEquals(200, call(app1, "PUT", "/api/v1/e2ee/device", a.token(), device(da, "")).status());
+        assertEquals(200, call(app2, "PUT", "/api/v1/e2ee/device", b.token(), device(dbb, packages.toString())).status());
+        String path = "/api/v1/e2ee/conversations/" + conv, roster = ",\"devices\":[\"" + da + "\",\"" + dbb + "\"]}";
+        assertEquals(200, call(app1, "POST", path + "/commits", a.token(), "{\"generation\":0,\"epoch\":0,\"welcome\":\"" + b64("w") + "\"" + roster).status());
+        assertEquals(conv, next(cb.events(), "e2ee.changed").path("data").path("conversationId").asLong());
+        assertEquals(conv, next(ca.events(), "e2ee.changed").path("data").path("conversationId").asLong());
+
+        java.util.Set<String> claimed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            for (int epoch = 1; epoch <= 10; epoch++) {
+                String commit = "{\"generation\":1,\"epoch\":" + epoch + ",\"commit\":\"" + b64("c") + "\"" + roster, claim = "{\"devices\":[\"" + dbb + "\"]}";
+                var one = pool.submit(() -> call(app1, "POST", path + "/commits", a.token(), commit).status());
+                var two = pool.submit(() -> call(app2, "POST", path + "/commits", b.token(), commit).status());
+                var kp1 = pool.submit(() -> call(app1, "POST", path + "/key-packages", a.token(), claim).body().get(0).path("keyPackage").asString());
+                assertEquals(609, one.get() + two.get(), "one 200 and one 409 for epoch " + epoch);
+                assertTrue(claimed.add(kp1.get()), "a key package was handed out twice");
+            }
+        }
+        assertEquals(10, claimed.size());
+        assertEquals(b64("last"), call(app2, "POST", path + "/key-packages", a.token(), "{\"devices\":[\"" + dbb + "\"]}").body().get(0).path("keyPackage").asString());
+    }
+
+    private static String b64(String s) { return java.util.Base64.getEncoder().encodeToString(s.getBytes()); }
+
+    private static String device(String id, String packages) {
+        return "{\"deviceId\":\"" + id + "\",\"signatureKey\":\"" + b64(id) + "\",\"lastResort\":\"" + b64("last") + "\",\"keyPackages\":[" + packages + "]}";
+    }
+
     @Test
     void presenceActivityAndMultiDeviceAcrossInstances() throws Exception {
         User a = register(app1, "pa"), b = register(app2, "pb");

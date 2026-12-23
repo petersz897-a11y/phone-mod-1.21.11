@@ -105,8 +105,8 @@ Instead each link scales its single encoding (`scaleResolutionDownBy`) and caps 
   `base64(HMAC-SHA1(secret, username))`; the secret never leaves the backend.
   Minimal coturn: `use-auth-secret`, `static-auth-secret=<same secret>`, `realm=<your domain>`, `listening-port=3478`,
   `tls-listening-port=5349` with a certificate, and `no-multicast-peers`, `denied-peer-ip` for private ranges.
-- Media: DTLS-SRTP (WebRTC default, cannot be turned off). The backend never sees video. Not end-to-end encrypted
-  through TURN in the sense of SFrame (TURN only relays SRTP, which it cannot decrypt).
+- Media: DTLS-SRTP (WebRTC default, cannot be turned off). The backend never sees video. End-to-end
+  encrypted: the fingerprints are sealed and signed with the chat's MLS keys, and TURN only relays SRTP, which it cannot decrypt.
 
 ## SFU vs mesh evaluation
 Mesh cost per participant with N people: N-1 encodes and N-1 uploads of the same camera, N-1 downloads.

@@ -1,6 +1,7 @@
 package dev.craftphone.backend.chat;
 
 import dev.craftphone.backend.common.ApiException;
+import dev.craftphone.backend.e2ee.E2eeService;
 import dev.craftphone.backend.users.UserService;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -17,10 +18,12 @@ import java.util.Optional;
 public class ChatService {
     private final JdbcClient db;
     private final UserService users;
+    private final E2eeService e2ee;
 
-    public ChatService(JdbcClient db, UserService users) {
+    public ChatService(JdbcClient db, UserService users, E2eeService e2ee) {
         this.db = db;
         this.users = users;
+        this.e2ee = e2ee;
     }
 
     public List<Long> members(long conv) {
@@ -108,9 +111,12 @@ public class ChatService {
         return db.sql("SELECT * FROM messages WHERE sender_id = ? AND client_id = ?").params(sender, clientId).query().listOfRows().stream().findFirst().map(this::toJson);
     }
 
-    /** Stores a message. Returns the existing one if this clientId was already used (a retried send). */
+    /**
+     * Stores a message: ciphertext, or a plain body in a conversation that has no encryption yet. Returns the existing
+     * one if this clientId was already used (a retried send).
+     */
     @Transactional
-    public Map<String, Object> send(long uid, long conv, String clientId, String body, Long replyTo) {
+    public Map<String, Object> send(long uid, long sid, long conv, String clientId, String body, E2eeService.Cipher cipher, Long replyTo) {
         String type = db.sql("SELECT type FROM conversations WHERE id = ?").param(conv).query(String.class).optional().orElseThrow(() -> ApiException.notFound("Conversation"));
         role(conv, uid); // membership check
         if (type.equals("direct")) {
@@ -121,11 +127,14 @@ public class ChatService {
         if (dup.isPresent()) return dup.get();
         if (replyTo != null && db.sql("SELECT COUNT(*) FROM messages WHERE id = ? AND conversation_id = ?").params(replyTo, conv).query(Long.class).single() == 0) replyTo = null;
         db.sql("UPDATE conversations SET last_seq = last_seq + 1 WHERE id = ?").param(conv).update(); // row lock serialises senders
+        e2ee.check(conv, sid, cipher); // rolls the sequence back when it refuses
         long seq = db.sql("SELECT last_seq FROM conversations WHERE id = ?").param(conv).query(Long.class).single();
-        db.sql("INSERT INTO messages (conversation_id, seq, sender_id, body, reply_to_id, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-                .params(conv, seq, uid, body, replyTo, clientId, System.currentTimeMillis()).update();
+        db.sql("INSERT INTO messages (conversation_id, seq, sender_id, body, encrypted, reply_to_id, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                .params(conv, seq, uid, cipher == null ? body : "", cipher != null, replyTo, clientId, System.currentTimeMillis()).update();
         db.sql("UPDATE conversation_members SET last_read_seq = ? WHERE conversation_id = ? AND user_id = ?").params(seq, conv, uid).update();
-        return messageBySeq(conv, seq).orElseThrow();
+        Map<String, Object> m = messageBySeq(conv, seq).orElseThrow();
+        if (cipher != null) e2ee.store(conv, uid, sid, "message", clientId, (Long) m.get("id"), cipher);
+        return m;
     }
 
     public Optional<Map<String, Object>> messageBySeq(long conv, long seq) {
@@ -152,11 +161,16 @@ public class ChatService {
     }
 
     @Transactional
-    public Map<String, Object> edit(long uid, long id, String body) {
+    public Map<String, Object> edit(long uid, long sid, long id, String clientId, String body, E2eeService.Cipher cipher) {
         Map<String, Object> m = message(id);
         if (((Number) ((Map<?, ?>) m.get("sender")).get("id")).longValue() != uid) throw ApiException.forbidden("not_yours", "You can only edit your own messages");
         if (Boolean.TRUE.equals(m.get("deleted"))) throw ApiException.conflict("deleted", "Message was deleted");
-        db.sql("UPDATE messages SET body = ?, edited_at = ? WHERE id = ?").params(body, System.currentTimeMillis(), id).update();
+        long conv = (Long) m.get("conversationId");
+        role(conv, uid); // someone who left can no longer change what they wrote
+        db.sql("SELECT id FROM conversations WHERE id = ? FOR UPDATE").param(conv).query(Long.class).single();
+        e2ee.check(conv, sid, cipher);
+        db.sql("UPDATE messages SET body = ?, encrypted = ?, edited_at = ? WHERE id = ?").params(cipher == null ? body : "", cipher != null, System.currentTimeMillis(), id).update();
+        if (cipher != null) e2ee.store(conv, uid, sid, "edit", clientId, id, cipher);
         return message(id);
     }
 
@@ -169,6 +183,7 @@ public class ChatService {
         String role = role(conv, uid);
         if (sender != uid && !role.equals("owner") && !role.equals("admin")) throw ApiException.forbidden("not_yours", "You can only delete your own messages");
         db.sql("UPDATE messages SET body = '', deleted = TRUE WHERE id = ?").param(id).update();
+        e2ee.erase(id);
         return message(id);
     }
 
@@ -185,6 +200,7 @@ public class ChatService {
         m.put("seq", ((Number) r.get("seq")).longValue());
         m.put("sender", users.summary(((Number) r.get("sender_id")).longValue()));
         m.put("body", deleted ? "" : r.get("body"));
+        m.put("encrypted", r.get("encrypted"));
         Object rid = r.get("reply_to_id");
         if (rid != null && !deleted) {
             db.sql("SELECT id, body, deleted FROM messages WHERE id = ?").param(((Number) rid).longValue()).query().listOfRows().stream().findFirst().ifPresent(x ->

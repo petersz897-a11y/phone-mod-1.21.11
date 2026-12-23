@@ -56,5 +56,7 @@ public final class RecordingRegions {
 
     /** While true, message text and notification bodies are replaced on screen (privacy option of a running recording). */
     public static boolean hideMessages() { return hideMessages; }
+    /** Message or notification text as it may be shown now. Everything that draws such text goes through here. */
+    public static String message(String text) { return hideMessages ? "(hidden while recording)" : text; }
     static void setHideMessages(boolean on) { hideMessages = on; }
 }

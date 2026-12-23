@@ -4,6 +4,8 @@ import dev.craftphone.backend.common.ApiException;
 import dev.craftphone.backend.common.AuthInterceptor;
 import dev.craftphone.backend.common.Props;
 import dev.craftphone.backend.common.RateLimiter;
+import dev.craftphone.backend.e2ee.E2eeController;
+import dev.craftphone.backend.e2ee.E2eeService;
 import dev.craftphone.backend.realtime.Presence;
 import dev.craftphone.backend.users.UserService;
 import org.springframework.dao.DuplicateKeyException;
@@ -84,20 +86,23 @@ public class ChatController {
         if (chat.members(id).size() >= props.maxGroupMembers()) throw ApiException.badRequest("too_many_members", "Group is full");
         chat.addMember(id, add, "member", System.currentTimeMillis());
         presence.send(add, "conversation.new", chat.conversation(id, add));
+        membersChanged(id);
         return chat.conversation(id, uid);
     }
 
     /** Admins remove members; anyone may remove themselves (leave). */
     @DeleteMapping("/conversations/{id}/members/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @org.springframework.transaction.annotation.Transactional
     public void removeMember(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id, @PathVariable long userId) {
         String role = chat.role(id, uid);
         if (userId != uid && !role.equals("owner") && !role.equals("admin")) throw ApiException.forbidden("not_admin", "Only group admins can remove members");
         if (chat.role(id, userId).equals("owner") && userId != uid) throw ApiException.forbidden("owner", "The owner cannot be removed");
-        db.sql("DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?").params(id, userId).update();
-        lifecycle.afterMembersLeft(List.of(id)); // last one out deletes it; an owner leaving hands the group on
+        lifecycle.removeMember(id, userId); // last one out deletes it; an owner leaving hands the group on
+        membersChanged(id);
     }
+
+    /** Tells the members' devices to change the encryption keys. */
+    private void membersChanged(long id) { presence.sendAll(chat.members(id), "e2ee.changed", Map.of("conversationId", id)); }
 
     @GetMapping("/conversations/{id}/messages")
     public List<Map<String, Object>> messages(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id,
@@ -107,15 +112,16 @@ public class ChatController {
     }
 
     @PostMapping("/conversations/{id}/messages")
-    public Map<String, Object> send(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id, @RequestBody Map<String, Object> body) {
+    public Map<String, Object> send(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid, @PathVariable long id, @RequestBody Map<String, Object> body) {
         limiter.check("msg:" + uid, props.messagesPerTenSeconds(), 10_000);
         String clientId = text(body, "clientId", 64);
-        String text = text(body, "body", 4000);
+        E2eeService.Cipher cipher = E2eeController.cipher(body);
+        String text = cipher != null ? null : text(body, "body", 4000);
         Long replyTo = body.get("replyToId") instanceof Number n ? n.longValue() : null;
         boolean existed = chat.byClientId(uid, clientId).isPresent();
         Map<String, Object> m;
         try {
-            m = chat.send(uid, id, clientId, text, replyTo);
+            m = chat.send(uid, sid, id, clientId, text, cipher, replyTo);
         } catch (DuplicateKeyException e) {
             return chat.byClientId(uid, clientId).orElseThrow(() -> e); // concurrent retry won the race
         }
@@ -124,8 +130,10 @@ public class ChatController {
     }
 
     @PatchMapping("/messages/{id}")
-    public Map<String, Object> edit(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id, @RequestBody Map<String, Object> body) {
-        Map<String, Object> m = chat.edit(uid, id, text(body, "body", 4000));
+    public Map<String, Object> edit(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid, @PathVariable long id, @RequestBody Map<String, Object> body) {
+        E2eeService.Cipher cipher = E2eeController.cipher(body);
+        Map<String, Object> m = cipher == null ? chat.edit(uid, sid, id, null, text(body, "body", 4000), null)
+                : chat.edit(uid, sid, id, text(body, "clientId", 64), null, cipher);
         presence.sendAll(chat.members(((Number) m.get("conversationId")).longValue()), "message.updated", m);
         return m;
     }

@@ -64,7 +64,7 @@ public final class VideoCallView {
             // Ringing: our own camera full-size while we wait.
             drawSelf(ui, area, v, settings, shown, meMuted);
             lastVideoRect = area;
-            label(ui, area.x() + 6, area.y() + 18, cm.state() == CallManager.State.OUTGOING ? "Calling " + title(call, me) + "..." : "Waiting for others...", 0xFFFFFFFF);
+            label(ui, area.x() + 6, area.y() + 36, cm.state() == CallManager.State.OUTGOING ? "Calling " + title(call, me) + "..." : "Waiting for others...", 0xFFFFFFFF);
         } else if (pinned == null && others.size() >= 2) {
             // Group grid: everyone the same size.
             int n = others.size(), cols = 2, rows = (n + 1) / 2, gap = 2;
@@ -96,7 +96,7 @@ public final class VideoCallView {
         topBar(ui, area, cm, v, stats, others, me);
         String err = VideoCalls.get().error() != null ? VideoCalls.get().error() : v != null ? v.message() : null;
         if (err != null) {
-            Rect b = new Rect(area.x() + 4, area.y() + 26, area.w() - 8, ui.wrappedHeight(err, area.w() - 14) + 6);
+            Rect b = new Rect(area.x() + 4, area.y() + 35, area.w() - 8, ui.wrappedHeight(err, area.w() - 14) + 6);
             Gfx.round(ui.ctx, b, 4, 0xD0301010);
             ui.wrapped(err, b.x() + 3, b.y() + 3, b.w() - 6, 0xFFFFB0A8);
         }
@@ -192,6 +192,9 @@ public final class VideoCallView {
         VideoTransport.LinkStats ms = main == null ? null : stats.get(main.id());
         if (ms != null && ms.recvWidth() > 0) res = "  " + ms.recvWidth() + "x" + ms.recvHeight() + "@" + Math.round(ms.recvFps()) + " " + nz(ms.recvCodec());
         ui.scaled(ui.trim(net + res, (int) ((area.w() - 14) / 0.75f)), area.x() + 12, area.y() + 13, 0.75f, 0xFFD0D6E0);
+        ui.ctx.fill(area.x(), area.y() + 24, area.right(), area.y() + 33, 0x80000000);
+        String protection = (cm.audioRoute() == AudioRoute.SVC_GROUP ? "Video encrypted. " : "") + cm.protection();
+        ui.scaled(ui.trim(protection, (int) ((area.w() - 14) / 0.75f)), area.x() + 12, area.y() + 25, 0.75f, cm.endToEnd() ? 0xFF8CE99A : 0xFFFF8A80);
     }
 
     /** 2 good, 1 fair, 0 poor. */

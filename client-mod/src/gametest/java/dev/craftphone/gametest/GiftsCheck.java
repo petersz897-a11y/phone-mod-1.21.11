@@ -219,10 +219,12 @@ final class GiftsCheck {
         // Expired session: the server revokes it; the next send signs the phone out with a clear message.
         ctx.runOnClient(c -> PhoneOS.get().backend().post("/api/v1/auth/logout", null));
         ctx.waitTicks(20);
-        TwoClients.click(ctx, "Send gift");
+        // With an encrypted chat the server tells the user's devices about the sign-out, so the phone may already know.
+        boolean knew = !ctx.computeOnClient(c -> PhoneOS.get().backend().signedIn());
+        check.accept(TwoClients.click(ctx, "Send gift") != knew, knew ? "signed out at once: no gift can be sent any more" : "pressed Send gift with a revoked session");
         check.accept(waitFor(() -> !PhoneOS.get().backend().signedIn(), 100), "revoked session: the phone signs out instead of failing forever");
         ctx.waitTicks(3);
-        check.accept(message().contains("Session expired") && !ctx.computeOnClient(c -> app().sentOk()), "expired session: '" + message() + "', no success");
+        check.accept((knew || message().contains("Session expired")) && !ctx.computeOnClient(c -> app().sentOk()), "expired session: '" + message() + "', no success");
         check.accept(ctx.computeOnClient(c -> String.valueOf(PhoneOS.get().backend().lastError())).contains("Session expired"), "the sign-in screen says why");
         ctx.takeScreenshot("craftphone-66-gifts-session-expired");
         ctx.runOnClient(c -> PhoneOS.get().closeApp("gifts"));
