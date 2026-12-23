@@ -39,7 +39,7 @@ final class EncryptionPanel {
 
     private List<JsonObject> others() {
         List<JsonObject> out = new ArrayList<>();
-        java.util.Set<Long> hidden = new java.util.TreeSet<>(os.backend().encryption(id(chat)).users());
+        java.util.Set<Long> hidden = readers(os.backend().encryption(id(chat)));
         hidden.remove(os.backend().myId());
         for (JsonElement m : chat.getAsJsonArray("members")) if (id(m.getAsJsonObject()) != os.backend().myId()) { out.add(m.getAsJsonObject()); hidden.remove(id(m.getAsJsonObject())); }
         for (long u : hidden) { // whoever has the keys is listed, also when the server doesn't name them
@@ -48,6 +48,13 @@ final class EncryptionPanel {
             o.addProperty("displayName", "Not in the member list (" + u + ")");
             out.add(o);
         }
+        return out;
+    }
+
+    /** Everybody who has the keys of the chat, and those who had them for a while. */
+    private static java.util.Set<Long> readers(E2ee.Info i) {
+        java.util.Set<Long> out = new java.util.TreeSet<>(i.users());
+        out.addAll(i.added());
         return out;
     }
 
@@ -99,7 +106,7 @@ final class EncryptionPanel {
         }
         if (!info.added().isEmpty()) {
             y += ui.wrapped("Someone was added to this chat and can read new messages. Check the list below. If you don't know somebody in it, or it says \"Not in the member list\", don't write here.", x, y, w, ui.theme.danger()) + 3;
-            ui.button(new Rect(x, y, w, 16), "I know everyone here", () -> act(os.backend().encrypted(e -> e.acceptPeople(conv)), "Noted."));
+            ui.button(new Rect(x, y, w, 16), "I know everyone here", () -> act(os.backend().encrypted(e -> e.acceptPeople(conv, readers(info))), "Noted."));
             y += 19;
         }
         for (JsonObject u : others()) {
@@ -115,7 +122,7 @@ final class EncryptionPanel {
 
     private static String standing(E2ee.Info i, long who) {
         if (i.changed().contains(who)) return i.verified().contains(who) ? "Changed since you verified it!" : "Safety number changed";
-        if (i.added().contains(who)) return "Added to this chat: check who it is";
+        if (i.added().contains(who)) return i.users().contains(who) ? "Can read along: check who it is" : "Could read along for a while";
         if (!i.users().contains(who)) return "No encryption keys yet: can't read along";
         return i.verified().contains(who) ? "Verified" : "Not compared yet";
     }

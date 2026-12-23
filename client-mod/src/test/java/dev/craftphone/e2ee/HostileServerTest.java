@@ -148,8 +148,10 @@ class HostileServerTest {
     }
 
     /** The phone gets the chat from the server and shows these members to the user. */
-    private static void show(E2ee at, String members) throws Exception {
-        get(at.reveal(JsonParser.parseString("[{\"id\":" + CHAT + ",\"type\":\"direct\",\"members\":[" + members + "],\"lastMessage\":null}]")));
+    private static void show(E2ee at, String members) throws Exception { show(at, "direct", members); }
+    private static void showGroup(E2ee at, String members) throws Exception { show(at, "group", members); }
+    private static void show(E2ee at, String type, String members) throws Exception {
+        get(at.reveal(JsonParser.parseString("[{\"id\":" + CHAT + ",\"type\":\"" + type + "\",\"members\":[" + members + "],\"lastMessage\":null}]")));
     }
 
     @Test void aPersonAddedLaterIsShownAndStopsAVerifiedChatUntilTheUserLooked() throws Exception {
@@ -162,10 +164,78 @@ class HostileServerTest {
         alice.close();
         alice = device(1, "alice");
         assertEquals(java.util.Set.of(3L), get(alice.info(CHAT)).added(), "also after a restart");
-        get(alice.acceptPeople(CHAT));
+        get(alice.acceptPeople(CHAT, java.util.Set.of(1L, 2L)));
+        assertEquals(java.util.Set.of(3L), alice.peek(CHAT).added(), "the user had not seen this one yet when they agreed");
+        get(alice.acceptPeople(CHAT, java.util.Set.of(1L, 2L, 3L)));
         assertTrue(alice.peek(CHAT).added().isEmpty());
         send(alice, CHAT, "hello both");
         assertNotNull(hidden);
+    }
+
+    @Test void aStrangerWhoIsGoneAgainStaysOnRecordAndAgreeingDoesNotLetThemBackIn() throws Exception {
+        show(alice, "{\"id\":1},{\"id\":2}");
+        send(alice, CHAT, "hi");
+        server.members.add(3L);
+        device(3, "hidden");
+        send(alice, CHAT, "read by three");
+        server.members.remove(3L);
+        send(alice, CHAT, "read by two");
+        assertFalse(alice.peek(CHAT).users().contains(3L));
+        assertEquals(java.util.Set.of(3L), alice.peek(CHAT).added());
+        get(alice.acceptPeople(CHAT, java.util.Set.of(1L, 2L, 3L)));
+        assertTrue(alice.peek(CHAT).added().isEmpty());
+        server.members.add(3L);
+        send(alice, CHAT, "read by three again");
+        assertEquals(java.util.Set.of(3L), alice.peek(CHAT).added());
+    }
+
+    @Test void aStrangerInPlaceOfTheVerifiedPersonStopsTheChatToo() throws Exception {
+        show(alice, "{\"id\":1},{\"id\":2}");
+        verifyBob(CHAT);
+        server.members.remove(2L);
+        server.members.add(3L);
+        device(3, "hidden");
+        show(alice, "{\"id\":1},{\"id\":3}");
+        assertThrows(E2eeException.class, () -> send(alice, CHAT, "for bob"));
+        assertFalse(alice.peek(CHAT).users().contains(2L));
+        assertThrows(E2eeException.class, () -> get(alice.callKeys(CHAT, 42)));
+        alice.close();
+        alice = device(1, "alice");
+        assertThrows(E2eeException.class, () -> send(alice, CHAT, "for bob"), "also after a restart");
+    }
+
+    @Test void whoeverLeftCannotComeBackUnnoticedAndALeaverIsNoAlarm() throws Exception {
+        server.members.add(3L);
+        device(3, "carol");
+        showGroup(alice, "{\"id\":1},{\"id\":2},{\"id\":3}");
+        send(alice, CHAT, "hi");
+        showGroup(alice, "{\"id\":1},{\"id\":2}");
+        server.members.remove(3L);
+        send(alice, CHAT, "without carol");
+        assertTrue(alice.peek(CHAT).added().isEmpty(), "leaving is normal");
+        server.members.add(3L); // the same device as before, whose key is known
+        send(alice, CHAT, "carol reads this");
+        assertEquals(java.util.Set.of(3L), alice.peek(CHAT).added());
+    }
+
+    @Test void someoneTheServerNoLongerListsButStillGivesTheKeysIsPointedOut() throws Exception {
+        server.members.add(3L);
+        device(3, "carol");
+        showGroup(alice, "{\"id\":1},{\"id\":2},{\"id\":3}");
+        send(alice, CHAT, "hi");
+        assertTrue(alice.peek(CHAT).added().isEmpty());
+        showGroup(alice, "{\"id\":1},{\"id\":2}");
+        assertEquals(java.util.Set.of(3L), alice.peek(CHAT).added());
+        showGroup(alice, "{\"id\":1},{\"id\":2},{\"id\":3}");
+        assertTrue(alice.peek(CHAT).added().isEmpty(), "listed again and never gone");
+    }
+
+    @Test void aDirectChatWithThreePeopleIsPointedOutFromTheStart() throws Exception {
+        server.members.add(3L);
+        device(3, "extra");
+        show(alice, "{\"id\":1},{\"id\":2},{\"id\":3}");
+        send(alice, CHAT, "hi");
+        assertEquals(java.util.Set.of(2L, 3L), alice.peek(CHAT).added());
     }
 
     @Test void aPersonHiddenFromTheMemberListIsNoticedEvenWhenThereFromTheStart() throws Exception {

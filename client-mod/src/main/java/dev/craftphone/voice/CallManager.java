@@ -86,6 +86,7 @@ public final class CallManager {
     private long keysAskedAt;
     private int attempts; // a hang-up during start() makes its answer outdated
     private long chosenChat; // the chat the user called; the server may not pick another one
+    private long chosenCaller; // who the user saw calling
     private boolean chosenVideo;
     private boolean answering; // the user pressed answer; until then nothing may switch the microphone on
 
@@ -97,7 +98,7 @@ public final class CallManager {
         os.backend().encrypted(x -> x.callKeys(conversation, id)).whenComplete((k, e) -> {
             if (id != callId()) return;
             keyProblem = e == null ? null : BackendClient.message(e);
-            if (e == null && !crypto.ready() && !k.has(call.getAsJsonObject("startedBy").get("id").getAsLong())) { // rung by one person, but the keys belong to a chat with others (whoever leaves it later is no reason to stop)
+            if (e == null && !crypto.ready() && !k.has(chosenCaller)) { // rung by one person, but the keys belong to a chat with others (whoever leaves it later is no reason to stop)
                 keyProblem = "the caller is not in this chat";
                 crypto.clear();
             } else if (e == null) crypto.update(k);
@@ -125,6 +126,15 @@ public final class CallManager {
         return info.verified().containsAll(info.users().stream().filter(u -> u != os.backend().myId()).toList()) ? "End-to-end encrypted, verified" : "End-to-end encrypted";
     }
 
+    /** For the ringing screen, before the user answers. Names come from the server; only a compared safety number in this very chat shows who it is. */
+    public String caller() {
+        var info = os.backend().encryption(chosenChat);
+        String group = info.users().size() > 2 ? ", " + info.users().size() + " people in this chat" : "";
+        return (info.verified().contains(chosenCaller) && !info.changed().contains(chosenCaller) && info.added().isEmpty() ? "Caller verified" : "Caller not verified") + group;
+    }
+
+    private static long starter(JsonObject call) { return call.getAsJsonObject("startedBy").get("id").getAsLong(); }
+
     // ---- user actions ----
     public void start(long conversationId) { start(conversationId, false); }
 
@@ -137,6 +147,7 @@ public final class CallManager {
         state = State.OUTGOING;
         lastError = null;
         chosenChat = conversationId;
+        chosenCaller = os.backend().myId();
         chosenVideo = video;
         int attempt = ++attempts;
         // First make sure the call can be encrypted: otherwise the others would hear it ring and then nothing.
@@ -207,8 +218,11 @@ public final class CallManager {
         switch (type) {
             case "call.incoming" -> {
                 if (active()) return; // busy: the caller keeps ringing until timeout; we don't interrupt this call
+                if (starter(d) == os.backend().myId()) return; // our own calls never ring here, so this is made up
                 call = d;
                 chosenChat = conversation(d);
+                chosenCaller = starter(d);
+                os.backend().encrypted(x -> x.info(chosenChat)); // for caller()
                 chosenVideo = isVideo(d);
                 state = State.INCOMING;
                 String who = d.getAsJsonObject("startedBy").get("displayName").getAsString();

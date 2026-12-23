@@ -60,7 +60,7 @@ public final class E2ee implements AutoCloseable {
     private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "CraftPhone-E2EE"); t.setDaemon(true); return t; });
     private final Map<Long, Chat> chats = new HashMap<>();
     private final Map<Long, Info> infos = new ConcurrentHashMap<>();
-    private final Map<Long, Set<Long>> memberLists = new HashMap<>(); // the first one this session showed for a chat
+    private final Map<Long, Set<Long>> firstLists = new HashMap<>(), lists = new HashMap<>(); // the members this session showed for a chat: at first, and now
     private final Deque<CallKeys> recentCallKeys = new ArrayDeque<>(); // a signal sent just before a key change still opens
     private SecretFiles files;
     volatile State state;
@@ -232,6 +232,7 @@ public final class E2ee implements AutoCloseable {
         c.live = g;
         c.generation = generation;
         if (g == null) return;
+        guard(c);
         notePins(g);
         Set<Long> before = c.people;
         c.people = new HashSet<>();
@@ -239,15 +240,16 @@ public final class E2ee implements AutoCloseable {
         if (c.expected == null && !before.isEmpty()) for (long u : c.people) if (!before.contains(u)) c.strangers.add(u); // no member list seen yet: go by who was there
     }
 
-    /** The user looked at who is in the chat and agrees. */
-    public CompletableFuture<Void> acceptPeople(long conv) {
+    /** The user looked at these people and agrees. Whoever is gone again is a stranger the next time too. */
+    public CompletableFuture<Void> acceptPeople(long conv, Set<Long> seen) {
         return run(() -> {
             ready();
             Chat c = chat(conv);
-            if (c.expected == null) c.expected = new HashSet<>();
-            c.expected.addAll(c.people);
-            c.expected.addAll(c.strangers);
-            c.strangers.clear();
+            if (c.expected == null) c.expected = new HashSet<>(Set.of(me));
+            for (long u : seen) if (c.people.contains(u)) c.expected.add(u);
+            c.strangers.removeAll(seen);
+            c.unlisted.removeAll(seen);
+            if (lists.containsKey(conv)) lists.get(conv).addAll(seen); // it may be older than the change; the next one counts again
             save(c);
             remember(c, null);
             return null;
@@ -450,28 +452,45 @@ public final class E2ee implements AutoCloseable {
             Pin p = state.pins.get(u);
             if (p != null && p.verified) throw new E2eeException("The safety number of someone you verified has changed. Check it before you go on");
         }
-        if (!c.strangers.isEmpty() && c.people.stream().anyMatch(u -> state.pins.containsKey(u) && state.pins.get(u).verified))
-            throw new E2eeException("Someone was added to this chat. Check who it is before you go on");
+        if (c.guarded && !added(c).isEmpty()) throw new E2eeException("Someone was added to this chat. Check who it is before you go on");
     }
 
-    /** The members the phone shows for its chats. The first list counts; whoever comes later is pointed out. */
+    private void guard(Chat c) { c.guarded |= c.people.stream().anyMatch(u -> state.pins.containsKey(u) && state.pins.get(u).verified); }
+
+    private static Set<Long> added(Chat c) {
+        Set<Long> out = new HashSet<>(c.strangers);
+        out.addAll(c.unlisted);
+        return out;
+    }
+
+    /** The members the phone shows for its chats. Whoever has keys and is not on the list, or came later, is pointed out. */
     private void shown(JsonElement json) {
         if (json.isJsonArray()) { json.getAsJsonArray().forEach(this::shown); return; }
         if (!json.isJsonObject() || !has(json.getAsJsonObject(), "members") || !has(json.getAsJsonObject(), "id")) return;
         long conv = json.getAsJsonObject().get("id").getAsLong();
         Set<Long> members = new HashSet<>(Set.of(me));
         for (JsonElement m : json.getAsJsonObject().getAsJsonArray("members")) members.add(m.getAsJsonObject().get("id").getAsLong());
-        if (memberLists.putIfAbsent(conv, members) == null && chats.containsKey(conv)) remember(chats.get(conv), peek(conv).problem());
+        if (members.size() > 2 && has(json.getAsJsonObject(), "type") && json.getAsJsonObject().get("type").getAsString().equals("direct")) members.retainAll(Set.of(me)); // no such chat: check everybody
+        firstLists.putIfAbsent(conv, members);
+        lists.put(conv, members);
+        if (chats.containsKey(conv)) remember(chats.get(conv), peek(conv).problem());
     }
 
     /** Finds people with keys to this chat whom the user has not seen in it. The server names the members, so it could slip somebody in. */
     private void noteStrangers(Chat c) {
-        boolean first = c.expected == null && memberLists.containsKey(c.id);
-        if (first) c.expected = new HashSet<>(memberLists.get(c.id));
-        if (c.expected == null) return;
-        boolean more = false;
-        for (long u : c.people) if (!c.expected.contains(u)) more |= c.strangers.add(u);
-        if (first || more) save(c);
+        String before = c.expected + "" + c.strangers + c.unlisted + c.guarded;
+        guard(c);
+        if (c.expected == null && firstLists.containsKey(c.id)) c.expected = new HashSet<>(firstLists.get(c.id));
+        if (c.expected != null) {
+            Set<Long> now = lists.get(c.id);
+            if (now != null) {
+                for (long u : List.copyOf(c.unlisted)) if (now.contains(u)) { c.unlisted.remove(u); c.expected.add(u); }
+                for (long u : List.copyOf(c.expected)) if (!now.contains(u)) { c.expected.remove(u); c.unlisted.add(u); }
+            }
+            c.unlisted.retainAll(c.people); // really gone: coming back is a new event
+            for (long u : c.people) if (!c.expected.contains(u) && !c.unlisted.contains(u)) c.strangers.add(u);
+        }
+        if (!before.equals(c.expected + "" + c.strangers + c.unlisted + c.guarded)) save(c);
     }
 
     private void remember(Chat c, String why) {
@@ -482,7 +501,7 @@ public final class E2ee implements AutoCloseable {
             Pin p = state.pins.get(u);
             if (p != null && p.verified) verified.add(u);
         }
-        infos.put(c.id, new Info(c.live != null, Set.copyOf(users), Set.copyOf(c.strangers), Set.copyOf(changed), Set.copyOf(verified), why));
+        infos.put(c.id, new Info(c.live != null, Set.copyOf(users), Set.copyOf(added(c)), Set.copyOf(changed), Set.copyOf(verified), why));
     }
 
     // ---- messages ----

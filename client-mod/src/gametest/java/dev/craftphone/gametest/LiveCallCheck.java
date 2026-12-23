@@ -76,6 +76,8 @@ final class LiveCallCheck {
         String me = "{\"user\":{\"id\":" + myId + ",\"displayName\":\"me\"}}", call = "\"id\":999999,\"video\":false,\"status\":\"active\",\"startedBy\":{\"id\":0,\"displayName\":\"x\"}";
         ctx.runOnClient(c -> {
             var calls = PhoneOS.get().calls();
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.incoming\",\"data\":{" + call.replace("\"id\":0,\"displayName\":\"x\"", "\"id\":" + myId + ",\"displayName\":\"Friend\"") + ",\"conversationId\":" + conv + ",\"participants\":[]}}").getAsJsonObject());
+            check.accept(!calls.active(), "a call in the name of a friend but from the user's own account doesn't ring");
             calls.onEvent(JsonParser.parseString("{\"type\":\"call.incoming\",\"data\":{" + call + ",\"conversationId\":" + conv + ",\"participants\":[]}}").getAsJsonObject());
             check.accept(calls.state() == CallManager.State.INCOMING, "made-up incoming call rings");
             calls.onEvent(JsonParser.parseString("{\"type\":\"call.updated\",\"data\":{" + call + ",\"conversationId\":" + conv + ",\"participants\":[" + me + "]}}").getAsJsonObject());
@@ -99,7 +101,8 @@ final class LiveCallCheck {
         hostileServer();
         long callId = post("/api/v1/calls", "{\"conversationId\":" + conv + "}").get("id").getAsLong();
         check.accept(waitFor(() -> PhoneOS.get().calls().state() == CallManager.State.INCOMING, 100), "incoming call reached the phone live");
-        ctx.waitTicks(2);
+        ctx.waitTicks(10);
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().caller()).startsWith("Caller "), "the ringing screen says: " + ctx.computeOnClient(c -> PhoneOS.get().calls().caller()));
         ctx.takeScreenshot("craftphone-13-incoming-call");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER); // answer with the keyboard on the call screen
         check.accept(waitFor(() -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL && PhoneOS.get().calls().audioConnected(), 200),
