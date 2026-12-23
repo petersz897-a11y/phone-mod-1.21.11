@@ -242,6 +242,15 @@ public final class BrowserUi implements BrowserEngine.Listener {
         return false;
     }
 
+    /** What is really protecting the player right now (read from the running helper, not assumed). */
+    public String protectionLine() {
+        return switch (engine.protection()) {
+            case LOW_INTEGRITY -> WinSecurity.LOW.equals(engine.helperIntegrity()) ? "Protection: Low integrity (checked)" : "Protection: Low integrity";
+            case NONE_CHOSEN -> "Protection: OFF (your choice)";
+            case NONE_UNSUPPORTED -> "Protection: none on this system";
+        };
+    }
+
     /** Low integrity could not be applied: never continue silently; the player decides. */
     private void drawProtectionFailed(Ui ui, Rect r) {
         Theme th = ui.theme;
@@ -249,11 +258,14 @@ public final class BrowserUi implements BrowserEngine.Listener {
         int x = r.x() + 8, w = r.w() - 16, y = r.y() + 10;
         ui.text("Protection is off", x, y, th.danger());
         y += 13;
-        y += ui.wrapped("CraftPhone couldn't run the browser at Windows' Low integrity level. Pages would get your normal rights to your files.",
+        int buttons = r.bottom() - 40; // the choice stays on screen however long the text is
+        ui.ctx.enableScissor(r.x(), r.y(), r.right(), buttons - 2);
+        y += ui.wrapped("The browser couldn't start at Windows' Low integrity level. Without it, pages get your normal rights to your files.",
                 x, y, w, th.text()) + 4;
-        y += ui.wrapped(friendly(engine.error()), x, y, w, th.muted()) + 6;
-        ui.button(new Rect(x, y, w, 15), "Open in system browser", true, this::openExternally);
-        ui.button(new Rect(x, y + 19, w, 15), "Continue without protection", engine::continueWithoutProtection);
+        ui.wrapped(friendly(engine.error()), x, y, w, th.muted());
+        ui.ctx.disableScissor();
+        ui.button(new Rect(x, buttons, w, 15), "Open in system browser", true, this::openExternally);
+        ui.button(new Rect(x, buttons + 19, w, 15), "Continue without protection", engine::continueWithoutProtection);
     }
 
     /** A short reason for the phone screen; the full error is in the log and host.log. */
@@ -282,6 +294,8 @@ public final class BrowserUi implements BrowserEngine.Listener {
         switch (panel) {
             case MENU -> {
                 WebTab t = engine.visible();
+                ui.text(ui.trim(protectionLine(), w), x + 2, y + 3, engine.protection() == BrowserEngine.Protection.LOW_INTEGRITY ? th.success() : th.danger());
+                y += 14;
                 y = item(ui, x, y, w, "New tab", () -> newTab(false));
                 y = item(ui, x, y, w, "New private tab", () -> newTab(true));
                 y = item(ui, x, y, w, "Bookmarks", () -> toggle(Panel.BOOKMARKS));

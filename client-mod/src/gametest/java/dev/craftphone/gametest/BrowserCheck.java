@@ -441,7 +441,11 @@ final class BrowserCheck {
         check.accept(TwoClients.click(ctx, "Browse inside the phone"), "fallback browser offers the in-phone browser");
         ctx.waitTicks(3);
         ctx.takeScreenshot("browser-00b-first-use-safety-notice");
-        check.accept(ctx.computeOnClient(c -> dev.craftphone.ui.Ui.lastButton("Not now") != null), "first-use screen asks before downloading");
+        check.accept(ctx.computeOnClient(c -> dev.craftphone.ui.Ui.lastButton("Not now") != null
+                && (dev.craftphone.ui.Ui.lastButton("Enable") != null || dev.craftphone.ui.Ui.lastButton("Download and enable") != null)),
+                "first-use screen asks before downloading, buttons in view");
+        String shown = ctx.computeOnClient(c -> dev.craftphone.apps.BrowserApp.protectionTextForTests());
+        check.accept(shown.contains("Low integrity") && shown.contains("system browser"), "first-use screen states the active protection: " + shown);
         ctx.runOnClient(c -> PhoneOS.get().closeApp("browser"));
     }
 
@@ -479,6 +483,8 @@ final class BrowserCheck {
                 + "const d=g.getExtension('WEBGL_debug_renderer_info');return d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):g.getParameter(g.RENDERER)})()");
         log.accept("WebGL renderer at Low integrity: " + gl);
         check.accept(gl != null && !gl.contains("no WebGL"), "GPU/WebGL works at Low integrity");
+        String line = ctx.computeOnClient(c -> ((BrowserApp) PhoneOS.get().currentApp()).web().protectionLine());
+        check.accept(line.equals("Protection: Low integrity (checked)"), "browser menu shows the checked protection: " + line);
     }
 
     private static Map<Long, String> commandLines() {
@@ -532,6 +538,8 @@ final class BrowserCheck {
         check.accept(waitFor(() -> engine().ready(), 600), "browser runs after the explicit choice");
         check.accept(WinSecurity.MEDIUM.equals(WinSecurity.integrityOf(ctx.computeOnClient(c -> engine().hostPid()))),
                 "and then really runs at Medium (normal) integrity: " + ctx.computeOnClient(c -> engine().protection()));
+        String off = ctx.computeOnClient(c -> ((BrowserApp) PhoneOS.get().currentApp()).web().protectionLine());
+        check.accept(off.equals("Protection: OFF (your choice)"), "browser menu says protection is off: " + off);
         ctx.runOnClient(c -> { BrowserEngine.simulateProtectionFailure = false; engine().resetProtectionChoice(); engine().stop(); });
     }
 

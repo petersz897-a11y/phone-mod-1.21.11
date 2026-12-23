@@ -49,6 +49,7 @@ public final class BrowserApp extends PhoneApp {
     private int tab; // 0 bookmarks, 1 history
     private String status;
     private boolean consent;
+    private final Scroll consentScroll = new Scroll();
     private BrowserUi web;
 
     public static String template(String engine) {
@@ -166,25 +167,35 @@ public final class BrowserApp extends PhoneApp {
     /** Asks before the one-time Chromium download; says exactly what, how big and where. */
     private void renderConsent(Ui ui, Rect a) {
         Rect body = AppHeader.draw(ui, a, "In-phone browser", () -> consent = false, null, null);
-        int x = body.x() + 10, w = body.w() - 20, y = body.y() + 4;
+        int x = body.x() + 10, w = body.w() - 20;
+        int buttons = body.bottom() - 38; // the choice is always visible; the text above scrolls
+        ui.button(new Rect(x, buttons, w, 15), BrowserEngine.installed() ? "Enable" : "Download and enable", true, () -> setEmbedded(true));
+        ui.button(new Rect(x, buttons + 19, w, 15), "Not now", () -> consent = false);
+        Rect text = new Rect(body.x(), body.y(), body.w(), buttons - 4 - body.y());
+        ui.setClip(text);
+        ui.ctx.enableScissor(text.x(), text.y(), text.right(), text.bottom());
+        int y = text.y() + 2 - consentScroll.offset(), top = y;
+        y += ui.wrapped(protectionText(), x, y, w, ui.theme.text()) + 6;
         String what = BrowserEngine.installed()
-                ? "Chromium " + BrowserEngine.JCEF_VERSION + " is already installed on this computer."
-                : "CraftPhone will download Chromium " + BrowserEngine.JCEF_VERSION + " (about " + BrowserEngine.DOWNLOAD_MB
-                  + " MB, about 370 MB unpacked) from Maven Central, once, into:";
-        y += ui.wrapped(what, x, y, w, ui.theme.text()) + 4;
-        y += ui.wrapped(BrowserEngine.installDir().toString(), x, y, w, ui.theme.muted()) + 6;
-        y += ui.wrapped("It runs in its own process, separate from Minecraft, and closes when you stop browsing.", x, y, w, ui.theme.muted()) + 6;
-        y += ui.wrapped(protectionText(), x, y, w, ui.theme.text()) + 8;
-        ui.button(new Rect(x, y, w, 15), BrowserEngine.installed() ? "Enable" : "Download and enable", true, () -> setEmbedded(true));
-        ui.button(new Rect(x, y + 19, w, 15), "Not now", () -> consent = false);
+                ? "Chromium " + BrowserEngine.JCEF_VERSION + " is already installed (checked against its pinned SHA-256)."
+                : "Downloads Chromium " + BrowserEngine.JCEF_VERSION + " once: " + BrowserEngine.DOWNLOAD_MB
+                  + " MB (about 370 MB unpacked), checked against a pinned SHA-256, into:";
+        y += ui.wrapped(what, x, y, w, ui.theme.muted()) + 2;
+        y += ui.wrapped(BrowserEngine.installDir().toString(), x, y, w, ui.theme.muted()) + 4;
+        y += ui.wrapped("It runs in its own process, separate from Minecraft, and stops when you stop browsing.", x, y, w, ui.theme.muted());
+        ui.ctx.disableScissor();
+        ui.setClip(a);
+        consentScroll.measure(y - top + 4, text.h());
     }
+
+    public static String protectionTextForTests() { return protectionText(); }
 
     /** Plain words about what protects the player, shown before the download. */
     static String protectionText() {
         String advice = " Sign in to important accounts (bank, email, Microsoft) in your system browser.";
         return switch (BrowserEngine.get().protection()) {
-            case LOW_INTEGRITY -> "Safety: pages run at Windows' Low integrity level, so they can't change your files, game or mods."
-                    + " Chromium's own sandbox isn't available here, and a hostile page could still read your files." + advice;
+            case LOW_INTEGRITY -> "Safety: pages can't change your files, game or mods (Windows Low integrity)."
+                    + " They could still read your files: Chromium's own sandbox isn't available here." + advice;
             case NONE_CHOSEN -> "Safety: protection is OFF (you chose to continue without it). Pages run with your normal rights." + advice;
             case NONE_UNSUPPORTED -> "Safety: no extra protection on this system. Pages run with your normal rights." + advice;
         };
@@ -207,6 +218,7 @@ public final class BrowserApp extends PhoneApp {
     }
 
     @Override public boolean mouseScrolled(double x, double y, double amount) {
+        if (consent && !store().get().embedded) { consentScroll.scroll(amount); return true; }
         if (web != null && store().get().embedded) return web.scroll(x, y, amount);
         scroll.scroll(amount);
         return true;
