@@ -13,6 +13,7 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -78,7 +79,7 @@ final class LeakCheck {
         long bytes = 0;
         for (Path f : files(root)) {
             byte[] data;
-            try { data = f.toString().endsWith(".gz") ? new GZIPInputStream(Files.newInputStream(f)).readAllBytes() : Files.readAllBytes(f); }
+            try { data = read(f); }
             catch (IOException e) { unread.add(root.relativize(f).toString()); continue; }
             bytes += data.length;
             controlFound |= contains(data, expected);
@@ -88,6 +89,15 @@ final class LeakCheck {
         check.accept(controlFound, what + ": the search finds the readable text that is there (" + bytes / 1024 + " KB)");
         check.accept(unread.isEmpty(), what + ": every file could be read " + unread);
         check.accept(leaks.isEmpty(), what + ": no message text and no key (" + needles.size() + " patterns) " + leaks);
+    }
+
+    private static byte[] read(Path f) throws IOException {
+        if (f.toString().endsWith(".gz")) return new GZIPInputStream(Files.newInputStream(f)).readAllBytes();
+        try { return Files.readAllBytes(f); }
+        catch (NoSuchFileException e) { // the running phone finished writing: SecretFiles renames its .tmp to .enc
+            if (!f.toString().endsWith(".tmp")) throw e;
+            return Files.readAllBytes(f.resolveSibling(f.getFileName().toString().replace(".tmp", ".enc")));
+        }
     }
 
     private static List<Path> files(Path root) {
