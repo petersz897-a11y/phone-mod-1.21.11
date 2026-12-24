@@ -18,4 +18,13 @@ Branch `stream-polish`, merged with main `e40575f`.
 - **Animations.** `Ui.ease/glide` are time based: page changes, shade, home pages, switches, scrolling. Instant with reduced
   motion. The live screen refreshes every frame while something moves. Taking out and opening no longer skip their last step.
 - **Recording.** The camera self-view mask follows the animated position (`Rect.transformed`).
+- **Labels.** `Ui.fit` makes a tab, button, title, hint or line up to 35% smaller before it is shortened with dots; it replaced
+  the plain trim in the apps. The encryption line in video calls wraps and is never shortened (it can say that a safety number
+  changed). The recording banner sits beside a raised phone, not over its status bar. Dock icons no longer touch.
+- **Flat phone.** `Gfx.roundOff` rounds the corners of whatever page is shown.
 
+## Bugs the full test found
+- A click in the note editor could land one letter off on long lines (letter widths are fractional now). Fixed in `TextEditor`.
+- `JsonStore.saveNow` could be overwritten by an older save still in the queue, so a note could lose its last words when the
+  game quit. In main too. Fixed; `JsonStoreTest` fails on the old code.
+- `TokenVaultTest.signOutRemovesTheSavedToken` failed once: the test's folder was deleted while the same queue was writing. Fixed.
