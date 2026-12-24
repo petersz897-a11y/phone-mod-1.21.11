@@ -61,8 +61,13 @@ class RecorderPipelineTest {
 
     private static Path finish(Recorder r) throws Exception {
         r.stop(null);
-        for (int i = 0; i < 600 && r.isActive(); i++) Thread.sleep(50);
+        Path early = null;
+        for (int i = 0; i < 15_000 && r.isActive(); i++) {
+            if (early == null) early = r.result();
+            Thread.sleep(2);
+        }
         assertFalse(r.isActive(), "finished");
+        if (early != null) assertEquals(r.result(), early, "a file that is still going to be replaced is not a result");
         return r.result();
     }
 
@@ -88,6 +93,34 @@ class RecorderPipelineTest {
         System.out.println("[pipeline] A/V offsets (ms, + = sound later): " + off);
         assertTrue(off.size() >= 3, "flashes and beeps found: " + off);
         for (double o : off) assertTrue(Math.abs(o) <= 45, "in sync within ~1 frame: " + off);
+    }
+
+    /** Game sound as Windows delivers it: 10 ms packets, each handed over when it has been played. */
+    @Test void gameSoundIsInTheFileWhenItWasPlayed() throws Exception {
+        LoopbackSource game = new LoopbackSource(() -> true);
+        Recorder r = start("game", true, List.of(new Recorder.Track("Game", List.of(game))));
+        long zero = System.nanoTime() - r.clockNanos();
+        AtomicBoolean run = new AtomicBoolean(true);
+        Thread t = feed(r, run), windows = new Thread(() -> {
+            short[] packet = new short[960];
+            for (long at = 0; run.get(); at += 480) {
+                for (int i = 0; i < 480; i++)
+                    packet[2 * i] = packet[2 * i + 1] = (at + i) % 48000 < 4800 ? (short) (Math.sin(2 * Math.PI * (at + i) / 48) * 16000) : 0;
+                long start = zero + at * 1_000_000_000L / 48000, wait = start + 10_200_000 - System.nanoTime();
+                if (wait > 0) java.util.concurrent.locks.LockSupport.parkNanos(wait);
+                game.write(packet, 480, start);
+            }
+        });
+        windows.start();
+        Thread.sleep(4200);
+        Path p = finish(r);
+        run.set(false);
+        t.join();
+        windows.join();
+        List<Double> onsets = MediaProbe.soundOnsets(ff, p);
+        System.out.println("[pipeline] game sound of every full second, in the file at: " + onsets);
+        assertTrue(onsets.size() >= 3, "beeps found: " + onsets);
+        for (double o : onsets) if (o > 0.5) assertEquals(0, (o - Math.round(o)) * 1000, 8, "ms off: " + onsets);
     }
 
     @Test void pauseLeavesNoGap() throws Exception {

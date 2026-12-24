@@ -85,8 +85,8 @@ over 150 s). So the real run shows stable alignment, but following a real drift 
 
 **Game-only capture on long recordings.** Windows stamps this capture by the PC clock, but the sound plays at the headset's pace. Measured
 over 17.5 minutes: the captured sound starts 18 ms later than it is heard, gains 1.2 ms per minute, and Windows
-sets it back to 19 ms after about 15 minutes. So the offset stays between 0 and 20 ms however long the recording is. With
-the 15 ms below, sound in the file is 15-35 ms later than it was heard. "Within one frame" therefore holds against
+sets it back to 19 ms after about 15 minutes. So sound in the file is 0-20 ms later than it was heard, however long the recording is
+(until 24 December another 15 ms came on top, see below). "Within one frame" therefore holds against
 the time stamps of Windows, not strictly against what is heard. Whether the correction every 15 minutes can be heard was not checked.
 
 CPU and delay (Ryzen 9 9950X3D, machine 4-5 % busy, simulated sound):
@@ -160,7 +160,9 @@ The user's own voice (default configuration):
   play a tone, so they switch it off. A held note of an instrument would suffer too.
 - Jumps under about 3 ms are left to WebRTC itself.
 - The first call loads the library, about 0.4-0.5 s on the audio thread.
-- The game track lags the picture by about 15 ms by design, to bridge late packets.
+- Fixed on 24 December: the game track lagged the picture by 15 ms, the time the recorder waits for late packets. The recorder now
+  writes all sound 15 ms later instead, so the wait is not in the file (measured with simulated packets: 0-3 ms off). Windows itself stamps
+  each new capture differently: 14 captures of one click were 7 ms apart, so a check against a second capture can differ by that much.
 - Device change, unplugging and exclusive mode are handled in code, but were not triggered on the real devices: that would have changed the
   user's sound settings. The simulation covers the resulting delay jump.
 - The unit test limits for the reduction are 20 dB (WebRTC) and 8 dB (built-in). They were 25 and 10 before the simulated

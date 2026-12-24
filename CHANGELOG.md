@@ -21,6 +21,8 @@
 - Groups nobody is in any more are removed. Migration V4.
 
 **Fixed**
+- Game sound in recordings is no longer 15 ms behind the picture.
+- A finished recording could be named by its temporary MKV file for a moment, which the MP4 conversion then deletes.
 - The phone no longer takes up a hotbar slot or hides your item: it is held in the off hand.
 - With Simple Voice Chat, CraftPhone's keys no longer collide with its keys (K open, U take out, Y mute), and push-to-talk is respected in its groups.
 - "Hide message text" while recording also covers the chat list, quoted replies, notification lists and the lock screen.
