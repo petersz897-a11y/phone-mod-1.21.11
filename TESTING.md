@@ -6,12 +6,16 @@ All commands run from `client-mod` or `backend` on Windows. Scripts ending in `.
 |---|---|---|
 | Mod unit tests | `cd client-mod; .\gradlew.bat test` | 219 run, 0 failed, 4 skipped |
 | Backend tests, on H2, on real PostgreSQL 17 (embedded) and with three backends sharing one Redis stand-in | `cd backend; .\gradlew.bat test` | 50 run, 0 failed |
-| Full game test: real Minecraft window, with the browser checks | `cd client-mod; .\gradlew.bat runClientGameTest -PbrowserTest` | @@GAME@@ |
-| The packaged jar, loaded as a normal launcher does (production Minecraft, no development files) | `.\gradlew.bat prodClientGameTest` | @@PROD@@ |
+| Full game test: real Minecraft window, with the browser checks | `cd client-mod; .\gradlew.bat runClientGameTest -PbrowserTest` | passed: 397 checks |
+| The packaged jar, loaded as a normal launcher does (production Minecraft, no development files) | `.\gradlew.bat prodClientGameTest` | passed: 319 checks |
 | Two Minecraft clients, backend killed with `kill -9` during a call | `./restart-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed: 155 checks in the first client, 44 in the second; sound back 1.1 s after reconnecting |
 | Two clients with Simple Voice Chat, LAN and dedicated server | the same with `-PwithSvc` | passed: 211 and 62 checks, 52 of them about Simple Voice Chat |
 | Two clients with video calls through a recorder; then a search for message texts, sound and keys in everything the server saw | `./e2ee-test.sh <empty dir> -PnoWebcam` | passed: 193 and 59 checks; nothing readable found in the search |
 | The same on a slow, stalling network (150 ms delay, 40 ms jitter, 0.7 s stall every 8 s, each way) | `E2EE_NETWORK=150,40,700 ./e2ee-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed: 164 and 43 checks |
+
+The restart test without Simple Voice Chat and the bad-network test ran on `cc861bf`, just before the last recording fixes (encoder
+threads, block length) and the arm position; the backend tests too, and the backend has not changed since. Everything else ran on `0ef63ea`,
+the final code.
 
 Before the `.sh` tests, build the backend once: `cd backend; .\gradlew.bat bootJar`.
 
