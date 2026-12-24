@@ -122,6 +122,31 @@ tasks.matching { it.name == 'runClientGameTest' }.configureEach { if (project.ha
 // -PnoWebcam: video calls with the synthetic pattern only; no real camera is opened.
 tasks.matching { it.name == 'runClientGameTest' }.configureEach { if (project.hasProperty('noWebcam')) jvmArgs '-Dcraftphone.noWebcam=true' }
 
+// ./gradlew prodClientGameTest: the game test against the packaged jar, started like a normal launcher does (no development mappings).
+def gametestJar = tasks.register('gametestJar', Jar) {
+    from sourceSets.gametest.output
+    archiveClassifier = 'gametest-dev'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+def remapGametestJar = tasks.register('remapGametestJar', net.fabricmc.loom.task.RemapJarTask) {
+    inputFile = gametestJar.flatMap { it.archiveFile }
+    archiveClassifier = 'gametest'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+    classpath.from sourceSets.gametest.compileClasspath
+    addNestedDependencies = false
+}
+dependencies {
+    productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    productionRuntimeMods fabricApi.module('fabric-client-gametest-api-v1', project.fabric_api_version)
+}
+tasks.register('prodClientGameTest', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    mods.from remapGametestJar
+    runDir = file('build/run/prodClientGameTest')
+    jvmArgs.addAll '-Dfabric.client.gametest', '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+    for (String option : ['gametestOnly', 'testBackend']) if (project.hasProperty(option)) jvmArgs.add "-Dcraftphone.${option}=${project.property(option)}"
+    if (project.hasProperty('browserTest')) jvmArgs.add '-Dcraftphone.browserTest=true'
+}
+
 tasks.register('dist', Copy) {
     dependsOn remapJar
     from(remapJar.archiveFile)
