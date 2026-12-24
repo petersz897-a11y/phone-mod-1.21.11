@@ -53,12 +53,12 @@ public final class PhoneCallApp extends PhoneApp {
             Rect r = new Rect(body.x() + 8 + i * tw, body.y(), tw - 2, 14);
             int idx = i;
             if (tab == i) Gfx.round(ui.ctx, r, 7, ui.theme.accent());
-            ui.centered(tabs[i], r.cx(), r.y() + 3, tab == i ? Ui.contrastOn(ui.theme.accent()) : ui.theme.muted());
+            ui.fit(tabs[i], r, tab == i ? Ui.contrastOn(ui.theme.accent()) : ui.theme.muted());
             ui.onClick(r, () -> { tab = idx; scroll.toTop(); });
         }
         Rect list = new Rect(body.x(), body.y() + 18, body.w(), body.h() - 30);
         String foot = os.calls().lastError() != null && !os.calls().active() ? os.calls().lastError() : message;
-        if (foot != null) ui.muted(ui.trim(foot, body.w() - 16), body.x() + 8, body.bottom() - 10);
+        if (foot != null) ui.fit(foot, body.x() + 8, body.bottom() - 10, body.w() - 16, ui.theme.muted());
         ui.setClip(list);
         int y = list.y() - scroll.offset(), count = 0;
         if (tab == 0) {

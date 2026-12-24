@@ -16,8 +16,8 @@ public final class CallIndicator implements HudElement {
         CallManager cm = os.calls();
         if (!cm.active()) return;
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.currentScreen instanceof PhoneScreen) return;
-        var font = mc.textRenderer;
+        if (mc.currentScreen instanceof PhoneScreen || mc.currentScreen instanceof dev.craftphone.video.FullScreenVideo) return;
+        var font = PhoneFont.get();
         boolean mic = cm.engine() != null || cm.audioRoute() == dev.craftphone.video.AudioRoute.SVC_GROUP;
         String text = switch (cm.state()) {
             case INCOMING -> "Incoming call - press " + dev.craftphone.CraftPhoneClient.toggleKey().getBoundKeyLocalizedText().getString();

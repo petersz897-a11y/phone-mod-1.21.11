@@ -133,4 +133,15 @@ class PhysicalPhoneTest {
         assertEquals("slim", PhoneCosmetics.next(PhoneCosmetics.MODELS, PhoneCosmetics.Model::id, "classic"));
         assertEquals("classic", PhoneCosmetics.next(PhoneCosmetics.MODELS, PhoneCosmetics.Model::id, "rugged"), "wraps around");
     }
+
+    @Test void animationsReachTheirEndBeforeTheStateChanges() {
+        PhoneHold h = new PhoneHold();
+        h.toggleHeld();
+        float drawn = 0;
+        while (h.state() == TAKING_OUT) { drawn = h.progress(1); h.tick(); }
+        assertEquals(1, drawn, 1e-6, "no jump at the end");
+        h.setSpeed(0);
+        h.open();
+        assertEquals(PhoneHold.Event.SHOW_SCREEN, h.tick(), "reduced motion opens at once");
+    }
 }

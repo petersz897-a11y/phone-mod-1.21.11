@@ -78,7 +78,7 @@ public final class AccountApp extends PhoneApp {
             ui.muted("@" + str(me, "username"), x, y); y += 12;
             if (!str(me, "bio").isEmpty()) y += ui.wrapped(str(me, "bio"), x, y, w, ui.theme.text()) + 3;
             String state = switch (b.state()) { case ONLINE -> "Connected"; case CONNECTING -> "Connecting..."; default -> "Offline - " + (b.lastError() == null ? "retrying" : b.lastError()); };
-            ui.muted(ui.trim(state, w), x, y); y += 14;
+            ui.fit(state, x, y, w, ui.theme.muted()); y += 14;
             ui.muted("Status", x, y); y += 10;
             int sw = (w - 9) / 4;
             String cur = str(me, "status");
@@ -91,7 +91,7 @@ public final class AccountApp extends PhoneApp {
         if (!b.sessionSaved() && b.sessionProblem() != null) // no secure store: say so instead of writing the token to a file
             y += ui.wrapped(b.sessionProblem() + ", so you will need to sign in again after restarting Minecraft.", x, y, w, ui.theme.danger()) + 3;
         boolean mc = me.has("minecraftVerified") && me.get("minecraftVerified").getAsBoolean();
-        ui.muted(ui.trim(mc ? "Minecraft: " + str(me, "minecraftName") + " \u2714" : "Minecraft account not linked", w), x, y); y += 12;
+        ui.fit(mc ? "Minecraft: " + str(me, "minecraftName") + " \u2714" : "Minecraft account not linked", x, y, w, ui.theme.muted()); y += 12;
         ui.button(new Rect(x, y, w, 15), "Discover players", () -> os.open("discover")); y += 18;
         ui.button(new Rect(x, y, w, 15), "Privacy & Minecraft link", () -> os.open("settings", "privacy")); y += 18;
         ui.button(new Rect(x, y, w, 15), "Friends", () -> os.open("friends")); y += 18;
@@ -110,7 +110,7 @@ public final class AccountApp extends PhoneApp {
         ui.input(new Rect(x, y, w, 16), password); y += 21;
         ui.button(new Rect(x, y, w, 17), busy ? "Please wait..." : registering ? "Create account" : "Sign in", true, this::submit); y += 21;
         ui.button(new Rect(x, y, w, 15), registering ? "I have an account" : "Create an account", () -> { registering = !registering; message = null; }); y += 19;
-        ui.muted(ui.trim("Server: " + os.settings().backendUrl, w), x, y);
+        ui.fit("Server: " + os.settings().backendUrl, x, y, w, ui.theme.muted());
         ui.onClick(new Rect(x, y - 2, w, 11), () -> os.open("settings", "account"));
         y += 13;
         if (message != null) ui.wrapped(message, x, y, w, ui.theme.danger());

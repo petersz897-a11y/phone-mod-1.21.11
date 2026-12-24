@@ -150,6 +150,6 @@ public final class WebLauncherApp extends PhoneApp {
             ny = body.bottom() - noteH - 2;
             ui.button(new Rect(x, ny, w, 14), "Open in system browser", () -> openExternally(home));
         } else ui.wrapped(note, x + 2, ny, w, ui.theme.muted());
-        if (status != null) ui.text(ui.trim(status, w), x + 2, ny - 11, ui.theme.accent());
+        if (status != null) ui.fit(status, x + 2, ny - 11, w, ui.theme.accent());
     }
 }

@@ -22,16 +22,18 @@ final class AppHeader {
             ui.onClick(b, back);
             x = b.right() + 2;
         }
-        int actionW = action == null ? 0 : ui.font.getWidth(action) + 12;
+        float tight = action2 != null && a.w() < 120 ? 0.7f : 1; // two buttons on a small flat phone: leave room for the name
+        int actionW = action == null ? 0 : (int) (ui.font.getWidth(action) * tight) + 12;
         if (action != null) ui.button(new Rect(a.right() - actionW - 6, a.y() + 4, actionW, 14), action, true, onAction);
         if (action2 != null) {
-            int w2 = ui.font.getWidth(action2) + 12;
+            int w2 = (int) (ui.font.getWidth(action2) * tight) + 12;
             ui.button(new Rect(a.right() - actionW - w2 - 9, a.y() + 4, w2, 14), action2, true, onAction2);
             actionW += w2 + 3;
         }
         int room = a.right() - x - actionW - 10;
         float scale = ui.font.getWidth(title) * 1.25f <= room ? 1.25f : 1f;
-        ui.scaled(ui.trim(title, (int) (room / scale)), x, a.y() + (scale > 1 ? 6 : 7), scale, ui.theme.text());
+        if (scale > 1) ui.scaled(title, x, a.y() + 6, scale, ui.theme.text());
+        else ui.fit(title, x, a.y() + 7, room, ui.theme.text());
         return new Rect(a.x(), a.y() + 22, a.w(), a.h() - 22);
     }
 

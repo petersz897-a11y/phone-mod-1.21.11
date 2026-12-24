@@ -52,7 +52,7 @@ final class PhoneModelCheck {
     private void closeUp(boolean on) {
         ctx.runOnClient(c -> {
             Settings s = PhoneOS.get().settings();
-            s.heldX = on ? -0.27f : 0; s.heldY = on ? 0.16f : 0; s.heldZ = on ? 0.2f : 0; s.heldScale = on ? 1.5f : 1f; s.heldTilt = on ? 10 : 0;
+            s.heldX = on ? -HeldPhoneRenderer.restX() : 0; s.heldY = on ? 0.135f : 0; s.heldZ = on ? 0.2f : 0; s.heldScale = on ? 0.98f : 1f; s.heldTilt = on ? 5 : 0;
             if (!on) HeldPhoneRenderer.inspectYaw = 0;
         });
     }

@@ -97,7 +97,7 @@ public final class DiscoverApp extends PhoneApp {
             Rect r = new Rect(body.x() + 8 + (i % cols) * tw, body.y() + (i / cols) * 16, tw - 2, 14);
             int idx = i;
             if (tab == i) Gfx.round(ui.ctx, r, 7, ui.theme.accent());
-            fit(ui, TABS[i], r, tab == i ? Ui.contrastOn(ui.theme.accent()) : ui.theme.muted());
+            ui.fit(TABS[i], r, tab == i ? Ui.contrastOn(ui.theme.accent()) : ui.theme.muted());
             ui.onClick(r, () -> { tab = idx; scroll.toTop(); results = new JsonArray(); message = null; load(); });
         }
         int y = body.y() + (narrow ? 34 : 18);
@@ -109,7 +109,7 @@ public final class DiscoverApp extends PhoneApp {
                 String f = FILTERS[i][0];
                 Rect fr = new Rect(body.x() + 8 + (i % cols) * fw, y + (i / cols) * 15, fw - 2, 13);
                 ui.button(fr, "", filter.equals(f), () -> { filter = f; load(); });
-                fit(ui, FILTERS[i][1], fr, filter.equals(f) ? Ui.contrastOn(ui.theme.accent()) : ui.theme.text());
+                ui.fit(FILTERS[i][1], fr, filter.equals(f) ? Ui.contrastOn(ui.theme.accent()) : ui.theme.text());
             }
             y += narrow ? 32 : 17;
         }
@@ -132,13 +132,6 @@ public final class DiscoverApp extends PhoneApp {
         }
         scroll.measure(results.size() * 29, list.h());
         ui.setClip(a);
-    }
-
-    /** Centred label in r, shrunk to 3/4 size when it doesn't fit (narrow phones). */
-    private static void fit(Ui ui, String label, Rect r, int color) {
-        int w = net.minecraft.client.MinecraftClient.getInstance().textRenderer.getWidth(label);
-        if (w <= r.w() - 4) ui.centered(label, r.cx(), r.y() + (r.h() - 8) / 2, color);
-        else ui.scaledCentered(ui.trim(label, (int) ((r.w() - 2) / 0.75f)), r.cx(), r.y() + (r.h() - 6) / 2, 0.75f, color);
     }
 
     private String subtitle(JsonObject u) {

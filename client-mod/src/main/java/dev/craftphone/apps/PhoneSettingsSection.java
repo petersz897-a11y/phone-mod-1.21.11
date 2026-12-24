@@ -86,6 +86,8 @@ final class PhoneSettingsSection {
 
     /** Live screen: the real interface on the 3D phone, its cost, and what third person shows. */
     private static int liveScreen(Ui ui, int x, int y, int w, Settings s, PhoneOS os) {
+        ui.toggle(new Rect(x, y, w, 18), "Smooth edges", s.smoothEdges, () -> { s.smoothEdges = !s.smoothEdges; os.saveSettings(); });
+        y += 24;
         ui.muted("Live screen", x, y); y += 11;
         ui.toggle(new Rect(x, y, w, 18), "Real interface on the 3D phone", s.liveScreen, () -> { s.liveScreen = !s.liveScreen; os.saveSettings(); });
         y += 21;

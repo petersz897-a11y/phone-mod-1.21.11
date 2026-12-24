@@ -41,6 +41,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                     sp.getClientWorld().waitForChunksRender();
                     ctx.waitTicks(20);
                     new PhoneModelCheck(ctx, this::check, this::log).run();
+                    new PhoneViewCheck(ctx, this::check, this::log).run();
                 }
                 log("RESULT: ALL CHECKS PASSED (model checks only)");
                 return;
@@ -226,6 +227,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             new PhysicalPhoneCheck(ctx, sp, this::check, this::log).run();
             new LiveScreenCheck(ctx, this::check, this::log).run();
             new PhoneModelCheck(ctx, this::check, this::log).run();
+            new PhoneViewCheck(ctx, this::check, this::log).run();
             recording(ctx);
         }
     }

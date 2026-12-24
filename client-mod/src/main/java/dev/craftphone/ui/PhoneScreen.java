@@ -40,7 +40,7 @@ public final class PhoneScreen extends Screen {
 
     @Override public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
         if (LiveScreen.physical()) return; // the world and the raised phone stay fully visible
-        ctx.fill(0, 0, width, height, 0x66000000); // dim the game without the blur pass, which is costly
+        ctx.fill(0, 0, width, height, 0x28000000); // barely dimmed: the game stays clearly visible around the phone
     }
 
     @Override public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
@@ -56,6 +56,7 @@ public final class PhoneScreen extends Screen {
         Gfx.round(ctx, phone.inset(1), 19, Theme.mix(t.body(), 0xFF3A3F4A, 0.35f));
         Gfx.round(ctx, phone.inset(2), 18, t.body());
         display.render(ctx, screen, mouseX, mouseY - slide, PhoneDisplay.View.LIVE);
+        Gfx.roundOff(ctx, screen, 14, t.body());
         dev.craftphone.record.RecordingRegions.phone2d(slide == 0 ? screen : null); // "phone window only" recordings crop this
         m.popMatrix();
     }

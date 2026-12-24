@@ -17,7 +17,7 @@ public final class TextArea implements Ui.Focusable {
     private static final int PAD = 5, LINE_H = 10, BAR_W = 3;
 
     private final TextEditor editor;
-    private final TextEditor.Measure measure = s -> MinecraftClient.getInstance().textRenderer.getWidth(s);
+    private final TextEditor.Measure measure = s -> PhoneFont.get().getWidth(s);
     private String placeholder = "";
     private Runnable onSave;
     private int scrollLine;

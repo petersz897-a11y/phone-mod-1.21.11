@@ -260,7 +260,7 @@ public final class MessagesApp extends PhoneApp {
 
     private void renderList(Ui ui, Rect a) {
         Rect body = AppHeader.draw(ui, a, "Messages", null, "+ New", () -> { picking = true; creatingGroup = false; error = null; });
-        if (error != null) ui.muted(ui.trim(error, body.w() - 16), body.x() + 8, body.bottom() - 10);
+        if (error != null) ui.fit(error, body.x() + 8, body.bottom() - 10, body.w() - 16, ui.theme.muted());
         if (conversations.isEmpty()) { AppHeader.empty(ui, body, loadingList ? "Loading..." : "No conversations", loadingList ? null : "Start one with + New. You can message friends."); return; }
         ui.setClip(body);
         int y = body.y() - listScroll.offset();
@@ -307,7 +307,7 @@ public final class MessagesApp extends PhoneApp {
             y += 21;
             if (y > body.bottom() - 20) break;
         }
-        if (error != null) ui.muted(ui.trim(error, body.w() - 16), body.x() + 8, body.bottom() - 10);
+        if (error != null) ui.fit(error, body.x() + 8, body.bottom() - 10, body.w() - 16, ui.theme.muted());
     }
 
     private void renderChat(Ui ui, Rect a) {
@@ -350,8 +350,8 @@ public final class MessagesApp extends PhoneApp {
                 int fg = mine && !m.failed ? Ui.contrastOn(t.accent()) : t.text();
                 Gfx.round(ui.ctx, bubble, 6, m.pending ? Theme.alpha(bg, 0xA0) : bg);
                 int ty = y + 3;
-                if (name != null) { ui.text(ui.trim(name, w), bx + 5, ty, t.accent()); ty += 10; }
-                if (reply != null) { ui.text(ui.trim(reply, w), bx + 5, ty, Theme.alpha(fg, 0x99)); ty += 10; }
+                if (name != null) { ui.fit(name, bx + 5, ty, w, t.accent()); ty += 10; }
+                if (reply != null) { ui.fit(reply, bx + 5, ty, w, Theme.alpha(fg, 0x99)); ty += 10; }
                 for (OrderedText l : lines) { ui.ctx.drawText(ui.font, l, bx + 5, ty, deleted ? Theme.alpha(fg, 0x90) : fg, false); ty += 10; }
                 boolean plain = !deleted && !(d.has("encrypted") && d.get("encrypted").getAsBoolean());
                 String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (plain ? "Not encrypted, " : !deleted && d.has("unknownKey") ? "New safety number, " : "") + (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong());
@@ -374,7 +374,7 @@ public final class MessagesApp extends PhoneApp {
         int iy = list.bottom() + 4;
         if (extra > 0) {
             String label = editing != null ? "Editing message" : "Replying: " + dev.craftphone.record.RecordingRegions.message(AccountApp.str(replyTo, "body"));
-            ui.muted(ui.trim(label, a.w() - 34), a.x() + 10, iy);
+            ui.fit(label, a.x() + 10, iy, a.w() - 34, ui.theme.muted());
             ui.button(new Rect(a.right() - 20, iy - 2, 12, 11), "x", () -> { replyTo = null; if (editing != null) { editing = null; compose.clear(); } });
             iy += 12;
         }
@@ -389,7 +389,7 @@ public final class MessagesApp extends PhoneApp {
             ev.addProperty("conversationId", open.get("id").getAsLong());
             os.backend().sendEvent(ev);
         }
-        if (error != null) ui.muted(ui.trim(error, a.w() - 16), a.x() + 8, list.y());
+        if (error != null) ui.fit(error, a.x() + 8, list.y(), a.w() - 16, ui.theme.muted());
         if (menu != null) renderMenu(ui, a, myId);
     }
 

@@ -14,7 +14,8 @@ public final class PhoneHold {
     /** What the client must do after a tick. */
     public enum Event { NONE, SHOW_SCREEN }
 
-    static final int TAKE_OUT_TICKS = 6, OPEN_TICKS = 4, CLOSE_TICKS = 4;
+    /** Length of each animation, including a last tick at full progress so its final stretch is drawn rather than skipped. */
+    static final int TAKE_OUT_TICKS = 7, OPEN_TICKS = 6, CLOSE_TICKS = 6;
 
     private State state = State.STORED;
     private float progress = 1, lastProgress = 1;
@@ -88,8 +89,10 @@ public final class PhoneHold {
             default -> 0;
         };
         if (ticks == 0) return Event.NONE;
-        progress = speed == 0 ? 1 : Math.min(1, progress + speed / ticks);
-        if (progress < 1) return Event.NONE;
+        if (progress < 1 && speed > 0) {
+            progress = Math.min(1, progress + speed / (ticks - 1));
+            return Event.NONE;
+        }
         return switch (state) {
             case TAKING_OUT -> {
                 settle(State.HELD);

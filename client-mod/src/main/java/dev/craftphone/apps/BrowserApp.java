@@ -138,13 +138,13 @@ public final class BrowserApp extends PhoneApp {
             status = "Bookmarked";
         });
         y += 18;
-        if (status != null) { ui.muted(ui.trim(status, body.w() - 16), body.x() + 10, y); y += 11; }
+        if (status != null) { ui.fit(status, body.x() + 10, y, body.w() - 16, ui.theme.muted()); y += 11; }
         String[] tabs = {"Bookmarks", "History"};
         for (int i = 0; i < 2; i++) {
             Rect r = new Rect(body.x() + 8 + i * half + i * 4, y, half, 13);
             int idx = i;
             if (tab == i) Gfx.round(ui.ctx, r, 6, t.accent());
-            ui.centered(tabs[i], r.cx(), r.y() + 3, tab == i ? Ui.contrastOn(t.accent()) : t.muted());
+            ui.fit(tabs[i], r, tab == i ? Ui.contrastOn(t.accent()) : t.muted());
             ui.onClick(r, () -> { tab = idx; scroll.toTop(); });
         }
         y += 17;

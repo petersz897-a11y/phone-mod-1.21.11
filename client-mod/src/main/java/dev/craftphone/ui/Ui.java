@@ -1,5 +1,6 @@
 package dev.craftphone.ui;
 
+import dev.craftphone.os.PhoneOS;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -7,7 +8,9 @@ import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -57,11 +60,14 @@ public final class Ui {
     public void begin(DrawContext ctx, Theme theme, int mouseX, int mouseY, Rect clip) {
         this.ctx = ctx;
         this.theme = theme;
-        this.font = MinecraftClient.getInstance().textRenderer;
+        this.font = PhoneFont.get();
         this.mouseX = mouseX;
         this.mouseY = mouseY;
         this.clip = clip;
-        this.now = System.currentTimeMillis();
+        long t = System.currentTimeMillis();
+        blend = PhoneOS.get().settings().reducedMotion ? 1 : (float) (1 - Math.exp(-Math.min(100, t - now) / EASE_MS));
+        this.now = t;
+        moving = false;
         pending.clear();
         if (publish) {
             lastButtons = drawnButtons;
@@ -140,6 +146,30 @@ public final class Ui {
         return x2 > x1 && y2 > y1 ? new Rect(x1, y1, x2 - x1, y2 - y1) : null;
     }
 
+    // ---- motion ----
+    private static final double EASE_MS = 55; // time constant: about 95% of the way after 165 ms
+    private final Map<String, float[]> eased = new HashMap<>();
+    private float blend = 1;
+    private boolean moving;
+
+    /** A value that glides to its target at the same speed at any frame rate (at once with reduced motion). */
+    public float ease(String key, float target) {
+        float[] v = eased.computeIfAbsent(key, k -> new float[]{target});
+        v[0] = glide(v[0], target, 0.004f);
+        return v[0];
+    }
+
+    /** One frame of the same movement for a value kept elsewhere; snaps when closer than eps. */
+    public float glide(float value, float target, float eps) {
+        float next = value + (target - value) * blend;
+        if (Math.abs(target - next) < eps) return target;
+        moving = true;
+        return next;
+    }
+
+    /** Whether anything eased is still on its way (the live screen then refreshes every frame). */
+    public boolean moving() { return moving; }
+
     // ---- focus ----
     public Focusable focused() { return focused; }
     public void focus(Focusable t) { focused = t; }
@@ -150,14 +180,29 @@ public final class Ui {
     public void muted(String s, int x, int y) { text(s, x, y, theme.muted()); }
     public void centered(String s, int cx, int y, int color) { text(s, cx - font.getWidth(s) / 2, y, color); }
     public void right(String s, int rx, int y, int color) { text(s, rx - font.getWidth(s), y, color); }
-    public String trim(String s, int w) { return font.getWidth(s) <= w ? s : font.trimToWidth(s, Math.max(0, w - font.getWidth("..."))) + "..."; }
+    /** Shortened with "..." when too wide; left alone when the dots would be no shorter (a small "x" button). */
+    public String trim(String s, int w) { return trim(font, s, w); }
+
+    static String trim(net.minecraft.client.font.TextRenderer font, String s, int w) { return font.getWidth(s) <= Math.max(w, font.getWidth("...")) ? s : font.trimToWidth(s, Math.max(0, w - font.getWidth("..."))) + "..."; }
+
+    /** A label centred in a tab or button: a little smaller when it would not fit, and only then shortened. */
+    public void fit(String s, Rect r, int color) { fit(s, r.cx(), r.cy() - 4, r.w() - 4, true, color); }
+
+    /** The same for a text that starts at x and may be w wide. */
+    public void fit(String s, int x, int y, int w, int color) { fit(s, x, y, w, false, color); }
+
+    private void fit(String s, int x, int y, int w, boolean centre, int color) {
+        float k = Math.max(0.65f, Math.min(1f, (float) w / Math.max(1, font.getWidth(s))));
+        String shown = trim(s, (int) Math.ceil(w / k));
+        scaled(shown, centre ? x - Math.round(font.getWidth(shown) * k / 2) : x, y + Math.round(4 * (1 - k)), k, color);
+    }
 
     public void scaled(String s, int x, int y, float scale, int color) {
         var m = ctx.getMatrices();
         m.pushMatrix();
         m.translate(x, y);
         m.scale(scale, scale);
-        ctx.drawText(font, s, 0, 0, color, false);
+        ctx.drawText(scale > 1.1f ? PhoneFont.big() : font, s, 0, 0, color, false);
         m.popMatrix();
     }
 
@@ -184,7 +229,7 @@ public final class Ui {
         int bg = primary ? (hot ? Theme.mix(theme.accent(), 0xFFFFFFFF, 0.15f) : theme.accent()) : hot ? theme.surfaceHover() : theme.card();
         Gfx.round(ctx, r, Math.min(6, r.h() / 2), bg);
         int fg = primary ? contrastOn(theme.accent()) : theme.text();
-        centered(trim(label, r.w() - 6), r.cx(), r.cy() - 4, fg);
+        fit(label, r, fg);
         if (action != null) { onClick(r, action); mark(label, r); }
         return hot;
     }
@@ -195,10 +240,10 @@ public final class Ui {
         Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
         int rw = rightText == null ? 0 : font.getWidth(rightText) + 8;
         if (subtitle == null) {
-            text(trim(title, r.w() - 12 - rw), r.x() + 7, r.cy() - 4, theme.text());
+            fit(title, r.x() + 7, r.cy() - 4, r.w() - 12 - rw, theme.text());
         } else {
-            text(trim(title, r.w() - 12 - rw), r.x() + 7, r.y() + 5, theme.text());
-            text(trim(subtitle, r.w() - 12), r.x() + 7, r.y() + 16, theme.muted());
+            fit(title, r.x() + 7, r.y() + 5, r.w() - 12 - rw, theme.text());
+            fit(subtitle, r.x() + 7, r.y() + 16, r.w() - 12, theme.muted());
         }
         if (rightText != null) right(rightText, r.right() - 7, r.y() + 5, theme.muted());
         if (action != null) onClick(r, action);
@@ -207,10 +252,15 @@ public final class Ui {
     public void toggle(Rect r, String label, boolean on, Runnable flip) {
         boolean hot = hovered(r);
         Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
-        text(trim(label, r.w() - 40), r.x() + 7, r.cy() - 4, theme.text());
+        fit(label, r.x() + 7, r.cy() - 4, r.w() - 40, theme.text());
         int pw = 22, ph = 12, px = r.right() - pw - 7, py = r.cy() - ph / 2;
-        Gfx.round(ctx, px, py, pw, ph, 6, on ? theme.accent() : Theme.mix(theme.card(), theme.muted(), 0.4f));
-        Gfx.circle(ctx, on ? px + pw - 6 : px + 6, py + 6, 5, 0xFFFFFFFF);
+        float p = ease("toggle:" + label, on ? 1 : 0);
+        Gfx.round(ctx, px, py, pw, ph, 6, Theme.mix(Theme.mix(theme.card(), theme.muted(), 0.4f), theme.accent(), p));
+        var m = ctx.getMatrices();
+        m.pushMatrix();
+        m.translate(p * (pw - 12), 0);
+        Gfx.circle(ctx, px + 6, py + 6, 5, 0xFFFFFFFF);
+        m.popMatrix();
         onClick(r, flip);
     }
 
@@ -234,7 +284,7 @@ public final class Ui {
         } else {
             int avail = r.w() - 2 * pad;
             int ty = r.cy() - 4;
-            if (shown.isEmpty() && !focus) { muted(trim(in.placeholder(), avail), r.x() + pad, ty); }
+            if (shown.isEmpty() && !focus) { fit(in.placeholder(), r.x() + pad, ty, avail, theme.muted()); }
             else {
                 String before = shown.substring(0, Math.min(in.cursor(), shown.length()));
                 // Scroll horizontally so the caret stays visible.

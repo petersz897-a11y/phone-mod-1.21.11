@@ -99,7 +99,7 @@ final class LiveScreenCheck {
         check.accept(ctx.computeOnClient(c -> LiveScreen.target() != null && LiveScreen.shown() == PhoneDisplay.View.LIVE),
                 "held phone: live texture created and showing the live display");
         int texW = ctx.computeOnClient(c -> LiveScreen.target().textureWidth), texH = ctx.computeOnClient(c -> LiveScreen.target().textureHeight);
-        check.accept(texW == 540 && texH == 1140, "default resolution High 540x1140 (" + texW + "x" + texH + ")");
+        check.accept(texW == 576 && texH == 1216, "default resolution High 576x1216 (" + texW + "x" + texH + ")");
         ctx.takeScreenshot("craftphone-30-live-home-held");
         NativeImage home = texture("craftphone-30-texture-home");
         check.accept(home != null && distinctColours(home) > 12, "texture read back: home screen has real content (" + (home == null ? 0 : distinctColours(home)) + " colours)");
@@ -134,7 +134,7 @@ final class LiveScreenCheck {
         NativeImage after = texture("craftphone-33-texture-lock-notified");
         ctx.takeScreenshot("craftphone-33-live-lock-notified");
         // The card is a dark translucent panel on a dark wallpaper: its text is what changes clearly.
-        double card = diff(before, after, 8, 80, LiveScreen.W - 8, 106), empty = diff(before, after, 0, 150, LiveScreen.W, 330);
+        double card = diff(before, after, 8, 80, LiveScreen.W - 8, 106), empty = diff(before, after, 0, 150, LiveScreen.W, 260);
         check.accept(card > 0.05, String.format("notification card appears on the 3D phone's lock screen (%.1f%% of its pixels changed)", card * 100));
         check.accept(empty < 0.01, String.format("the empty part of the lock screen stays the same (%.2f%% changed)", empty * 100));
 
@@ -145,6 +145,13 @@ final class LiveScreenCheck {
         ctx.waitTicks(5);
         check.accept(ctx.computeOnClient(c -> LiveScreen.physical()), "opened phone is used through the raised 3D phone (physical mode)");
         ctx.takeScreenshot("craftphone-34-raised-home");
+        // Calculator may be on a later home page: turn pages with the mouse wheel over the 3D screen.
+        double middle = ctx.computeOnClient(c -> c.getWindow().getHeight() / 2.0), centre = ctx.computeOnClient(c -> c.getWindow().getWidth() / 2.0);
+        ctx.getInput().setCursorPos(centre, middle);
+        for (int i = 0; i < 4 && ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen("app:calculator")) == null; i++) {
+            ctx.getInput().scroll(-1);
+            ctx.waitTicks(8);
+        }
         Rect icon = ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen("app:calculator"));
         check.accept(icon != null, "calculator icon located on the 3D screen: " + icon);
         double scale = ctx.computeOnClient(c -> c.getWindow().getScaleFactor());
@@ -217,16 +224,16 @@ final class LiveScreenCheck {
 
     /** Frame cost with the live screen off and on, phone held on the home screen in first person. */
     private void measure() {
-        double[] off = sample(false), on = sample(true); // default: High 540x1140 at 30 Hz
+        double[] off = sample(false), on = sample(true); // default: High 576x1216 at 30 Hz
         ctx.runOnClient(c -> PhoneOS.get().settings().liveScreenQuality = 1);
         double[] medium = sample(true);
         ctx.runOnClient(c -> { var s = PhoneOS.get().settings(); s.liveScreenFps = 60; s.liveScreenQuality = 2; });
         double[] high = sample(true);
         ctx.runOnClient(c -> { var s = PhoneOS.get().settings(); s.liveScreenFps = 30; s.liveScreenQuality = 2; });
         log.accept(String.format("PERF live screen off : %.0f frames, %.2f ms/frame render CPU, %.1f FPS wall", off[0], off[1], off[4]));
-        log.accept(String.format("PERF 30 Hz, 360x760  : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", medium[0], medium[1], medium[2], medium[3], medium[4]));
-        log.accept(String.format("PERF 30 Hz, 540x1140 : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", on[0], on[1], on[2], on[3], on[4]));
-        log.accept(String.format("PERF 60 Hz, 540x1140 : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", high[0], high[1], high[2], high[3], high[4]));
+        log.accept(String.format("PERF 30 Hz, 432x912  : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", medium[0], medium[1], medium[2], medium[3], medium[4]));
+        log.accept(String.format("PERF 30 Hz, 576x1216 : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", on[0], on[1], on[2], on[3], on[4]));
+        log.accept(String.format("PERF 60 Hz, 576x1216 : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", high[0], high[1], high[2], high[3], high[4]));
         check.accept(off[2] == 0 && on[2] > 0, "refreshes only while the live screen is on (" + (int) off[2] + " / " + (int) on[2] + ")");
         double perFrameOn = on[1] + on[2] * on[3] / Math.max(1, on[0]);
         check.accept(perFrameOn < off[1] * 1.5 + 2, String.format("no large regression: %.2f ms vs %.2f ms per frame", perFrameOn, off[1]));
