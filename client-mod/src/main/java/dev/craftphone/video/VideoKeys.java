@@ -1,5 +1,6 @@
 package dev.craftphone.video;
 
+import dev.craftphone.CraftPhoneClient;
 import dev.craftphone.voice.CallManager;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.option.KeyBinding;
@@ -7,7 +8,7 @@ import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * In-game call keys, usable with the phone put away: quick mute (N), camera on/off (B), and hang up by holding J
+ * In-game call keys, usable with the phone put away: quick mute (N; Y with Simple Voice Chat), camera on/off (B), and hang up by holding J
  * for {@link #HOLD_MS} (a tap does nothing, so a stray key press never ends a call). Keys only act during gameplay.
  */
 public final class VideoKeys {
@@ -18,7 +19,7 @@ public final class VideoKeys {
     private VideoKeys() {}
 
     static void register(KeyBinding.Category category) {
-        mute = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.call_mute", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_N, category));
+        mute = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.call_mute", InputUtil.Type.KEYSYM, CraftPhoneClient.SVC_KEYS ? GLFW.GLFW_KEY_Y : GLFW.GLFW_KEY_N, category));
         camera = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.call_camera", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
         hangUp = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.call_hang_up", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_J, category));
     }

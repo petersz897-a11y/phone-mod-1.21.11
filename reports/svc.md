@@ -94,7 +94,9 @@ Client side (`CraftPhoneSvcPlugin`, `SvcStatus`): `ClientVoicechatConnectionEven
   - `-Dcraftphone.companion.disabled` also disables the server part.
 - **Key conflict found by the live test:** SVC binds M (mute) and H (hide icons) by default, the same as CraftPhone's
   open and hold keys. In the test, pressing the open key did not open the phone. When SVC is installed, CraftPhone now
-  defaults to **K** (open) and **J** (take out / put away). Both stay rebindable in Controls.
+  defaults to **K** (open) and **U** (take out / put away). All stay rebindable in Controls.
+  Corrected on 2026-12-24: the second key was J, which also hangs up when held, and call mute stayed on N, which turns SVC off.
+  Call mute is now **Y** with SVC. The game test checks that no default key is used twice.
 
 ## Files
 

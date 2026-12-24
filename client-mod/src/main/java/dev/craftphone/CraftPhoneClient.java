@@ -37,8 +37,8 @@ public final class CraftPhoneClient implements ClientModInitializer {
 
     public static KeyBinding toggleKey() { return toggleKey; }
 
-    /** Simple Voice Chat binds M (mute) and H (hide icons) by default: with it installed, CraftPhone defaults to K and J instead. */
-    private static final boolean SVC_KEYS = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat");
+    /** Simple Voice Chat binds M, N, H and V by default, and Minecraft triggers every action on a shared key: with it installed, CraftPhone defaults to K, U and Y (call mute). */
+    public static final boolean SVC_KEYS = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat");
 
     @Override
     public void onInitializeClient() {
@@ -51,7 +51,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
         dev.craftphone.voice.PushToTalk.init(pushToTalkKey); // read from GLFW every tick, so it also works with the phone open
         PhoneOS.get().calls().setPushToTalk(dev.craftphone.voice.PushToTalk::talking);
         HeldPhoneController.get().setKeys(toggleKey,
-                register("key.craftphone.hold", SVC_KEYS ? GLFW.GLFW_KEY_J : GLFW.GLFW_KEY_H, category),
+                register("key.craftphone.hold", SVC_KEYS ? GLFW.GLFW_KEY_U : GLFW.GLFW_KEY_H, category),
                 register("key.craftphone.close", InputUtil.UNKNOWN_KEY.getCode(), category),
                 register("key.craftphone.interact", GLFW.GLFW_KEY_G, category),
                 register("key.craftphone.mouse_mode", GLFW.GLFW_KEY_LEFT_ALT, category));
@@ -81,7 +81,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STARTED.register(c -> PhoneOS.get().backend().start());
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { dev.craftphone.voice.GameAudioDucker.reset(); PhoneOS.get().calls().shutdown(); PhoneOS.get().closeAll(); });
         // Don't ask GLFW for the key's name here: GLFW is not initialised yet and Minecraft treats that as fatal.
-        LOG.info("[CraftPhone] Ready. Default keys: {} open phone, {} take out / put away, G interact (change them in Controls).", SVC_KEYS ? "K" : "M", SVC_KEYS ? "J" : "H");
+        LOG.info("[CraftPhone] Ready. Default keys: {} open phone, {} take out / put away, G interact (change them in Controls).", SVC_KEYS ? "K" : "M", SVC_KEYS ? "U" : "H");
     }
 
     private static KeyBinding register(String name, int key, KeyBinding.Category category) {
