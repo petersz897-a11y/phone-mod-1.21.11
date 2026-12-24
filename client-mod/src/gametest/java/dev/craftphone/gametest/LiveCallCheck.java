@@ -94,7 +94,7 @@ final class LiveCallCheck {
         int[] phoneFrame = {0};
         ctx.runOnClient(c -> {
             var s = PhoneOS.get().settings();
-            s.callVolume = 0; s.doNotDisturb = true; s.noiseGate = false;
+            s.callVolume = 0; s.doNotDisturb = true; s.noiseGate = false; s.noiseSuppression = false; // a steady tone is noise to it
             PhoneOS.get().calls().setTestSource(pcm -> { System.arraycopy(tone(phoneFrame[0]++, 440), 0, pcm, 0, pcm.length); return true; });
         });
 

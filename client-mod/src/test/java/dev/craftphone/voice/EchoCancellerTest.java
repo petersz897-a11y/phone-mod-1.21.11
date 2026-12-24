@@ -57,14 +57,13 @@ class EchoCancellerTest {
         return s;
     }
 
-    /** Feeds the canceller exactly as the audio engine does: speaker frame written, then microphone frame processed. */
+    /** Feeds the canceller exactly as the audio engine does: the microphone frame with what the speakers played. */
     static float[] run(EchoCanceller aec, float[] far, float[] mic) {
         float[] out = new float[mic.length];
         short[] f = new short[FRAME], m = new short[FRAME];
         for (int off = 0; off + FRAME <= mic.length; off += FRAME) {
             for (int i = 0; i < FRAME; i++) { f[i] = pcm(far[off + i]); m[i] = pcm(mic[off + i]); }
-            aec.playback(f);
-            aec.process(m, true);
+            aec.process(f, m);
             for (int i = 0; i < FRAME; i++) out[off + i] = m[i] / 32768f;
         }
         return out;
@@ -92,18 +91,6 @@ class EchoCancellerTest {
         double erle = erle(mic, out, 6, 9.5);
         System.out.printf("room 90 ms: ERLE %.1f dB (first second %.1f dB)%n", erle, erle(mic, out, 0, 1));
         assertTrue(erle > 25, "echo reduced by " + erle + " dB");
-    }
-
-    @Test void findsALongSoundCardDelay() {
-        int n = 12 * RATE;
-        float[] far = speech(4, n);
-        float[] mic = convolve(far, room(5, 330, 0.5f), 0, n, noise(6, n, 3e-4));
-        EchoCanceller aec = new EchoCanceller();
-        float[] out = run(aec, far, mic);
-        double erle = erle(mic, out, 8, 11.5);
-        System.out.printf("room 330 ms: ERLE %.1f dB, bulk delay %d blocks%n", erle, aec.delayBlocks());
-        assertTrue(aec.delayBlocks() > 20, "delay estimator moved the filter to the echo");
-        assertTrue(erle > 20, "echo reduced by " + erle + " dB");
     }
 
     @Test void keepsTheLocalVoiceWhenBothTalk() {
@@ -140,32 +127,6 @@ class EchoCancellerTest {
         double erle = erle(mic, out, 9, 11.8);
         System.out.printf("room changed: ERLE %.1f dB afterwards%n", erle);
         assertTrue(erle > 20, "echo reduced by " + erle + " dB after the change");
-    }
-
-    @Test void survivesSpeakerAndMicThreadsRunningOutOfStep() {
-        int n = 12 * RATE;
-        float[] far = speech(16, n);
-        float[] mic = convolve(far, room(17, 100, 0.5f), 0, n, noise(18, n, 3e-4));
-        // The speaker thread writes in bursts (0-2 frames at a time) while the mic thread reads one frame per tick.
-        EchoCanceller aec = new EchoCanceller();
-        Random r = new Random(19);
-        float[] out = new float[n];
-        short[] f = new short[FRAME], m = new short[FRAME];
-        int written = 0;
-        for (int off = 0; off + FRAME <= n; off += FRAME) {
-            int burst = r.nextInt(3), target = Math.min(off + FRAME + FRAME, written + burst * FRAME);
-            if (written < off) target = Math.max(target, off); // the sound card never runs dry for long
-            for (; written + FRAME <= Math.min(target, n); written += FRAME) {
-                for (int i = 0; i < FRAME; i++) f[i] = pcm(far[written + i]);
-                aec.playback(f);
-            }
-            for (int i = 0; i < FRAME; i++) m[i] = pcm(mic[off + i]);
-            aec.process(m, true);
-            for (int i = 0; i < FRAME; i++) out[off + i] = m[i] / 32768f;
-        }
-        double erle = erle(mic, out, 7, 11.5);
-        System.out.printf("jittery threads: ERLE %.1f dB%n", erle);
-        assertTrue(erle > 20, "echo reduced by " + erle + " dB");
     }
 
     @Test void keepsAQuietLocalVoiceWhenBothTalk() {

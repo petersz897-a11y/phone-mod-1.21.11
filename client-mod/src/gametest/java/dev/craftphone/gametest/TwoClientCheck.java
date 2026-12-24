@@ -58,6 +58,7 @@ final class TwoClientCheck {
             TwoClients.patchMe(ctx, "{\"showStatus\":\"everyone\",\"shareServer\":\"friends\"}");
             ctx.runOnClient(c -> {
                 PhoneOS.get().settings().shareServerAddress = true;
+                PhoneOS.get().settings().noiseSuppression = false; // the test tone is steady: noise to it
                 PhoneOS.get().settings().callVolume = 0;
                 PhoneOS.get().calls().setTestSource(TwoClients.TONE);
             });

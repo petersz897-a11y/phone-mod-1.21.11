@@ -134,6 +134,11 @@ public final class RecordingStudio {
      */
     public static boolean inCall() { return PhoneOS.get().calls().state() == dev.craftphone.voice.CallManager.State.IN_CALL; }
 
+    /** Voices of a call may be in the game's sound: from the moment we call someone (their audio can beat the "answered" event). */
+    private static boolean callAudible() {
+        return switch (PhoneOS.get().calls().state()) { case IDLE, INCOMING -> false; case OUTGOING, IN_CALL -> true; };
+    }
+
     /** Starts (or asks the call for consent first). Returns a message for the user. */
     public static String start() {
         if (Recorder.active() != null) return "Already recording";
@@ -211,9 +216,11 @@ public final class RecordingStudio {
 
     private static List<Recorder.Track> tracks(RecordingSettings s, Path ff, boolean consented) {
         List<AudioSources.Source> sources = new ArrayList<>();
-        if (s.gameAudio && !s.gameAudioDevice.isBlank()) sources.add(AudioSources.FfmpegSource.dshow("Game audio", ff.toString(), s.gameAudioDevice));
+        boolean voices = s.callAudio && consented, loopback = s.gameAudio && s.gameAudioDevice.length() <= 1;
+        if (loopback) sources.add(LoopbackSource.open(s.gameAudioDevice.equals("*"), () -> voices || !callAudible()));
+        else if (s.gameAudio) sources.add(AudioSources.FfmpegSource.dshow("Game audio", ff.toString(), s.gameAudioDevice));
         if (s.micAudio && !s.micDevice.isBlank()) sources.add(AudioSources.FfmpegSource.dshow("Microphone", ff.toString(), s.micDevice));
-        if (s.callAudio && consented) sources.add(new AudioSources.CallSource()); // never without everyone's consent
+        if (voices && !loopback) sources.add(new AudioSources.CallSource()); // never without everyone's consent; loopback has the voices already
         if (sources.isEmpty()) return List.of();
         if (s.separateTracks) return sources.stream().map(src -> new Recorder.Track(src.name(), List.of(src))).toList();
         return List.of(new Recorder.Track(sources.size() == 1 ? sources.get(0).name() : "Mix", sources));
