@@ -58,7 +58,7 @@ public final class JsonStore<T> {
         IO.execute(() -> write(path, json));
     }
 
-    /** Returns once it is written, after any save still waiting: an older one must not land on top of it. */
+    /** Returns once it is on disk. Takes its turn after saves that are still waiting, or an older one would overwrite it. */
     public void saveNow() {
         String json = GSON.toJson(value);
         CompletableFuture.runAsync(() -> write(path, json), IO).join();

@@ -104,7 +104,7 @@ class TokenVaultTest {
         b.acceptTokens(tokens("tok"));
         assertFalse(store.data.isEmpty());
         b.logout();
-        b.flushAccount(); // the save in the background is done before the folder is deleted
+        b.flushAccount(); // the background save must be done before the folder is deleted
         assertTrue(store.data.isEmpty());
         assertFalse(b.signedIn());
     }

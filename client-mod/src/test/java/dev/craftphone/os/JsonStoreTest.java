@@ -3,23 +3,23 @@ package dev.craftphone.os;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 class JsonStoreTest {
-    static class Note { String text = ""; }
+    static final class Doc { String text = ""; }
 
-    /** Notes saves while typing and once more, at once, when the game quits: the last words must be the ones kept. */
-    @Test void anImmediateSaveIsNotOverwrittenByAnEarlierQueuedOne(@TempDir Path dir) throws Exception {
-        Path file = dir.resolve("note.json");
-        JsonStore<Note> store = new JsonStore<>(file, Note.class, Note::new);
-        store.get().text = "old ".repeat(2_000_000); // slow to write, so it is still busy when the next save comes
-        store.save();
-        store.get().text = "last words";
+    @Test void saveNowIsTheLastWordEvenWithOlderSavesStillWaiting(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("notes.json");
+        JsonStore<Doc> store = new JsonStore<>(file, Doc.class, Doc::new);
+        store.get().text = "old ".repeat(2_000_000);
+        for (int i = 0; i < 5; i++) store.save(); // slow enough to be waiting when the game quits
+        store.get().text = "new";
         store.saveNow();
-        TimeUnit.MILLISECONDS.sleep(500);
-        assertEquals("last words", new JsonStore<>(file, Note.class, Note::new).get().text);
+        assertEquals("new", new JsonStore<>(file, Doc.class, Doc::new).get().text);
+        Thread.sleep(500);
+        assertEquals("new", new JsonStore<>(file, Doc.class, Doc::new).get().text, "an older save must not come after it");
     }
 }
