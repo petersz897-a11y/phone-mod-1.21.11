@@ -12,6 +12,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - **Other mods**: only Simple Voice Chat was tested alongside. Sodium, Iris, shader packs and mods that change the first-person hands were not.
 
 ## Calls
+- In a group video call your own picture covers part of the name of the person beside it.
 - When both sides talk at once on speakers, parts of your own voice get quieter, most in the first seconds. Headphones remain best. If Windows can't provide the speaker sound, only the call's own sound is removed, and the settings say so.
 - Noise suppression treats steady sounds as noise, so a held note of an instrument suffers. It can be switched off.
 - Calls go through your CraftPhone server, video directly between players (or through a TURN server). Both are end-to-end encrypted, except the sound in a Simple Voice Chat group; the call screen says which. The server sees who calls whom and when.
@@ -40,6 +41,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - Minecraft's volume sliders don't affect web pages.
 
 ## Phone and home screen
+- On the flat phone in a very small window (854x480) some long hints and names end in dots.
 - The phone in your off hand covers a shield or torch held there. With an empty main hand, right-click opens the phone instead of raising the shield. You can move it to the main hand in Settings > Physical phone.
 - Other players see your phone only if the server runs the CraftPhone companion, or if both of you linked a Minecraft account.
 - G is also Minecraft's "Quick Actions" key, which does something only on servers that offer such a menu. Rebind either one there.

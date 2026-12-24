@@ -197,6 +197,10 @@ report with files, measurements and limits.
 - With Simple Voice Chat installed, CraftPhone's keys for calls also triggered voice chat's keys. New defaults, and a test that checks all keys.
 - Every recording during a call now needs consent, whatever is recorded.
 - A web page could have tricked the browser's clean-up into unlocking files elsewhere on the PC.
+- Game sound in recordings was 15 ms behind the picture, and a finished recording was briefly named by a file about to be deleted.
+- A caller could stay on "Calling..." although the other person had answered at once.
+- A note could lose its last words when the game was closed.
+- The "Left / right" setting moved the arm the opposite way from the phone in the left hand.
 - The camera driver can hang; opening a camera now gives up after ten seconds and the call goes on.
 
 ## What you can do to finish the rest

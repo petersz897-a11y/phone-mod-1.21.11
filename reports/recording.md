@@ -36,7 +36,7 @@ writer thread   RGBA (bottom-up) -> I420 BT.709 on worker threads (masks applied
                 constant frame rate: repeat the previous picture for missed slots, drop stale ones -> FFmpeg stdin
 audio thread    every 10 ms: samples due by the recording clock -> per track, mix its sources (silence when late)
                 -> s16le 48 kHz stereo over a loopback TCP socket per track (FFmpeg input tcp://127.0.0.1:port)
-FFmpeg          rawvideo + audio inputs -> encoder -> Matroska with 1 s clusters, flushed (crash-safe)
+FFmpeg          rawvideo + audio inputs -> encoder -> Matroska with 0.5 s clusters, flushed (crash-safe)
 on stop         MKV -> MP4 with -c copy, +faststart (MKV kept if that fails); the ".recording" marker is removed
 ```
 - **Never blocks the render thread**: the render thread only issues the copy, maps buffers whose fence already
@@ -181,7 +181,7 @@ A full two-client game test of the consent UI during a real call was **not** run
   physical window on the monitor was not necessarily that size. A user-sized 4K window was not tried by hand.
 - Game/system audio: no working loopback on this PC (above). Call audio tap: not tested in a live call.
 - Start-up: FFmpeg/NVENC need a moment to start; frames due then are dropped and filled by repeats (counted).
-- Killed FFmpeg: the MKV keeps everything up to about the last 1-2 s (encoder look-ahead + 1 s clusters).
+- Killed FFmpeg: the MKV keeps everything up to about the last second (encoder look-ahead + 0.5 s clusters; 2 s until 24 December, with 1 s clusters).
 - FPS numbers come from a light test world at very high frame rates; heavy worlds were not measured.
 - F1 hides the HUD indicator. MP4 files lose the per-track titles (MKV keeps them).
 - Consent: a group call where a third person joins during a recording is handled by the server (stop on

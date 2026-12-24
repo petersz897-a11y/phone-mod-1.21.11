@@ -239,7 +239,7 @@ final class RecordingCheck {
         check.accept(crashed.state() == Recorder.State.FAILED, "killing FFmpeg stops the recording (" + crashed.error() + ")");
         long frames = MediaProbe.decodeFrames(ff, crashed.mkv());
         log.accept("CRASH killed FFmpeg (pid " + pid + ") after 3 s: MKV still decodes " + frames + " frames");
-        check.accept(frames >= 30, "the MKV written before the kill is decodable");
+        check.accept(frames >= 45, "at most about half of the first three seconds is lost (the encoder and the last block)");
         int recovered = RecordingLibrary.recover(dir, ff);
         check.accept(recovered == 1, "next start recovers it as \"(recovered)\"");
         check.accept(RecordingLibrary.list(dir).stream().anyMatch(RecordingLibrary.Item::recovered), "library lists the recovered recording");

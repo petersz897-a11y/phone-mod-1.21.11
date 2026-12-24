@@ -21,6 +21,7 @@
 - Groups nobody is in any more are removed. Migration V4.
 
 **Fixed**
+- If recording is cut off by a crash, about one second is lost instead of two.
 - The "Left / right" position setting moved the arm the opposite way from the phone when it was held in the left hand.
 - Game sound in recordings is no longer 15 ms behind the picture.
 - A finished recording could be named by its temporary MKV file for a moment, which the MP4 conversion then deletes.

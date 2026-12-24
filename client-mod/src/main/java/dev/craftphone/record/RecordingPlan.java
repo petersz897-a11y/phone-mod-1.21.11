@@ -137,7 +137,7 @@ public final class RecordingPlan {
         a.addAll(List.of("-metadata", "title=" + e.title(), "-metadata", "comment=" + e.comment(), "-metadata", "encoder_settings=" + e.encoder()));
         for (int i = 0; i < e.trackNames().size(); i++) a.addAll(List.of("-metadata:s:a:" + i, "title=" + e.trackNames().get(i)));
         // Short clusters, flushed at once: after a crash everything up to about the last second is still on disk.
-        a.addAll(List.of("-cluster_time_limit", "1000", "-flush_packets", "1", "-f", "matroska", e.file()));
+        a.addAll(List.of("-cluster_time_limit", "500", "-flush_packets", "1", "-f", "matroska", e.file()));
         return a;
     }
 

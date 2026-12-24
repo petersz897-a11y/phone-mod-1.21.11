@@ -48,6 +48,9 @@ too. The offset is the same for every note in a recording but differs per record
 main without this branch, on a quiet PC, 20.8, 20.0, 20.3 ms. The limit was not changed. The neighbouring check "the other program's
 tone was really playing" missed its limit once (19.9 of 20 dB); the tone was not in the recording, as it should be.
 
+*Since then:* fixed in the final version. The recorder added 15 ms on top of the spread with which Windows stamps each capture; those 15 ms
+are gone ([aec.md](aec.md)). The close-up pictures of the phone models had been empty (the test moved the phone out of view); also fixed.
+
 The check "the phone mesh costs little" failed once with six game clients running (1.37 against 0.68 ms); the same run measured
 0.94 ms with the live screen on, which is more work. All other runs passed, 0.75 to 0.97 against 0.61 to 0.81 ms.
 
