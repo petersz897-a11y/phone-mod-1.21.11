@@ -44,10 +44,19 @@ public class AuthController {
     private final RateLimiter limiter;
     private final Presence presence;
     private final Props props;
+    private final dev.craftphone.backend.calls.CallService calls;
+    private final dev.craftphone.backend.chat.ConversationLifecycle lifecycle;
+    private final dev.craftphone.backend.e2ee.E2eeService e2ee;
 
-    public AuthController(JdbcClient db, TokenService tokens, UserService users, GiftService gifts, RateLimiter limiter, Presence presence, Props props) {
+    public AuthController(JdbcClient db, TokenService tokens, UserService users, GiftService gifts, RateLimiter limiter, Presence presence, Props props,
+                          dev.craftphone.backend.calls.CallService calls, dev.craftphone.backend.chat.ConversationLifecycle lifecycle,
+                          dev.craftphone.backend.e2ee.E2eeService e2ee) {
+        this.calls = calls; this.lifecycle = lifecycle; this.e2ee = e2ee;
         this.db = db; this.tokens = tokens; this.users = users; this.gifts = gifts; this.limiter = limiter; this.presence = presence; this.props = props;
     }
+
+    /** The others take the signed-out devices out of their encrypted chats now, not only with the next message. */
+    private void signedOut(long uid) { for (long[] t : e2ee.toldAboutSignOut(uid)) presence.send(t[1], "e2ee.changed", Map.of("conversationId", t[0])); }
 
     private Map<String, Object> tokenBody(TokenService.Tokens t, long userId) {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -108,6 +117,7 @@ public class AuthController {
     public void logout(@RequestAttribute(AuthInterceptor.SID) long sid, @RequestAttribute(AuthInterceptor.UID) long uid) {
         tokens.revoke(sid);
         tokens.audit(uid, "logout");
+        signedOut(uid);
     }
 
     @GetMapping("/sessions")
@@ -119,11 +129,14 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revoke(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id) {
         if (!tokens.revokeOwn(uid, id)) throw ApiException.notFound("Session");
+        signedOut(uid);
     }
 
     @PostMapping("/sessions/revoke-others")
     public Map<String, Object> revokeOthers(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid) {
-        return Map.of("revoked", tokens.revokeOthers(uid, sid));
+        int revoked = tokens.revokeOthers(uid, sid);
+        signedOut(uid);
+        return Map.of("revoked", revoked);
     }
 
     @PostMapping("/password")
@@ -137,6 +150,7 @@ public class AuthController {
         db.sql("UPDATE users SET password_hash = ? WHERE id = ?").params(ENCODER.encode(next), uid).update();
         tokens.revokeOthers(uid, sid);
         tokens.audit(uid, "password_changed");
+        signedOut(uid);
     }
 
     /** Deletes the account and everything that cascades from it (messages, friendships, gifts, sessions). */
@@ -146,7 +160,8 @@ public class AuthController {
     public void deleteAccount(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestBody Map<String, String> body) {
         String hash = db.sql("SELECT password_hash FROM users WHERE id = ?").param(uid).query(String.class).single();
         if (!ENCODER.matches(body.getOrDefault("password", ""), hash)) throw ApiException.forbidden("wrong_password", "Password is wrong");
-        db.sql("DELETE FROM users WHERE id = ?").param(uid).update();
+        calls.removeUser(uid); // leave or decline live calls while the user still exists
+        lifecycle.deleteUser(uid); // memberships go; empty conversations go; groups keep an owner
         db.sql("INSERT INTO audit_log (user_id, action, created_at) VALUES (NULL, ?, ?)").params("account_deleted:" + uid, System.currentTimeMillis()).update();
         presence.closeAll(uid);
     }

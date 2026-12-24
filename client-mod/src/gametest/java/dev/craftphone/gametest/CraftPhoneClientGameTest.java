@@ -44,15 +44,22 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (model checks only)");
                 return;
             }
-            titleScreenPhone(ctx);
-            everyApp(ctx);
-            calculatorTyping(ctx);
-            notesPersist(ctx);
-            new NotesEditorCheck(ctx, this::check, this::log).run();
-            new HomeScreenCheck(ctx, this::check, this::log).run();
-            pinLock(ctx);
-            themes(ctx);
-            inWorld(ctx);
+            if ("browser".equals(System.getProperty("craftphone.gametestOnly"))) { // quick iteration on the in-phone browser
+                new BrowserCheck(ctx, this::check, this::log).run();
+                log("RESULT: ALL CHECKS PASSED (browser checks only)");
+                return;
+            }
+            if ("recording".equals(System.getProperty("craftphone.gametestOnly"))) { // Recording Studio checks only
+                try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+                    sp.getClientWorld().waitForChunksRender();
+                    ctx.waitTicks(20);
+                    recording(ctx);
+                }
+                log("RESULT: ALL CHECKS PASSED (recording checks only)");
+                return;
+            }
+            if ("live".equals(System.getProperty("craftphone.gametestOnly"))) log("SKIP the checks without a backend (-PgametestOnly=live)");
+            else offline(ctx);
             String backend = System.getProperty("craftphone.testBackend");
             if (backend != null) {
                 new LiveBackendCheck(ctx, backend, this::check, this::log).run();
@@ -68,6 +75,20 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         } finally {
             try { Files.write(FabricLoader.getInstance().getGameDir().resolve("craftphone-gametest.txt"), report); } catch (Exception ignored) {}
         }
+    }
+
+    private void offline(ClientGameTestContext ctx) {
+        titleScreenPhone(ctx);
+        everyApp(ctx);
+        calculatorTyping(ctx);
+        notesPersist(ctx);
+        new NotesEditorCheck(ctx, this::check, this::log).run();
+        new HomeScreenCheck(ctx, this::check, this::log).run();
+        pinLock(ctx);
+        themes(ctx);
+        inWorld(ctx);
+        if (Boolean.getBoolean("craftphone.browserTest")) new BrowserCheck(ctx, this::check, this::log).run();
+        else log("SKIP in-phone browser checks (run with -PbrowserTest)");
     }
 
     private void titleScreenPhone(ClientGameTestContext ctx) {
@@ -187,7 +208,14 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             new LiveScreenCheck(ctx, this::check, this::log).run();
             new PhoneModelCheck(ctx, this::check, this::log).run();
             new PhoneViewCheck(ctx, this::check, this::log).run();
+            recording(ctx);
         }
+    }
+
+    private void recording(ClientGameTestContext ctx) {
+        try { new RecordingCheck(ctx, this::check, this::log).run(); }
+        catch (RuntimeException | Error e) { throw e; }
+        catch (Exception e) { throw new RuntimeException(e); }
     }
 
     private static String read(Path p) {

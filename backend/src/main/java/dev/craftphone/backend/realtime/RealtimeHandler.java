@@ -26,13 +26,14 @@ import java.util.concurrent.TimeUnit;
  */
 @Component
 public class RealtimeHandler extends TextWebSocketHandler {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(RealtimeHandler.class);
     private static final String UID = "uid";
     private final TokenService tokens;
     private final Presence presence;
     private final UserService users;
     private final JdbcClient db;
     private final JsonMapper json;
-    private final dev.craftphone.backend.calls.CallService calls;
+    private final dev.craftphone.backend.calls.RecordingConsentService recording;
     private final Map<String, WebSocketSession> wrapped = new ConcurrentHashMap<>();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "ws-auth-timeout");
@@ -41,13 +42,15 @@ public class RealtimeHandler extends TextWebSocketHandler {
     });
 
     public RealtimeHandler(TokenService tokens, Presence presence, UserService users, JdbcClient db, JsonMapper json,
-                           @org.springframework.context.annotation.Lazy dev.craftphone.backend.calls.CallService calls) {
-        this.calls = calls;
+                           @org.springframework.context.annotation.Lazy dev.craftphone.backend.calls.RecordingConsentService recording) {
+        this.recording = recording;
         this.tokens = tokens;
         this.presence = presence;
         this.users = users;
         this.db = db;
         this.json = json;
+        // A replica died with this user's last session: tell friends they went offline (runs on one replica only).
+        presence.onExpired(uid -> broadcastPresence(uid, false));
     }
 
     @Override
@@ -95,7 +98,7 @@ public class RealtimeHandler extends TextWebSocketHandler {
                         inGame && ev.path("holdingPhone").asBoolean(false));
                 if (presence.setActivity(uid, a)) broadcastPresence(uid, true);
             }
-            default -> { }
+            default -> { if (type.startsWith("call.recording.")) recording.handle(uid, type, ev.path("callId").asLong(-1)); }
         }
     }
 
@@ -103,9 +106,12 @@ public class RealtimeHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession raw, CloseStatus status) {
         WebSocketSession s = wrapped.remove(raw.getId());
         Object uid = raw.getAttributes().get(UID);
-        if (uid != null && s != null && presence.remove((Long) uid, s)) {
-            try { broadcastPresence((Long) uid, false); calls.userWentOffline((Long) uid); }
-            catch (RuntimeException e) { /* server shutting down: database already closed */ }
+        if (uid == null || s == null) return;
+        try {
+            if (presence.remove((Long) uid, s)) broadcastPresence((Long) uid, false);
+        } catch (RuntimeException e) {
+            // Shutting down (database or shared store already closed): the session's lease simply expires.
+            LOG.debug("Presence cleanup skipped for user {}: {}", uid, e.toString());
         }
     }
 

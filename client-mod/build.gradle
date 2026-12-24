@@ -33,6 +33,13 @@ dependencies {
     implementation 'io.github.jaredmdobson:concentus:1.0.2'
     include 'io.github.jaredmdobson:concentus:1.0.2'
 
+    // End-to-end encryption: MLS (RFC 9420) from Bouncy Castle (MIT-style licence). Its MLS code needs only bcprov at run
+    // time. Exact version: e2ee/MlsState reads the library's private fields, so an upgrade needs MlsGroupTest to pass.
+    for (String bc : ['bcprov', 'bcmls']) {
+        implementation("org.bouncycastle:${bc}-jdk18on:${project.bouncycastle_version}") { transitive = false }
+        include("org.bouncycastle:${bc}-jdk18on:${project.bouncycastle_version}") { transitive = false }
+    }
+
     // Video calls: WebRTC (Apache-2.0) through webrtc-java, plus its natives per platform (~8-11 MB each, jar-in-jar).
     // -PvideoNatives=windows-x86_64 builds a Windows-only jar. Loaded lazily; a failed load disables video only.
     implementation "dev.onvoid.webrtc:webrtc-java:${project.webrtc_version}"
@@ -76,9 +83,16 @@ java {
 // ./gradlew runClientGameTest -PtestBackend=http://localhost:18080 also runs the live backend checks.
 tasks.matching { it.name == 'runClientGameTest' }.configureEach {
     // -PgametestOnly=model runs only the 3D phone model checks (quick visual iteration).
+    // -PgametestOnly=live (with -PtestBackend) leaves out the checks that need no backend.
     if (project.hasProperty('gametestOnly')) jvmArgs "-Dcraftphone.gametestOnly=${project.property('gametestOnly')}"
+    // -PbrowserTest adds the in-phone browser checks (needs the network; downloads Chromium once, ~171 MB).
+    if (project.hasProperty('browserTest')) jvmArgs '-Dcraftphone.browserTest=true'
     if (project.hasProperty('testBackend')) {
         jvmArgs "-Dcraftphone.testBackend=${project.property('testBackend')}"
+        // Folder where the test asks an outside script to kill and restart the backend during a call.
+        if (project.hasProperty('restartDir')) jvmArgs "-Dcraftphone.restartDir=${project.property('restartDir')}"
+        // Folder with e2ee-test.sh's recording of what the backend sees.
+        if (project.hasProperty('captureDir')) jvmArgs "-Dcraftphone.captureDir=${project.property('captureDir')}"
         // The two-client test connects a second game over the network, which Fabric's test packet synchronizer can't follow.
         jvmArgs '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
     }
@@ -105,10 +119,34 @@ if (project.hasProperty('withSvc')) {
 }
 // -PskipVideo: leave out the video-call checks (they open webcams).
 tasks.matching { it.name == 'runClientGameTest' }.configureEach { if (project.hasProperty('skipVideo')) jvmArgs '-Dcraftphone.skipVideo=true' }
+// -PnoWebcam: video calls with the synthetic pattern only; no real camera is opened.
+tasks.matching { it.name == 'runClientGameTest' }.configureEach { if (project.hasProperty('noWebcam')) jvmArgs '-Dcraftphone.noWebcam=true' }
 
 tasks.register('dist', Copy) {
     dependsOn remapJar
     from(remapJar.archiveFile)
     into(rootProject.layout.projectDirectory.dir('../dist'))
     rename { "CraftPhone-${project.mod_version}-${project.minecraft_version}.jar" }
+}
+
+// Embedded browser: Chromium (JCEF via jcefmaven) runs in a separate helper JVM so a native crash can't take Minecraft down.
+// The helper's jars ship inside the mod as plain resources; Chromium itself (~170 MB) is downloaded on first use, with consent.
+sourceSets { browserHost }
+dependencies {
+    browserHostImplementation('me.friwi:jcefmaven:152.0.6') {
+        exclude group: 'me.friwi', module: 'jogl-all' // only JCEF's windowed/GL views use JOGL; the helper paints off-screen
+        exclude group: 'me.friwi', module: 'gluegen-rt'
+        exclude group: 'com.google.errorprone'
+    }
+    browserHostCompileOnly 'net.java.dev.jna:jna:5.17.0' // at run time the helper uses Minecraft's own JNA jar
+}
+tasks.named('compileBrowserHostJava') { options.release = 21 }
+def browserHostJar = tasks.register('browserHostJar', Jar) {
+    from sourceSets.browserHost.output
+    archiveFileName = 'craftphone-browser-host.jar'
+    destinationDirectory = layout.buildDirectory.dir('browserHost')
+}
+processResources {
+    from(browserHostJar) { into 'craftphone/browser-host' }
+    from(configurations.browserHostRuntimeClasspath) { into 'craftphone/browser-host' }
 }

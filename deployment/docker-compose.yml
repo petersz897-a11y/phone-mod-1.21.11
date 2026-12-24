@@ -1,7 +1,32 @@
-# CraftPhone backend + PostgreSQL. Usage (from this folder):
-#   copy .env.example .env   (then set a strong POSTGRES_PASSWORD)
+# CraftPhone backend + PostgreSQL + Redis. Usage (from this folder):
+#   copy .env.example .env   (then set a strong POSTGRES_PASSWORD and REDIS_PASSWORD)
 #   docker compose up -d --build
-# Put a TLS-terminating reverse proxy (Caddy, nginx, Traefik) in front for anything beyond localhost.
+#   docker compose --profile replicas up -d --build     # also starts a second backend replica on BACKEND2_PORT
+# Put a TLS-terminating reverse proxy (Caddy, nginx, Traefik) in front for anything beyond localhost; with replicas,
+# let it spread /api, /ws and /voice across them (no sticky sessions needed: state and events go through Redis).
+x-backend: &backend
+  build: ../backend
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  environment:
+    CRAFTPHONE_DB_URL: jdbc:postgresql://db:5432/craftphone
+    CRAFTPHONE_DB_USER: craftphone
+    CRAFTPHONE_DB_PASSWORD: ${POSTGRES_PASSWORD}
+    CRAFTPHONE_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    # Ready only when the database and Redis answer (GET /actuator/health/readiness).
+    MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: readinessState,db,redis
+  healthcheck:
+    # The JRE image may have neither curl nor wget; bash's /dev/tcp is enough for one HTTP request.
+    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+    interval: 10s
+    timeout: 5s
+    retries: 6
+    start_period: 60s
+
 services:
   db:
     image: postgres:17
@@ -15,20 +40,35 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U craftphone -d craftphone"]
       interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Append-only file: live call state and presence survive a Redis restart. Not exposed to the host.
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
       retries: 10
 
   backend:
-    build: ../backend
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      CRAFTPHONE_DB_URL: jdbc:postgresql://db:5432/craftphone
-      CRAFTPHONE_DB_USER: craftphone
-      CRAFTPHONE_DB_PASSWORD: ${POSTGRES_PASSWORD}
+    <<: *backend
     ports:
       - "${BACKEND_PORT:-8080}:8080"
 
+  backend-2:
+    <<: *backend
+    profiles: ["replicas"]
+    ports:
+      - "${BACKEND2_PORT:-8081}:8080"
+
 volumes:
   pgdata:
+  redisdata:

@@ -94,4 +94,9 @@ class LiveScreenTest {
         float[] open = LiveScreenPolicy.chatBeside(180, 300, 480, 332, true, 1, 1);
         assertTrue(open[0] == 0 && 332 * open[1] <= 180, "left of the raised phone");
     }
+
+    @Test void privacyMaskFollowsAnAnimatedView() {
+        var m = new org.joml.Matrix3x2f().translate(10, 20).scale(0.5f);
+        assertEquals(new dev.craftphone.ui.Rect(10, 21, 6, 5), new dev.craftphone.ui.Rect(1, 3, 10, 8).transformed(m));
+    }
 }

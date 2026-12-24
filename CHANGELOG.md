@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- End-to-end encryption for messages, calls and video, with safety numbers. Migration V5. Older clients can neither read nor write in encrypted chats.
+- "Hide message text" while recording now also covers the chat list, quoted replies, notification lists and the lock screen.
+
 ## 0.4.0 - 2026-12-16
 - Physical phone: a 3D phone in your hand in first and third person, with a live screen (lock, home, apps, calls, always-on clock, notification glow) and animations for taking out, opening, closing, putting away, unlocking and screen off.
 - Keys: H take out / put away, M open, G interact, Left Alt mouse mode, Close (unbound); right-click opens the held phone (left-click optional); Phone button on the pause menu; on-screen prompt. Default open key changed from P (vanilla Social Interactions) to M.

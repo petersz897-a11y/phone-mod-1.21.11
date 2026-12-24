@@ -32,6 +32,7 @@ public final class AppRegistry {
         add(new AppInfo("weather", "Weather", "☀", 0xFF32ADE6, Category.PRODUCTIVITY, "Internet", WeatherApp::new));
         add(new AppInfo("servers", "Servers", "≡", 0xFF30B0C7, Category.MINECRAFT, null, ServersApp::new));
         add(new AppInfo("waypoints", "Waypoints", "⚑", 0xFF6ABE30, Category.MINECRAFT, null, WaypointsApp::new));
+        add(new AppInfo("recorder", "Recording Studio", "\u25C9", 0xFFFF3B30, Category.MINECRAFT, null, RecordingStudioApp::new));
         add(new AppInfo("screenshots", "Gallery", "▣", 0xFFAF52DE, Category.MINECRAFT, null, ScreenshotsApp::new));
         add(new AppInfo("search", "Search", "?", 0xFF8E8E93, Category.SYSTEM, null, SearchApp::new));
         add(new AppInfo("notifications", "Alerts", "!", 0xFFFF453A, Category.SYSTEM, null, NotificationsApp::new));

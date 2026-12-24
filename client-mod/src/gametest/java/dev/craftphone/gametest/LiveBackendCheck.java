@@ -3,6 +3,7 @@ package dev.craftphone.gametest;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.craftphone.e2ee.E2ee;
 import dev.craftphone.net.BackendClient;
 import dev.craftphone.os.Notification;
 import dev.craftphone.os.PhoneOS;
@@ -15,6 +16,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -92,7 +94,13 @@ final class LiveBackendCheck {
         check.accept(call("GET", "/api/v1/friends", ft, null).getAsJsonArray().size() == 1, "phone accepted; friendship visible to the other user");
 
         long conv = call("POST", "/api/v1/conversations/direct", ft, "{\"userId\":" + myId + "}").getAsJsonObject().get("id").getAsLong();
-        call("POST", "/api/v1/conversations/" + conv + "/messages", ft, "{\"clientId\":\"" + UUID.randomUUID() + "\",\"body\":\"Want to go mining?\"}");
+        String messages = "/api/v1/conversations/" + conv + "/messages";
+        call("POST", messages, ft, "{\"clientId\":\"" + UUID.randomUUID() + "\",\"body\":\"" + LeakCheck.OLD_PLAIN_MESSAGE + "\"}");
+        E2ee friendKeys;
+        try {
+            friendKeys = E2eePeer.open(http, base, ft, f.getAsJsonObject("user").get("id").getAsLong());
+            friendKeys.send(conv, UUID.randomUUID().toString(), "Want to go mining?", null).get(20, TimeUnit.SECONDS);
+        } catch (Exception e) { throw new RuntimeException(e); }
         check.accept(waitFor(() -> hasNotification("messages", "Want to go mining?"), 100), "message arrived live while the phone was closed");
         ctx.waitTicks(2);
         ctx.takeScreenshot("craftphone-11-live-message-toast");
@@ -105,13 +113,19 @@ final class LiveBackendCheck {
         boolean delivered = false;
         for (int i = 0; i < 100 && !delivered; i++) {
             ctx.waitTick();
-            if (i % 10 == 0) delivered = call("GET", "/api/v1/conversations/" + conv + "/messages", ft, null).toString().contains("Yes! Meet at spawn");
+            if (i % 10 == 0) delivered = friendKeys.reveal(call("GET", messages, ft, null)).join().toString().contains("Yes! Meet at spawn");
         }
         check.accept(delivered, "reply typed in the phone's Messages app reached the other user");
+        String onServer = call("GET", messages, ft, null).toString();
+        check.accept(onServer.contains(LeakCheck.OLD_PLAIN_MESSAGE) && !onServer.contains("mining") && !onServer.contains("spawn"), "the server only has the old message in readable form");
+        check.accept(call("POST", messages, ft, "{\"clientId\":\"" + UUID.randomUUID() + "\",\"body\":\"downgrade\"}").toString().contains("encryption_required"),
+                "the server refuses an unencrypted message in the encrypted chat");
         ctx.waitTicks(5);
         ctx.takeScreenshot("craftphone-12-live-chat");
-        new LiveCallCheck(ctx, base, check, log, ft, conv, myId).run();
+        new LiveCallCheck(ctx, base, check, log, ft, conv, myId, friendKeys).run();
+        TwoClients.forgetKey(ctx); // before the gifts check, which signs out
         new GiftsCheck(ctx, base, check, log, ft, f.getAsJsonObject("user").get("id").getAsLong(), myId).run();
+        friendKeys.close();
         ctx.runOnClient(c -> PhoneOS.get().backend().logout());
         check.accept(ctx.computeOnClient(c -> !PhoneOS.get().backend().signedIn() && !new BackendClient(PhoneOS.get()).signedIn()),
                 "signing out removes the saved session (a fresh client is signed out)");

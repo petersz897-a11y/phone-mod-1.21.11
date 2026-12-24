@@ -35,9 +35,11 @@ final class TwoClientCheck {
 
     TwoClientCheck(ClientGameTestContext ctx, String base, BiConsumer<Boolean, String> check, Consumer<String> log) {
         this.ctx = ctx; this.base = base; this.check = check; this.log = log;
+        this.leaks = new LeakCheck(ctx, check);
     }
 
     private long bIdSeen;
+    private final LeakCheck leaks;
 
     private DiscoverApp discover() { return (DiscoverApp) PhoneOS.get().currentApp(); }
 
@@ -57,7 +59,7 @@ final class TwoClientCheck {
             ctx.runOnClient(c -> {
                 PhoneOS.get().settings().shareServerAddress = true;
                 PhoneOS.get().settings().callVolume = 0;
-                PhoneOS.get().calls().setTestSource(frame -> { java.util.Arrays.fill(frame, (short) 0); return true; });
+                PhoneOS.get().calls().setTestSource(TwoClients.TONE);
             });
             long aId = ctx.computeOnClient(c -> PhoneOS.get().backend().myId());
             try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
@@ -103,8 +105,22 @@ final class TwoClientCheck {
                 check.accept(sync.await(ctx, "b-replied", 3000) != null, "B received the message and replied");
                 check.accept(replyArrived(bId), "A received B's reply (shown in the open chat)");
                 ctx.takeScreenshot("craftphone-two-a-04-chat");
+                long chat = TwoClients.directChat(ctx, bId);
+                String number = TwoClients.encrypted(ctx, e -> e.safetyNumber(chat, bId));
+                check.accept(number != null && number.matches("(\\d{5} ){11}\\d{5}"), "A has a safety number for the encrypted chat with B");
+                sync.put("a-number", number);
+                check.accept(sync.await(ctx, "b-number", 1200) != null, "B's phone shows the same safety number");
+                check.accept(TwoClients.click(ctx, "Encryption status"), "A opens the chat's encryption screen");
+                ctx.waitTicks(20);
+                ctx.takeScreenshot("craftphone-two-a-04b-safety-number");
+                check.accept(TwoClients.click(ctx, "The numbers match"), "A marks B's safety number as compared");
+                check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().backend().encryption(chat).verified().contains(bId), 100), "A's phone remembers that B is verified");
+                ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 
-                // Call B.
+                // Call B, while already recording gameplay.
+                dev.craftphone.record.Recorder early = RecordingConsentCheck.available() ? RecordingConsentCheck.startBeforeCall(ctx, check) : null;
+                if (early == null) log.accept("SKIPPED recording consent checks: no FFmpeg");
+                sync.put("a-rec-available", String.valueOf(early != null));
                 ctx.runOnClient(c -> PhoneOS.get().backend().post("/api/v1/conversations/direct", body("userId", bId))
                         .thenAccept(r -> PhoneOS.get().calls().start(r.getAsJsonObject().get("id").getAsLong())));
                 check.accept(sync.await(ctx, "b-in-call", 1500) != null, "B answered A's call");
@@ -113,6 +129,18 @@ final class TwoClientCheck {
                 // Different servers: the call stays on the CraftPhone relay even though A's server has Simple Voice Chat.
                 check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE,
                         "A and B on different servers: A's call audio uses the CraftPhone relay");
+                TwoClients.encryptedCall(ctx, "A", bId, check);
+                ctx.takeScreenshot("craftphone-two-a-04c-encrypted-call");
+                if (LeakCheck.captureDir() != null) leaks.addKeys(chat, ctx.computeOnClient(c -> PhoneOS.get().calls().callId()));
+                if (early != null) RecordingConsentCheck.runA(ctx, sync, check, early);
+                if (TwoClients.restartDir() != null) {
+                    check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > 50, 400), "A hears B before the restart");
+                    sync.put("a-restart", "1");
+                    check.accept(sync.await(ctx, "b-restart-ready", 400) != null, "B is ready for the backend restart");
+                    new TwoClients.Sync(TwoClients.restartDir()).put("kill", "1");
+                    TwoClients.surviveBackendRestart(ctx, "A", check);
+                    check.accept(sync.await(ctx, "b-restart-ok", 2400) != null, "B got back into the call too");
+                }
                 if (SvcCheck.active()) {
                     check.accept(Boolean.TRUE.equals(ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.serverSvc())), "A's own server: companion with Simple Voice Chat");
                     String why = ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.detail());
@@ -161,10 +189,24 @@ final class TwoClientCheck {
             if (SvcCheck.active()) dedicatedServer(sync, bIdSeen);
             String bResult = sync.await(ctx, "b-result", 2400);
             check.accept(bResult != null && bResult.startsWith("PASS"), "client B's own checks: " + bResult);
+            if (LeakCheck.captureDir() != null) leaks.scan("A's game folder", gameDir, aName); // before signing out, which clears the profile it looks for
         } finally {
             if (!b.waitFor(90, TimeUnit.SECONDS)) b.destroy();
-            ctx.runOnClient(c -> { PhoneOS.get().calls().setTestSource(null); PhoneOS.get().backend().logout(); });
+            ctx.runOnClient(c -> PhoneOS.get().calls().setTestSource(null));
+            TwoClients.forgetKey(ctx);
+            ctx.runOnClient(c -> PhoneOS.get().backend().logout());
             ctx.setScreen(() -> null);
+        }
+        Path captured = LeakCheck.captureDir();
+        if (captured != null) {
+            leaks.listenAtTheRelay(captured.resolve("wire"));
+            leaks.addText("a=fingerprint:sha-256"); // the video's keys are tied to these: the server must not see or swap them
+            leaks.scan("everything the server received and sent", captured.resolve("wire"), LeakCheck.OLD_PLAIN_MESSAGE);
+
+            Files.createFile(captured.resolve("stop-backend"));
+            check.accept(new TwoClients.Sync(captured).await(ctx, "backend-stopped", 600) != null, "backend stopped, so its database can be read");
+            leaks.scan("the server's database", captured.resolve("db"), LeakCheck.OLD_PLAIN_MESSAGE);
+            leaks.scan("the server's log", captured.resolve("backend.log"), "Started CraftPhoneBackend");
         }
         log.accept("two-client checks done");
     }

@@ -2,6 +2,8 @@ package dev.craftphone.gametest;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.craftphone.e2ee.CallCrypto;
+import dev.craftphone.e2ee.E2ee;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.voice.AudioEngine;
 import dev.craftphone.voice.CallManager;
@@ -37,8 +39,10 @@ final class LiveCallCheck {
     private final BiConsumer<Boolean, String> check;
     private final Consumer<String> log;
     private final HttpClient http = HttpClient.newHttpClient();
+    private final E2ee friendKeys;
 
-    LiveCallCheck(ClientGameTestContext ctx, String base, BiConsumer<Boolean, String> check, Consumer<String> log, String friendToken, long conv, long myId) {
+    LiveCallCheck(ClientGameTestContext ctx, String base, BiConsumer<Boolean, String> check, Consumer<String> log, String friendToken, long conv, long myId, E2ee friendKeys) {
+        this.friendKeys = friendKeys;
         this.ctx = ctx; this.base = base; this.check = check; this.log = log; this.friendToken = friendToken; this.conv = conv; this.myId = myId;
     }
 
@@ -67,6 +71,25 @@ final class LiveCallCheck {
         try { runChecked(); } catch (RuntimeException | Error e) { throw e; } catch (Exception e) { throw new RuntimeException(e); }
     }
 
+    /** Made-up server events: nothing but the user's own click may switch the microphone on, and only towards the chat they saw. */
+    private void hostileServer() {
+        String me = "{\"user\":{\"id\":" + myId + ",\"displayName\":\"me\"}}", call = "\"id\":999999,\"video\":false,\"status\":\"active\",\"startedBy\":{\"id\":0,\"displayName\":\"x\"}";
+        ctx.runOnClient(c -> {
+            var calls = PhoneOS.get().calls();
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.incoming\",\"data\":{" + call.replace("\"id\":0,\"displayName\":\"x\"", "\"id\":" + myId + ",\"displayName\":\"Friend\"") + ",\"conversationId\":" + conv + ",\"participants\":[]}}").getAsJsonObject());
+            check.accept(!calls.active(), "a call in the name of a friend but from the user's own account doesn't ring");
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.incoming\",\"data\":{" + call + ",\"conversationId\":" + conv + ",\"participants\":[]}}").getAsJsonObject());
+            check.accept(calls.state() == CallManager.State.INCOMING, "made-up incoming call rings");
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.updated\",\"data\":{" + call + ",\"conversationId\":" + conv + ",\"participants\":[" + me + "]}}").getAsJsonObject());
+            check.accept(!calls.active() && calls.engine() == null, "the server can't answer a call for the user");
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.incoming\",\"data\":{" + call + ",\"conversationId\":" + conv + ",\"participants\":[]}}").getAsJsonObject());
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.updated\",\"data\":{" + call.replace("\"video\":false", "\"video\":true") + ",\"conversationId\":" + conv + ",\"participants\":[]}}").getAsJsonObject());
+            check.accept(calls.active() && !calls.video(), "the server can't turn a voice call into a video call");
+            calls.onEvent(JsonParser.parseString("{\"type\":\"call.updated\",\"data\":{" + call + ",\"conversationId\":" + (conv + 1000) + ",\"participants\":[]}}").getAsJsonObject());
+            check.accept(!calls.active() && calls.engine() == null, "the server can't move a call to another chat");
+        });
+    }
+
     private void runChecked() throws Exception {
         int[] phoneFrame = {0};
         ctx.runOnClient(c -> {
@@ -75,15 +98,22 @@ final class LiveCallCheck {
             PhoneOS.get().calls().setTestSource(pcm -> { System.arraycopy(tone(phoneFrame[0]++, 440), 0, pcm, 0, pcm.length); return true; });
         });
 
+        hostileServer();
         long callId = post("/api/v1/calls", "{\"conversationId\":" + conv + "}").get("id").getAsLong();
         check.accept(waitFor(() -> PhoneOS.get().calls().state() == CallManager.State.INCOMING, 100), "incoming call reached the phone live");
-        ctx.waitTicks(2);
+        ctx.waitTicks(10);
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().caller()).startsWith("Caller "), "the ringing screen says: " + ctx.computeOnClient(c -> PhoneOS.get().calls().caller()));
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().lastError() == null), "an earlier call's error is gone when a new call rings");
         ctx.takeScreenshot("craftphone-13-incoming-call");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER); // answer with the keyboard on the call screen
         check.accept(waitFor(() -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL && PhoneOS.get().calls().audioConnected(), 200),
                 "answered: call active and the phone's audio socket is connected");
         DuckingCheck ducking = new DuckingCheck(ctx, check, log);
         ducking.duringCall();
+
+        check.accept(waitFor(() -> PhoneOS.get().calls().endToEnd(), 200), "the phone's call audio is end-to-end encrypted: " + ctx.computeOnClient(c -> PhoneOS.get().calls().protection()));
+        CallCrypto crypto = new CallCrypto();
+        crypto.update(friendKeys.callKeys(conv, callId).get(20, TimeUnit.SECONDS));
 
         // Friend joins the audio relay.
         BlockingQueue<ByteBuffer> heard = new LinkedBlockingQueue<>();
@@ -104,8 +134,9 @@ final class LiveCallCheck {
         long before = ctx.computeOnClient(c -> PhoneOS.get().calls().engine().packetsReceived());
         for (int f = 0; f < 50; f++) {
             int len = enc.encode(tone(f, 660), 0, AudioEngine.FRAME, pkt, 0, pkt.length);
-            ByteBuffer b = ByteBuffer.allocate(2 + len);
-            b.putShort((short) f).put(pkt, 0, len).flip();
+            byte[] sealed = crypto.seal(f, java.util.Arrays.copyOf(pkt, len));
+            ByteBuffer b = ByteBuffer.allocate(2 + sealed.length);
+            b.putShort((short) f).put(sealed).flip();
             ws.sendBinary(b, true).get();
             Thread.sleep(20);
         }
@@ -113,6 +144,17 @@ final class LiveCallCheck {
         long got = ctx.computeOnClient(c -> PhoneOS.get().calls().engine().packetsReceived()) - before;
         long played = ctx.computeOnClient(c -> PhoneOS.get().calls().engine().framesPlayed());
         check.accept(got >= 45, "phone received the friend's audio (" + got + "/50 packets)");
+        long real = ctx.computeOnClient(c -> PhoneOS.get().calls().engine().packetsReceived());
+        for (int f = 50; f < 60; f++) { // what a server could slip in: Opus without encryption
+            int len = enc.encode(tone(f, 660), 0, AudioEngine.FRAME, pkt, 0, pkt.length);
+            ByteBuffer b = ByteBuffer.allocate(2 + len);
+            b.putShort((short) f).put(pkt, 0, len).flip();
+            LeakCheck.PLANTED.add(java.util.Arrays.copyOf(pkt, len));
+            ws.sendBinary(b, true).get();
+            Thread.sleep(20);
+        }
+        ctx.waitTicks(10);
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().engine().packetsReceived()) == real, "phone ignores audio that is not encrypted with the call's keys");
         check.accept(played > 50, "phone's playback loop is decoding and mixing (" + played + " frames)");
         ctx.takeScreenshot("craftphone-14-in-call");
 
@@ -121,20 +163,23 @@ final class LiveCallCheck {
         Thread.sleep(1000);
         OpusDecoder dec = new OpusDecoder(48000, 1);
         short[] out = new short[AudioEngine.FRAME];
-        int packets = 0, wrongSender = 0;
+        int packets = 0, wrongSender = 0, unreadable = 0;
         double energy = 0;
         ByteBuffer p;
         while ((p = heard.poll()) != null) {
-            if (p.getLong() != myId) wrongSender++;
-            p.getShort();
-            byte[] opus = new byte[p.remaining()];
-            p.get(opus);
+            long sender = p.getLong();
+            if (sender != myId) wrongSender++;
+            int seq = p.getShort();
+            byte[] frame = new byte[p.remaining()];
+            p.get(frame);
+            byte[] opus = crypto.open(sender, seq, frame);
+            if (opus == null) { unreadable++; continue; }
             int n = dec.decode(opus, 0, opus.length, out, 0, AudioEngine.FRAME, false);
             for (int i = 0; i < n; i++) energy += out[i] * (double) out[i];
             packets++;
         }
         double rms = packets == 0 ? 0 : Math.sqrt(energy / (packets * (double) AudioEngine.FRAME));
-        check.accept(packets >= 35 && wrongSender == 0, "friend received the phone's audio (" + packets + " packets in 1 s)");
+        check.accept(packets >= 35 && wrongSender == 0 && unreadable == 0, "friend received and decrypted the phone's audio (" + packets + " packets in 1 s)");
         check.accept(rms > 2000, "friend decoded a real signal from the phone (RMS " + Math.round(rms) + ")");
 
         new PushToTalkCheck(ctx, check, log, heard).run();

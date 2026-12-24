@@ -73,9 +73,11 @@ public final class CraftPhoneClient implements ClientModInitializer {
         });
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "toast"), new NotificationToast());
         HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.of(MOD_ID, "call"), new dev.craftphone.ui.CallIndicator());
+        dev.craftphone.record.RecordingStudio.init(category); // Recording Studio: hotkey, REC indicator, call-recording consent
         dev.craftphone.svc.SvcClient.init(); // call audio routing with a server companion (Simple Voice Chat groups)
         dev.craftphone.video.VideoCalls.init(category); // video calls: keys, HUD overlay, call glue (WebRTC loads lazily)
         ClientTickEvents.END_CLIENT_TICK.register(CraftPhoneClient::onEndTick);
+        dev.craftphone.browser.BrowserHooks.register(); // in-phone browser: helper events, idle release, shutdown
         ClientLifecycleEvents.CLIENT_STARTED.register(c -> PhoneOS.get().backend().start());
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { dev.craftphone.voice.GameAudioDucker.reset(); PhoneOS.get().calls().shutdown(); PhoneOS.get().closeAll(); });
         // Don't ask GLFW for the key's name here: GLFW is not initialised yet and Minecraft treats that as fatal.

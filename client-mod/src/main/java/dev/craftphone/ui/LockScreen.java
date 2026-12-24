@@ -49,7 +49,7 @@ final class LockScreen {
             Gfx.round(ui.ctx, card, 7, Theme.alpha(t.surface(), 0xC8));
             boolean hide = os.settings().privatePreviews || os.hasPin();
             ui.text(ui.trim(app == null ? n.title() : app.name() + (hide ? "" : ": " + n.title()), card.w() - 30), card.x() + 7, card.y() + 4, t.text());
-            ui.text(ui.trim(hide ? "Unlock to view" : n.body(), card.w() - 14), card.x() + 7, card.y() + 14, t.muted());
+            ui.text(ui.trim(hide ? "Unlock to view" : dev.craftphone.record.RecordingRegions.message(n.body()), card.w() - 14), card.x() + 7, card.y() + 14, t.muted());
             ui.right(PhoneScreen.ago(n.time()), card.right() - 6, card.y() + 4, t.muted());
             y += 29;
         }

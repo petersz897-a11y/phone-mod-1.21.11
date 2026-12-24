@@ -28,7 +28,10 @@ All events: `{"type": "...", "data": {...}}`.
 | `call.incoming` | Call | someone started a call in a conversation you belong to |
 | `call.updated` | Call | someone joined, left, declined or (un)muted |
 | `call.ended` | `{callId, conversationId, reason}` | reason: ended, missed, declined, cancelled |
+| `e2ee.changed` | `{conversationId}` | members joined or left, or a device changed the group keys: fetch the log, and remove devices that are gone |
 | `pong` | - | reply to ping |
+
+Messages with `encrypted: true` have an empty `body`; fetch the ciphertext from `GET /api/v1/e2ee/conversations/{id}?after=<last log id>`.
 
 ### Discovery and presence (0.4.0)
 - `presence` data is now exactly what the receiving friend may see: `{userId, online, status, statusMessage?, inMinecraft?, usingCraftPhone?, server?}`. Missing fields mean hidden. `inMinecraft` comes only from the user's own game (`activity` frame), never from being connected.
@@ -47,8 +50,10 @@ Frames over 4 KB close the connection (1009).
 
 ## Call audio: `/voice`
 First frame (text): `{"type":"auth","token":"<access token>","callId":N}`; you must have joined the call. Server answers `{"type":"ready"}`.
-Client -> server binary: `[seq: uint16 BE][Opus packet, 20 ms, 48 kHz mono, <= 1275 bytes]`, at most 100 packets/s.
-Server -> client binary: `[sender user id: int64 BE][seq: uint16 BE][Opus packet]`. Muted senders are dropped. Slow receivers lose packets rather than queueing delay.
+Client -> server binary: `[seq: uint16 BE][SFrame]`, at most 100 packets/s and 1308 bytes of SFrame.
+Server -> client binary: `[sender user id: int64 BE][seq: uint16 BE][SFrame]`. The SFrame (RFC 9605, AES_128_GCM_SHA256_128) holds
+one Opus packet (20 ms, 48 kHz mono, <= 1275 bytes); metadata is the 2-byte `seq`; key id = 40 random bits, 16 bits MLS leaf index,
+8 bits MLS epoch; base key = MLS exporter, label `CraftPhone call audio`, context = call id in decimal. The server has no key. Muted senders are dropped. Slow receivers lose packets rather than queueing delay.
 
 ## Reconnection (client)
 Exponential backoff with jitter: 1 s, 2 s, 4 s ... capped at 64 s. Refresh the access token before reconnecting;

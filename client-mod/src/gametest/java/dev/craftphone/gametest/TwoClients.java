@@ -43,6 +43,65 @@ final class TwoClients {
         }
     }
 
+    /** Test microphone: a quiet 440 Hz tone (never the real microphone; both clients play at volume 0). */
+    static final dev.craftphone.voice.AudioEngine.FrameSource TONE = new dev.craftphone.voice.AudioEngine.FrameSource() {
+        private int n;
+        public boolean read(short[] frame) {
+            for (int i = 0; i < frame.length; i++) frame[i] = (short) (4000 * Math.sin(2 * Math.PI * 440 * n++ / 48000.0));
+            n %= 48000;
+            return true;
+        }
+    };
+
+    /** Folder shared with the outside script that kills and restarts the backend; null = that phase is skipped. */
+    static Path restartDir() { String d = System.getProperty("craftphone.restartDir"); return d == null ? null : Path.of(d); }
+
+    /** In a call while the backend process is killed and restarted: notices, gets back into the same call, audio flows again. */
+    static void surviveBackendRestart(ClientGameTestContext ctx, String who, java.util.function.BiConsumer<Boolean, String> check) {
+        long id = ctx.computeOnClient(c -> PhoneOS.get().calls().callId()), key = ctx.computeOnClient(c -> PhoneOS.get().calls().audioKeyId());
+        check.accept(waitFor(ctx, () -> PhoneOS.get().backend().state() != BackendClient.State.ONLINE, 1200), who + " notices the killed backend");
+        check.accept(waitFor(ctx, () -> PhoneOS.get().backend().state() == BackendClient.State.ONLINE, 2400), who + " reconnects to the restarted backend");
+        long t0 = System.nanoTime(), before = ctx.computeOnClient(c -> PhoneOS.get().calls().relayPacketsReceived());
+        check.accept(waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > before + 50, 1200), who + " hears the other side again after the restart");
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().callId() == id && PhoneOS.get().calls().state() == dev.craftphone.voice.CallManager.State.IN_CALL),
+                who + " is still in the same call " + id + " (audio back " + ms + " ms after reconnecting)");
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().joinedCount()) == 2, who + ": two participants, no duplicates");
+        // relayPacketsReceived counts only frames that decrypted, so what is heard above was encrypted.
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().endToEnd() && PhoneOS.get().calls().protection().startsWith("End-to-end encrypted")),
+                who + "'s call screen after the restart says: " + ctx.computeOnClient(c -> PhoneOS.get().calls().protection()));
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioKeyId()) != key, who + " sends with a new random key id after the restart");
+    }
+
+    /** Asks this client's encryption something and waits for the answer. */
+    static <T> T encrypted(ClientGameTestContext ctx, java.util.function.Function<dev.craftphone.e2ee.E2ee, java.util.concurrent.CompletableFuture<T>> action) {
+        java.util.concurrent.CompletableFuture<T> f = ctx.computeOnClient(c -> PhoneOS.get().backend().encrypted(action));
+        for (int i = 0; i < 400 && !f.isDone(); i++) ctx.waitTick();
+        return f.getNow(null);
+    }
+
+    /** Removes this test account's key from the real credential store. The running session keeps working. */
+    static void forgetKey(ClientGameTestContext ctx) {
+        if (ctx.computeOnClient(c -> PhoneOS.get().backend().signedIn())) encrypted(ctx, dev.craftphone.e2ee.E2eeSecrets::forget);
+    }
+
+    static long directChat(ClientGameTestContext ctx, long user) {
+        long[] id = {-1};
+        JsonObject b = new JsonObject();
+        b.addProperty("userId", user);
+        ctx.runOnClient(c -> PhoneOS.get().backend().post("/api/v1/conversations/direct", b).thenAccept(r -> id[0] = r.getAsJsonObject().get("id").getAsLong()));
+        for (int i = 0; i < 100 && id[0] < 0; i++) ctx.waitTick();
+        return id[0];
+    }
+
+    /** In a call over CraftPhone's relay: the sound is encrypted, says so, and the other side's tone is heard. */
+    static void encryptedCall(ClientGameTestContext ctx, String who, long other, java.util.function.BiConsumer<Boolean, String> check) {
+        check.accept(waitFor(ctx, () -> PhoneOS.get().calls().endToEnd() && PhoneOS.get().calls().protection().startsWith("End-to-end encrypted"), 300),
+                who + "'s call screen says: " + ctx.computeOnClient(c -> PhoneOS.get().calls().protection()));
+        check.accept(waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > 50 && PhoneOS.get().calls().engine() != null
+                && PhoneOS.get().calls().engine().speakerLevel(other) > 0.05, 400), who + " hears the other side's tone in the encrypted call");
+    }
+
     static boolean waitFor(ClientGameTestContext ctx, BooleanSupplier onClient, int maxTicks) {
         for (int i = 0; i < maxTicks; i++) {
             if (ctx.computeOnClient(c -> onClient.getAsBoolean())) return true;
@@ -110,11 +169,14 @@ final class TwoClients {
             if (a.startsWith("-agentlib:jdwp") || a.startsWith("-Dcraftphone.")) continue;
             cmd.add(a);
         }
+        if (restartDir() != null) cmd.add("-Dcraftphone.restartDir=" + restartDir());
+        if (LeakCheck.captureDir() != null) cmd.add("-Dcraftphone.captureDir=" + LeakCheck.captureDir());
         cmd.add("-Dcraftphone.role=B");
         cmd.add("-Dcraftphone.sync=" + sync.toAbsolutePath());
         cmd.add("-Dcraftphone.testBackend=" + backend);
         cmd.add("-Dcraftphone.bname=" + bName);
         cmd.add("-Dcraftphone.companion.disabled=true"); // B's own world runs without the server companion
+        if (Boolean.getBoolean("craftphone.noWebcam")) cmd.add("-Dcraftphone.noWebcam=true");
         if (Boolean.getBoolean("craftphone.skipVideo")) cmd.add("-Dcraftphone.skipVideo=true");
         // Simple Voice Chat (when loaded): same client config as A (mic muted, volume 0, onboarding done), see build.gradle.
         Path svcConfig = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("config/voicechat/voicechat-client.properties");
