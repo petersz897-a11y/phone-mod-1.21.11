@@ -150,7 +150,9 @@ public final class RecordingPlan {
         if (enc.endsWith("_amf")) return List.of("-quality", speed == Speed.QUALITY ? "quality" : speed == Speed.FAST ? "speed" : "balanced", "-rc", "vbr_peak", "-g", gop);
         if (enc.endsWith("_qsv")) return List.of("-preset", speed == Speed.QUALITY ? "slow" : speed == Speed.FAST ? "veryfast" : "medium", "-g", gop);
         return switch (enc) {
-            case "libx264" -> List.of("-preset", speed == Speed.FAST ? "ultrafast" : speed == Speed.BALANCED ? "superfast" : "veryfast", "-g", gop);
+            // x264 holds back one picture per thread, and starts 1.5 per core: on 32 cores a crash would lose two seconds. 0: its own choice.
+            case "libx264" -> List.of("-preset", speed == Speed.FAST ? "ultrafast" : speed == Speed.BALANCED ? "superfast" : "veryfast", "-g", gop,
+                    "-threads", Runtime.getRuntime().availableProcessors() > 10 ? "16" : "0");
             case "libx265" -> List.of("-preset", speed == Speed.QUALITY ? "superfast" : "ultrafast", "-g", gop);
             case "libsvtav1" -> List.of("-preset", speed == Speed.QUALITY ? "8" : "11", "-g", gop);
             default -> List.of("-g", gop);
