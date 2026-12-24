@@ -7,6 +7,7 @@ All commands run from `client-mod` or `backend` on Windows. Scripts ending in `.
 | Mod unit tests | `cd client-mod; .\gradlew.bat test` | @@CLIENT@@ |
 | Backend tests, on H2, on real PostgreSQL 17 (embedded) and with three backends sharing one Redis stand-in | `cd backend; .\gradlew.bat test` | @@BACKEND@@ |
 | Full game test: real Minecraft window, with the browser checks | `cd client-mod; .\gradlew.bat runClientGameTest -PbrowserTest` | @@GAME@@ |
+| The packaged jar, loaded as a normal launcher does (production Minecraft, no development files) | `.\gradlew.bat prodClientGameTest` | @@PROD@@ |
 | Two Minecraft clients, backend killed with `kill -9` during a call | `./restart-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | @@RESTART@@ |
 | Two clients with Simple Voice Chat, LAN and dedicated server | the same with `-PwithSvc` | @@SVC@@ |
 | Two clients with video calls through a recorder; then a search for message texts, sound and keys in everything the server saw | `./e2ee-test.sh <empty dir> -PnoWebcam` | @@E2EE@@ |

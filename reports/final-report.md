@@ -53,7 +53,7 @@ report with files, measurements and limits.
 - **Fix:** the key is read directly every tick; ignored while you type. Hold or toggle. In a Simple Voice Chat group the same key counts.
 - **Files:** `voice/PushToTalk`, two input mixins, `ui/CallScreen`, `ui/CallIndicator`.
 - **Tests:** a real call with a friend counting packets, phone open and closed.
-- **Result:** 24 packets in half a second while held, in both cases; silence within two ticks of letting go.
+- **Result:** sound arrives while the key is held, in both cases (68 and 67 packets in 1.5 seconds); silence within two ticks of letting go.
 - **Limits:** keys bound by scan code are not supported. Details for 3, 4, 9, 10, 11, 15 and 17: [client-fixes.md](client-fixes.md).
 
 ## 4. Lowering game sounds
@@ -84,6 +84,7 @@ report with files, measurements and limits.
 - **Fix:** call state lives in Redis with safe simultaneous changes; the mod reconnects and rejoins the same call.
 - **Files:** `backend/.../calls/CallService`, `CallState`, `VoiceRelay`, `shared/`, mod `voice/CallRecovery`.
 - **Tests:** two Minecraft clients in a call while the backend process is killed with `kill -9`; also a call across two backends, one of them lost.
+- **Bad network:** the two-client test also passes with 150 ms delay and a stall of 0.7 s every 8 s, without a restart and without video.
 - **Result:** same call, two participants, no duplicates; sound back about 8 seconds after the backend is ready.
 - **Limits:** without Redis a restart still ends calls. The sound pauses during the restart. Tested with a Redis stand-in, not a real Redis server.
   Details for 6, 12, 13, 14 and 16: [backend-reliability.md](backend-reliability.md).
@@ -97,7 +98,7 @@ report with files, measurements and limits.
 - **Tests:** two Minecraft clients and a third participant with a generated moving picture; camera loss, mute, camera off, minimise.
 - **Result:** 1280x720 at 30 pictures a second in both directions, live in full screen, on the held phone and minimised.
 - **Limits:** the one webcam that could be opened gave only black pictures, so nobody has seen a real face in it yet. No 4K camera here, so 4K sending is not tested and not
-  offered without one. Bad networks and TURN are not tested. Details: [video-calls.md](video-calls.md).
+  offered without one. Video on a bad network and TURN are not tested. Details: [video-calls.md](video-calls.md).
 
 ## 8. Browser
 - **Issue:** web apps opened in the normal browser.
@@ -188,7 +189,7 @@ report with files, measurements and limits.
 |---|---|---|
 | Simple Voice Chat | Calls between players on the same server move into a private group through its official API; never two sounds at once; otherwise CraftPhone's own way. Tested on LAN and on a dedicated server ([svc.md](svc.md)) | The server needs the CraftPhone jar too |
 | Recording Studio | Real 3840x2160 at 60 pictures a second, sound within one picture of the video, pause, recovery after a crash, library ([recording.md](recording.md)) | Needs FFmpeg installed. 31 pictures were lost in the first second. 21 % fewer pictures a second in the game while recording 4K |
-| Recording a call | Everyone must agree; the recording is always visible; it stops when someone withdraws | A third person joining during a recording and consent in a video call were not tried in the game |
+| Recording a call | Everyone must agree; then the other person's voice really is in the file (measured); the recording is always visible; it stops when someone withdraws | A third person joining during a recording and consent in a video call were not tried in the game |
 | Game sound in recordings | This game only, or everything you hear, without extra software ([aec.md](aec.md)) | Web pages in the phone's browser are not part of "this game only" |
 | Phone in the hand | Real 3D model with the live interface, held in the off hand, no hotbar slot ([phone-model.md](phone-model.md), [live-screen.md](live-screen.md), [polish.md](polish.md)) | It covers a shield or torch in that hand |
 
