@@ -55,6 +55,13 @@ final class RecordingConsentCheck {
         ctx.waitTicks(40);
         check.accept(ctx.computeOnClient(c -> Recorder.active()) == null, "declined: A does not record (" + ctx.computeOnClient(c -> RecordingStudio.message()) + ")");
 
+        int volume = ctx.computeOnClient(c -> {
+            RecordingStudio.settings().callAudio = true;
+            int v = PhoneOS.get().settings().callVolume;
+            PhoneOS.get().settings().callVolume = 10; // recorded as heard, and the test is silent otherwise
+            PhoneOS.get().calls().settingsChanged();
+            return v;
+        });
         ask(ctx, check);
         sync.put("a-rec-2", "1");
         check.accept(TwoClients.waitFor(ctx, () -> Recorder.active() != null, 600), "B allowed it: A records");
@@ -64,7 +71,28 @@ final class RecordingConsentCheck {
         check.accept(TwoClients.waitFor(ctx, () -> !r.isActive(), 900), "B withdrew: A's recording stops by itself");
         check.accept(TwoClients.waitFor(ctx, () -> RecordingStudio.message().contains("withdrew consent"), 100), "A is told why: " + ctx.computeOnClient(c -> RecordingStudio.message()));
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL), "the call goes on");
-        for (Recorder done : new Recorder[]{early, r}) delete(done.result());
+        TwoClients.waitFor(ctx, () -> r.result() != null, 600);
+        hears(check, r, "the call's own track");
+
+        ctx.runOnClient(c -> { RecordingStudio.settings().gameAudio = true; RecordingStudio.settings().gameAudioDevice = ""; });
+        ask(ctx, check);
+        sync.put("a-rec-3", "1");
+        check.accept(TwoClients.waitFor(ctx, () -> Recorder.active() != null, 600), "B allowed it again: A records with game sound");
+        Recorder withGame = ctx.computeOnClient(c -> Recorder.active());
+        ctx.waitTicks(60);
+        ctx.runOnClient(c -> { RecordingStudio.stop(); RecordingStudio.settings().gameAudio = false; PhoneOS.get().settings().callVolume = volume; PhoneOS.get().calls().settingsChanged(); });
+        check.accept(TwoClients.waitFor(ctx, () -> withGame.result() != null, 600), "A stopped the recording");
+        hears(check, withGame, "the game's sound");
+        for (Recorder done : new Recorder[]{early, r, withGame}) delete(done.result());
+    }
+
+    /** B talks (a 440 Hz tone) all the time: after B agreed, that must be in A's file. */
+    private static void hears(BiConsumer<Boolean, String> check, Recorder r, String where) {
+        try {
+            float[] pcm = GameSoundCheck.decode(RecordingStudio.ffmpeg(), r.result());
+            double db = GameSoundCheck.tone(pcm, pcm.length / 2, pcm.length * 9 / 10, 440);
+            check.accept(db > 20, String.format(java.util.Locale.ROOT, "B's voice is in A's recording, through %s (%.1f dB above its surroundings)", where, db));
+        } catch (Exception e) { throw new RuntimeException(e); }
     }
 
     private static void ask(ClientGameTestContext ctx, BiConsumer<Boolean, String> check) {
@@ -83,6 +111,8 @@ final class RecordingConsentCheck {
         ctx.takeScreenshot("craftphone-two-b-30-being-recorded");
         check.accept(TwoClients.click(ctx, "Withdraw consent"), "B can withdraw consent");
         check.accept(TwoClients.waitFor(ctx, () -> !CallConsent.callRecorded(), 200), "the recording notice goes away for B");
+        check.accept(sync.await(ctx, "a-rec-3", 900) != null, "A asks a third time");
+        answer(ctx, check, "Allow");
     }
 
     private static void answer(ClientGameTestContext ctx, BiConsumer<Boolean, String> check, String button) {

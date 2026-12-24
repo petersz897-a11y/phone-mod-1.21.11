@@ -120,10 +120,12 @@ final class GameSoundCheck {
     }
 
     /** Level of the tone in dB against the frequencies 20 to 60 Hz beside it. */
-    private static double tone(float[] pcm, int from, int to) {
+    private static double tone(float[] pcm, int from, int to) { return tone(pcm, from, to, TONE); }
+
+    static double tone(float[] pcm, int from, int to, double hz) {
         double beside = 0;
-        for (int d = 20; d <= 60; d += 10) beside += power(pcm, from, to, TONE - d) + power(pcm, from, to, TONE + d);
-        return 10 * Math.log10((power(pcm, from, to, TONE) + 1e-15) / (beside / 10 + 1e-15));
+        for (int d = 20; d <= 60; d += 10) beside += power(pcm, from, to, hz - d) + power(pcm, from, to, hz + d);
+        return 10 * Math.log10((power(pcm, from, to, hz) + 1e-15) / (beside / 10 + 1e-15));
     }
 
     private static double power(float[] pcm, int from, int to, double hz) {
@@ -136,7 +138,7 @@ final class GameSoundCheck {
         return (re * re + im * im) / ((double) (to - from) * (to - from));
     }
 
-    private static float[] decode(Path ffmpeg, Path file) throws Exception {
+    static float[] decode(Path ffmpeg, Path file) throws Exception {
         Path raw = Files.createTempFile("craftphone-check", ".raw");
         try {
             int code = new ProcessBuilder(ffmpeg.toString(), "-y", "-v", "error", "-i", file.toString(), "-map", "0:a:0", "-ac", "1", "-ar", "" + RATE, "-f", "s16le", raw.toString()).inheritIO().start().waitFor();

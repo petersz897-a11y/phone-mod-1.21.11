@@ -204,4 +204,4 @@ Live, two real clients through the Redis code path (jedis-mock), `client-mod/res
 
 ## Since then (2026-12-24)
 Game audio no longer needs Stereo Mix, Wave Link routing or a virtual cable: "this game only" and "everything you hear" record what Windows plays.
-The call's voices were recorded and measured there too. See `aec.md`; the paragraphs above about missing loopback devices are out of date.
+See `aec.md`; the paragraphs above about missing loopback devices are out of date.
