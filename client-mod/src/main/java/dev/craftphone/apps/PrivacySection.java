@@ -39,7 +39,7 @@ final class PrivacySection {
         ui.muted("Minecraft account", x, y); y += 11;
         boolean linked = me.has("minecraftVerified") && me.get("minecraftVerified").getAsBoolean();
         if (linked) {
-            ui.text(ui.trim(AccountApp.str(me, "minecraftName") + "  ✔ verified by Mojang", w), x, y, ui.theme.success()); y += 12;
+            ui.fit(AccountApp.str(me, "minecraftName") + "  ✔ verified by Mojang", x, y, w, ui.theme.success()); y += 12;
             ui.button(new Rect(x, y, w, 15), "Unlink", () -> MinecraftLink.unlink().whenComplete((r, e) -> say.accept(e != null ? BackendClient.message(e) : "Unlinked.")));
             y += 19;
         } else {

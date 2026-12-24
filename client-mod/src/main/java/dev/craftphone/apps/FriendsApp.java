@@ -99,7 +99,7 @@ public final class FriendsApp extends PhoneApp {
             ui.onClick(r, () -> { tab = idx; scroll.toTop(); message = null; });
         }
         Rect list = new Rect(body.x(), body.y() + 18, body.w(), body.h() - 30);
-        if (message != null) ui.muted(ui.trim(message, body.w() - 16), body.x() + 8, body.bottom() - 10);
+        if (message != null) ui.fit(message, body.x() + 8, body.bottom() - 10, body.w() - 16, ui.theme.muted());
         switch (tab) {
             case 0 -> renderFriends(ui, list);
             case 1 -> renderRequests(ui, list);
@@ -144,7 +144,7 @@ public final class FriendsApp extends PhoneApp {
             long id = req.get("id").getAsLong();
             Rect r = new Rect(list.x() + 8, y, list.w() - 16, 34);
             Gfx.round(ui.ctx, r, 5, ui.theme.card());
-            ui.text(ui.trim(AccountApp.str(u, "displayName") + " @" + AccountApp.str(u, "username"), r.w() - 10), r.x() + 6, r.y() + 4, ui.theme.text());
+            ui.fit(AccountApp.str(u, "displayName") + " @" + AccountApp.str(u, "username"), r.x() + 6, r.y() + 4, r.w() - 10, ui.theme.text());
             int bw = (r.w() - 16) / 2;
             ui.button(new Rect(r.x() + 5, r.y() + 16, bw, 13), "Accept", true, () -> act(os.backend().post("/api/v1/friends/requests/" + id + "/accept", null), "Friend added."));
             ui.button(new Rect(r.x() + 11 + bw, r.y() + 16, bw, 13), "Decline", () -> act(os.backend().post("/api/v1/friends/requests/" + id + "/reject", null), "Declined."));

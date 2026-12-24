@@ -138,7 +138,7 @@ public final class BrowserApp extends PhoneApp {
             status = "Bookmarked";
         });
         y += 18;
-        if (status != null) { ui.muted(ui.trim(status, body.w() - 16), body.x() + 10, y); y += 11; }
+        if (status != null) { ui.fit(status, body.x() + 10, y, body.w() - 16, ui.theme.muted()); y += 11; }
         String[] tabs = {"Bookmarks", "History"};
         for (int i = 0; i < 2; i++) {
             Rect r = new Rect(body.x() + 8 + i * half + i * 4, y, half, 13);

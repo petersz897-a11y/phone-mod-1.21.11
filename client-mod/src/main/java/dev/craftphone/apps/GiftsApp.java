@@ -140,7 +140,7 @@ public final class GiftsApp extends PhoneApp {
         if (tab == 0) renderCollection(ui, list); else renderHistory(ui, list);
         ui.setClip(a);
         String foot = message != null ? message : nextDaily != null ? "Next daily gifts in " + nextDaily : null;
-        if (foot != null) ui.muted(ui.trim(foot, body.w() - 16), body.x() + 8, body.bottom() - 10);
+        if (foot != null) ui.fit(foot, body.x() + 8, body.bottom() - 10, body.w() - 16, ui.theme.muted());
         renderAnimation(ui, a);
     }
 

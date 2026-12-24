@@ -58,7 +58,7 @@ public final class PhoneCallApp extends PhoneApp {
         }
         Rect list = new Rect(body.x(), body.y() + 18, body.w(), body.h() - 30);
         String foot = os.calls().lastError() != null && !os.calls().active() ? os.calls().lastError() : message;
-        if (foot != null) ui.muted(ui.trim(foot, body.w() - 16), body.x() + 8, body.bottom() - 10);
+        if (foot != null) ui.fit(foot, body.x() + 8, body.bottom() - 10, body.w() - 16, ui.theme.muted());
         ui.setClip(list);
         int y = list.y() - scroll.offset(), count = 0;
         if (tab == 0) {

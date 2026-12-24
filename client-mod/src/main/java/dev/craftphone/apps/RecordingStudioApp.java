@@ -110,11 +110,11 @@ public final class RecordingStudioApp extends PhoneApp {
             Gfx.circle(ui.ctx, card.x() + 9, card.y() + 9, 4, st.state() == Recorder.State.PAUSED ? t.muted() : 0xFFFF3B30);
             ui.text((st.state() == Recorder.State.PAUSED ? "Paused " : st.state() == Recorder.State.STOPPING ? "Saving " : "Recording ") + time(st.durationMs()), card.x() + 17, card.y() + 5, t.text());
             ui.muted(mb(st.fileBytes()) + "  " + r.session().out().label(), card.x() + 6, card.y() + 17);
-            ui.muted(ui.trim(RecordingStudio.modeLabelOf(r.session().mode()), w - 12), card.x() + 6, card.y() + 29);
+            ui.fit(RecordingStudio.modeLabelOf(r.session().mode()), card.x() + 6, card.y() + 29, w - 12, ui.theme.muted());
         } else {
             ui.text("Ready", card.x() + 6, card.y() + 5, t.text());
-            ui.muted(ui.trim(RecordingStudio.modeLabelOf(s.mode) + " - " + RecordingStudio.preset(s).label, w - 12), card.x() + 6, card.y() + 17);
-            ui.muted(ui.trim(planText(s), w - 12), card.x() + 6, card.y() + 29);
+            ui.fit(RecordingStudio.modeLabelOf(s.mode) + " - " + RecordingStudio.preset(s).label, card.x() + 6, card.y() + 17, w - 12, ui.theme.muted());
+            ui.fit(planText(s), card.x() + 6, card.y() + 29, w - 12, ui.theme.muted());
         }
         y += 46;
         int bw = (w - 8) / 3;
@@ -140,7 +140,7 @@ public final class RecordingStudioApp extends PhoneApp {
             int h = sel || why != null ? 16 + ui.wrappedHeight(why != null ? why : p.description, w - 12) : 16;
             Rect row = new Rect(x, y, w, h + 2);
             Gfx.round(ui.ctx, row, 5, sel ? Theme.mix(t.card(), t.accent(), 0.25f) : ui.hovered(row) ? t.surfaceHover() : t.card());
-            ui.text(p.label + (p.width > 0 ? "  " + p.fps + " fps" : ""), x + 6, y + 4, why != null ? t.muted() : t.text());
+            ui.fit(p.label + (p.width > 0 ? "  " + p.fps + " fps" : ""), x + 6, y + 4, w - 12, why != null ? t.muted() : t.text());
             if (sel || why != null) ui.wrapped(why != null ? why : p.description, x + 6, y + 15, w - 12, why != null ? Theme.mix(t.muted(), t.danger(), 0.5f) : t.muted());
             ui.onClick(row, () -> { s.preset = p.name(); RecordingStudio.save(); });
             y += h + 4;
@@ -170,7 +170,7 @@ public final class RecordingStudioApp extends PhoneApp {
                 st.gpu().isEmpty() ? "GPU load: not available" : st.gpu(),
                 "About " + mb((long) perMin) + " per minute, " + (st.freeBytes() >> 30) + " GB free",
         };
-        for (String l : lines) { ui.muted(ui.trim(l, w), x, y); y += 11; }
+        for (String l : lines) { ui.fit(l, x, y, w, ui.theme.muted()); y += 11; }
         if (st.warning() != null) y += ui.wrapped(st.warning(), x, y, w, t.danger()) + 2;
         return y;
     }
@@ -197,8 +197,8 @@ public final class RecordingStudioApp extends PhoneApp {
             Identifier thumb = thumb(ff, it.path());
             if (thumb != null) ui.ctx.drawTexture(RenderPipelines.GUI_TEXTURED, thumb, x + 2, y + 2, 0, 0, 39, 22, 39, 22, 39, 22);
             else Gfx.round(ui.ctx, x + 2, y + 2, 39, 22, 3, 0xFF000000);
-            ui.text(ui.trim(it.name(), w - 48), x + 45, y + 3, t.text());
-            ui.muted(ui.trim((it.recovered() ? "recovered  " : "") + mb(it.size()) + "  " + WHEN.format(Instant.ofEpochMilli(it.modified())), w - 48), x + 45, y + 14);
+            ui.fit(it.name(), x + 45, y + 3, w - 48, t.text());
+            ui.fit((it.recovered() ? "recovered  " : "") + mb(it.size()) + "  " + WHEN.format(Instant.ofEpochMilli(it.modified())), x + 45, y + 14, w - 48, ui.theme.muted());
             ui.onClick(row, () -> { selected = it; confirmDelete = false; rename.set(it.name().replaceAll("\\.(mp4|mkv)$", "")); });
             y += 29;
             if (sel) y = details(ui, it, x, y, w);

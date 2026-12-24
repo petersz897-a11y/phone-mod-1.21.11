@@ -184,10 +184,13 @@ public final class Ui {
     public String trim(String s, int w) { return font.getWidth(s) <= Math.max(w, font.getWidth("...")) ? s : font.trimToWidth(s, Math.max(0, w - font.getWidth("..."))) + "..."; }
 
     /** A label centred in a tab or button: a little smaller when it would not fit, and only then shortened. */
-    public void fit(String s, Rect r, int color) { fit(s, r.cx(), r.cy() - 4, r.w() - 6, true, color); }
+    public void fit(String s, Rect r, int color) { fit(s, r.cx(), r.cy() - 4, r.w() - 4, true, color); }
+
+    /** The same for a text that starts at x and may be w wide. */
+    public void fit(String s, int x, int y, int w, int color) { fit(s, x, y, w, false, color); }
 
     private void fit(String s, int x, int y, int w, boolean centre, int color) {
-        float k = Math.max(0.7f, Math.min(1f, (float) w / Math.max(1, font.getWidth(s))));
+        float k = Math.max(0.65f, Math.min(1f, (float) w / Math.max(1, font.getWidth(s))));
         String shown = trim(s, (int) Math.ceil(w / k));
         scaled(shown, centre ? x - Math.round(font.getWidth(shown) * k / 2) : x, y + Math.round(4 * (1 - k)), k, color);
     }
@@ -235,10 +238,10 @@ public final class Ui {
         Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
         int rw = rightText == null ? 0 : font.getWidth(rightText) + 8;
         if (subtitle == null) {
-            fit(title, r.x() + 7, r.cy() - 4, r.w() - 12 - rw, false, theme.text());
+            fit(title, r.x() + 7, r.cy() - 4, r.w() - 12 - rw, theme.text());
         } else {
-            fit(title, r.x() + 7, r.y() + 5, r.w() - 12 - rw, false, theme.text());
-            fit(subtitle, r.x() + 7, r.y() + 16, r.w() - 12, false, theme.muted());
+            fit(title, r.x() + 7, r.y() + 5, r.w() - 12 - rw, theme.text());
+            fit(subtitle, r.x() + 7, r.y() + 16, r.w() - 12, theme.muted());
         }
         if (rightText != null) right(rightText, r.right() - 7, r.y() + 5, theme.muted());
         if (action != null) onClick(r, action);
@@ -247,7 +250,7 @@ public final class Ui {
     public void toggle(Rect r, String label, boolean on, Runnable flip) {
         boolean hot = hovered(r);
         Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
-        fit(label, r.x() + 7, r.cy() - 4, r.w() - 40, false, theme.text());
+        fit(label, r.x() + 7, r.cy() - 4, r.w() - 40, theme.text());
         int pw = 22, ph = 12, px = r.right() - pw - 7, py = r.cy() - ph / 2;
         float p = ease("toggle:" + label, on ? 1 : 0);
         Gfx.round(ctx, px, py, pw, ph, 6, Theme.mix(Theme.mix(theme.card(), theme.muted(), 0.4f), theme.accent(), p));
@@ -279,7 +282,7 @@ public final class Ui {
         } else {
             int avail = r.w() - 2 * pad;
             int ty = r.cy() - 4;
-            if (shown.isEmpty() && !focus) { muted(trim(in.placeholder(), avail), r.x() + pad, ty); }
+            if (shown.isEmpty() && !focus) { fit(in.placeholder(), r.x() + pad, ty, avail, theme.muted()); }
             else {
                 String before = shown.substring(0, Math.min(in.cursor(), shown.length()));
                 // Scroll horizontally so the caret stays visible.

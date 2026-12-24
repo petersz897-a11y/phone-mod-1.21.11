@@ -104,7 +104,7 @@ final class ProfileSheet {
             long n = u.get("mutualFriends").getAsLong();
             ui.button(new Rect(x, y + 2, w, 14), n + " mutual friend" + (n == 1 ? "" : "s") + (showMutuals ? "  ^" : "  v"), () -> showMutuals = !showMutuals);
             y += 18;
-            if (showMutuals) for (JsonElement m : mutuals) { ui.muted(ui.trim("  " + AccountApp.str(m.getAsJsonObject(), "displayName"), w), x, y); y += 10; }
+            if (showMutuals) for (JsonElement m : mutuals) { ui.fit("  " + AccountApp.str(m.getAsJsonObject(), "displayName"), x, y, w, ui.theme.muted()); y += 10; }
         }
         y += 4;
         String rel = AccountApp.str(u, "relationship");

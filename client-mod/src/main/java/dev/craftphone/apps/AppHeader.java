@@ -31,7 +31,8 @@ final class AppHeader {
         }
         int room = a.right() - x - actionW - 10;
         float scale = ui.font.getWidth(title) * 1.25f <= room ? 1.25f : 1f;
-        ui.scaled(ui.trim(title, (int) (room / scale)), x, a.y() + (scale > 1 ? 6 : 7), scale, ui.theme.text());
+        if (scale > 1) ui.scaled(title, x, a.y() + 6, scale, ui.theme.text());
+        else ui.fit(title, x, a.y() + 7, room, ui.theme.text());
         return new Rect(a.x(), a.y() + 22, a.w(), a.h() - 22);
     }
 
