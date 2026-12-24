@@ -33,7 +33,10 @@ public final class PhoneTextures {
     public static Identifier lens() { return texture("lens", PhoneTextures::lensPixels); }
 
     /** White disc filling the texture, transparent around it: the smooth corners of the phone's interface. */
-    public static Identifier disc() { return texture("disc", PhoneTextures::discPixels); }
+    public static Identifier disc() { return texture("disc", () -> discPixels(false)); }
+
+    /** The opposite: what lies outside the disc, to round off the corners of something already drawn. */
+    public static Identifier outside() { return texture("outside", () -> discPixels(true)); }
 
     private static Identifier texture(String name, java.util.function.Supplier<int[]> pixels) {
         return CACHE.computeIfAbsent(name, n -> {
@@ -45,12 +48,13 @@ public final class PhoneTextures {
 
     // ---- pixels (ARGB, SIZE x SIZE, row-major) ----
 
-    static int[] discPixels() {
+    static int[] discPixels(boolean outside) {
         int[] px = new int[SIZE * SIZE];
         double c = SIZE / 2.0;
         for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) {
             double inside = c - Math.hypot(x + 0.5 - c, y + 0.5 - c) + 0.5; // about how much of the pixel the disc covers
-            px[y * SIZE + x] = (int) Math.round(255 * Math.max(0, Math.min(1, inside))) << 24 | 0xFFFFFF;
+            double alpha = Math.max(0, Math.min(1, inside));
+            px[y * SIZE + x] = (int) Math.round(255 * (outside ? 1 - alpha : alpha)) << 24 | 0xFFFFFF;
         }
         return px;
     }

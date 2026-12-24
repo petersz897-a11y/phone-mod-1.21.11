@@ -208,4 +208,13 @@ class TextEditorTest {
         assertEquals(n - 1, e.lineOf(e.caret()));
         assertTrue((System.nanoTime() - t) / 1_000_000 < 2000, "layout took too long");
     }
+
+    @Test void clicksStayExactOnLongLinesWithFractionalLetterWidths() {
+        TextEditor e = new TextEditor(200);
+        e.set("x".repeat(60));
+        e.layout(600, s -> (int) Math.ceil(s.length() * 4.3)); // like the phone's smooth font
+        for (int i = 0; i <= 60; i++) assertEquals(i, e.offsetAt(0, e.xOf(i)));
+        e.layout(130, s -> (int) Math.ceil(s.length() * 4.3));
+        assertEquals(2, e.lines().size(), "30 letters are 129 wide and fit on a line of 130");
+    }
 }

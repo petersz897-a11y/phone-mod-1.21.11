@@ -180,7 +180,8 @@ public final class Ui {
     public void muted(String s, int x, int y) { text(s, x, y, theme.muted()); }
     public void centered(String s, int cx, int y, int color) { text(s, cx - font.getWidth(s) / 2, y, color); }
     public void right(String s, int rx, int y, int color) { text(s, rx - font.getWidth(s), y, color); }
-    public String trim(String s, int w) { return font.getWidth(s) <= w ? s : font.trimToWidth(s, Math.max(0, w - font.getWidth("..."))) + "..."; }
+    /** Shortened with "..." when too wide; left alone when the dots would be no shorter (a small "x" button). */
+    public String trim(String s, int w) { return font.getWidth(s) <= Math.max(w, font.getWidth("...")) ? s : font.trimToWidth(s, Math.max(0, w - font.getWidth("..."))) + "..."; }
 
     public void scaled(String s, int x, int y, float scale, int color) {
         var m = ctx.getMatrices();

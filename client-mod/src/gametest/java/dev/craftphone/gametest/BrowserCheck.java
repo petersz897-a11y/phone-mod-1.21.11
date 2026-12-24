@@ -304,9 +304,9 @@ final class BrowserCheck {
         Path saved = downloads.resolve("_craftphone-test.txt");
         if (Files.isDirectory(downloads)) try (var old = Files.list(downloads)) { for (Path f : old.toList()) Files.deleteIfExists(f); }
         ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/file"));
-        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("Download") != null, 200), "download asks for confirmation");
+        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("Save") != null, 200), "download asks for confirmation");
         ctx.takeScreenshot("browser-04-download-ask");
-        check.accept(TwoClients.click(ctx, "Download"), "clicked Download");
+        check.accept(TwoClients.click(ctx, "Save"), "clicked Save");
         check.accept(waitFor(() -> Files.exists(saved), 300), "download saved under craftphone/downloads with a safe name");
         check.accept(waitFor(() -> {
             try { return Files.size(saved) == 25 * 4000; } catch (Exception e) { return false; }

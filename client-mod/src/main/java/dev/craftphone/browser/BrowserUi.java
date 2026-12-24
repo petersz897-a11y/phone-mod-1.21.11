@@ -363,12 +363,12 @@ public final class BrowserUi implements BrowserEngine.Listener {
         Theme th = ui.theme;
         Rect card = new Rect(r.x() + 6, r.cy() - 40, r.w() - 12, 80);
         Gfx.round(ui.ctx, card, 8, th.card());
-        ui.text("Download file?", card.x() + 6, card.y() + 6, th.text());
+        ui.text("Save this file?", card.x() + 6, card.y() + 6, th.text());
         String size = ask.size() > 0 ? String.format(" (%.1f MB)", ask.size() / 1048576.0) : "";
         ui.wrapped(ask.name() + size + " to CraftPhone downloads", card.x() + 6, card.y() + 18, card.w() - 12, th.muted());
-        int cancelW = (card.w() - 16) * 2 / 5;
+        int cancelW = (card.w() - 16) / 2;
         ui.button(new Rect(card.x() + 6, card.bottom() - 20, cancelW, 14), "Cancel", () -> decide(false));
-        ui.button(new Rect(card.x() + 10 + cancelW, card.bottom() - 20, card.w() - 16 - cancelW, 14), "Download", true, () -> decide(true));
+        ui.button(new Rect(card.x() + 10 + cancelW, card.bottom() - 20, card.w() - 16 - cancelW, 14), "Save", true, () -> decide(true));
     }
 
     private void drawNotice(Ui ui, Rect r) {

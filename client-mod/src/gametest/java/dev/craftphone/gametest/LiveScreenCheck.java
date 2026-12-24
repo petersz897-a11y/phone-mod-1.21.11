@@ -145,6 +145,13 @@ final class LiveScreenCheck {
         ctx.waitTicks(5);
         check.accept(ctx.computeOnClient(c -> LiveScreen.physical()), "opened phone is used through the raised 3D phone (physical mode)");
         ctx.takeScreenshot("craftphone-34-raised-home");
+        // Calculator may be on a later home page: turn pages with the mouse wheel over the 3D screen.
+        double middle = ctx.computeOnClient(c -> c.getWindow().getHeight() / 2.0), centre = ctx.computeOnClient(c -> c.getWindow().getWidth() / 2.0);
+        ctx.getInput().setCursorPos(centre, middle);
+        for (int i = 0; i < 4 && ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen("app:calculator")) == null; i++) {
+            ctx.getInput().scroll(-1);
+            ctx.waitTicks(8);
+        }
         Rect icon = ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen("app:calculator"));
         check.accept(icon != null, "calculator icon located on the 3D screen: " + icon);
         double scale = ctx.computeOnClient(c -> c.getWindow().getScaleFactor());

@@ -3,6 +3,7 @@ package dev.craftphone.ui;
 import dev.craftphone.render.PhoneTextures;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.util.Identifier;
 
 /** Small drawing helpers on top of DrawContext. Curves come from a filtered disc texture, so their edges are smooth at any scale. */
 public final class Gfx {
@@ -14,20 +15,30 @@ public final class Gfx {
     public static void round(DrawContext ctx, int x, int y, int w, int h, int r, int color) {
         r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
         if (r == 0) { ctx.fill(x, y, x + w, y + h, color); return; }
-        part(ctx, x, y, r, r, 0, 0, HALF, color);
-        part(ctx, x + w - r, y, r, r, HALF, 0, HALF, color);
-        part(ctx, x, y + h - r, r, r, 0, HALF, HALF, color);
-        part(ctx, x + w - r, y + h - r, r, r, HALF, HALF, HALF, color);
-        part(ctx, x + r, y, w - 2 * r, r, HALF, HALF, 1, color);
-        part(ctx, x, y + r, w, h - 2 * r, HALF, HALF, 1, color);
-        part(ctx, x + r, y + h - r, w - 2 * r, r, HALF, HALF, 1, color);
+        var disc = PhoneTextures.disc();
+        part(ctx, disc, x, y, r, r, 0, 0, HALF, color);
+        part(ctx, disc, x + w - r, y, r, r, HALF, 0, HALF, color);
+        part(ctx, disc, x, y + h - r, r, r, 0, HALF, HALF, color);
+        part(ctx, disc, x + w - r, y + h - r, r, r, HALF, HALF, HALF, color);
+        part(ctx, disc, x + r, y, w - 2 * r, r, HALF, HALF, 1, color);
+        part(ctx, disc, x, y + r, w, h - 2 * r, HALF, HALF, 1, color);
+        part(ctx, disc, x + r, y + h - r, w - 2 * r, r, HALF, HALF, 1, color);
     }
 
-    private static void part(DrawContext ctx, int x, int y, int w, int h, int u, int v, int region, int color) {
-        if (w > 0 && h > 0) ctx.drawTexture(RenderPipelines.GUI_TEXTURED, PhoneTextures.disc(), x, y, u, v, w, h, region, region, DISC, DISC, color);
+    private static void part(DrawContext ctx, Identifier texture, int x, int y, int w, int h, int u, int v, int region, int color) {
+        if (w > 0 && h > 0) ctx.drawTexture(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, w, h, region, region, DISC, DISC, color);
     }
 
     public static void round(DrawContext ctx, Rect r, int radius, int color) { round(ctx, r.x(), r.y(), r.w(), r.h(), radius, color); }
+
+    /** Paints over the corners of a rectangle so that it looks rounded, whatever was drawn in it. */
+    public static void roundOff(DrawContext ctx, Rect b, int r, int color) {
+        var outside = PhoneTextures.outside();
+        part(ctx, outside, b.x(), b.y(), r, r, 0, 0, HALF, color);
+        part(ctx, outside, b.right() - r, b.y(), r, r, HALF, 0, HALF, color);
+        part(ctx, outside, b.x(), b.bottom() - r, r, r, 0, HALF, HALF, color);
+        part(ctx, outside, b.right() - r, b.bottom() - r, r, r, HALF, HALF, HALF, color);
+    }
 
     /** Soft drop shadow: many faint expanding rounded rects that add up to a smooth falloff. */
     public static void shadow(DrawContext ctx, Rect r, int radius, int strength) {

@@ -305,21 +305,18 @@ public final class TextEditor {
 
     private static void wrapParagraph(CharSequence t, int start, int end, int width, Measure m, List<Line> out) {
         if (width <= 0 || start == end) { out.add(new Line(start, end)); return; }
-        int lineStart = start, x = 0, lastBreak = -1;
+        int lineStart = start, lastBreak = -1;
         for (int i = start; i < end; ) {
             int cp = Character.codePointAt(t, i);
             int len = Character.charCount(cp);
-            int w = m.width(new String(Character.toChars(cp)));
-            if (x + w > width && i > lineStart) {
+            // Whole stretches, not letter by letter: letters have fractional widths and the rounding would add up.
+            if (m.width(t.subSequence(lineStart, i + len).toString()) > width && i > lineStart) {
                 int cut = lastBreak > lineStart ? lastBreak : i;
                 out.add(new Line(lineStart, cut));
                 lineStart = cut;
                 lastBreak = -1;
-                x = 0;
-                for (int j = lineStart; j < i; ) { int c = Character.codePointAt(t, j); x += m.width(new String(Character.toChars(c))); j += Character.charCount(c); }
                 continue; // re-measure the current character on the new line
             }
-            x += w;
             i += len;
             if (cp == ' ') lastBreak = i; // break after the space
         }
@@ -350,9 +347,9 @@ public final class TextEditor {
         int best = l.start(), px = 0;
         for (int i = l.start(); i < l.end(); ) {
             int cp = Character.codePointAt(text, i);
-            int w = measure.width(new String(Character.toChars(cp)));
-            if (x < px + (w + 1) / 2) return i;
-            px += w;
+            int next = measure.width(text.substring(l.start(), i + Character.charCount(cp)));
+            if (x < px + (next - px + 1) / 2) return i;
+            px = next;
             i += Character.charCount(cp);
             best = i;
         }
