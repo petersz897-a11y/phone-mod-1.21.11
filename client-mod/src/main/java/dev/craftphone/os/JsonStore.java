@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
@@ -57,7 +58,11 @@ public final class JsonStore<T> {
         IO.execute(() -> write(path, json));
     }
 
-    public void saveNow() { write(path, GSON.toJson(value)); }
+    /** Returns once it is on disk. Takes its turn after saves that are still waiting, or an older one would overwrite it. */
+    public void saveNow() {
+        String json = GSON.toJson(value);
+        CompletableFuture.runAsync(() -> write(path, json), IO).join();
+    }
 
     static void write(Path path, String json) {
         try {

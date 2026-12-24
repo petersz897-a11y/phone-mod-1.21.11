@@ -24,6 +24,7 @@
 - The phone no longer takes up a hotbar slot or hides your item: it is held in the off hand.
 - With Simple Voice Chat, CraftPhone's keys no longer collide with its keys (K open, U take out, Y mute), and push-to-talk is respected in its groups.
 - "Hide message text" while recording also covers the chat list, quoted replies, notification lists and the lock screen.
+- Quitting right after typing a note could bring back an older version of it.
 - The question whether a call may be recorded is always readable in full, also with a long name.
 
 ## 0.4.0 - 2026-12-16
