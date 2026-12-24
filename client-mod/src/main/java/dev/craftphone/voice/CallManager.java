@@ -24,7 +24,7 @@ public final class CallManager {
     public enum State { IDLE, OUTGOING, INCOMING, IN_CALL }
 
     private final PhoneOS os;
-    private State state = State.IDLE;
+    private volatile State state = State.IDLE; // the recorder's audio thread reads it too
     private JsonObject call;
     private AudioEngine engine;
     private VoiceConnection voice;
@@ -158,7 +158,8 @@ public final class CallManager {
                 return;
             }
             if (e != null) { state = State.IDLE; lastError = BackendClient.message(e); return; }
-            update(r.getAsJsonObject());
+            // Already told by an event, which is at least as new: this answer would put an answered call back to "calling".
+            if (r.getAsJsonObject().get("id").getAsLong() != callId()) update(r.getAsJsonObject());
         });
     }
 
@@ -204,7 +205,7 @@ public final class CallManager {
     public void settingsChanged() { if (engine != null) engine.setOptions(options(os.settings())); }
 
     static AudioEngine.Options options(Settings s) {
-        return new AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, s.noiseGate, s.pushToTalk, s.echoCancellation);
+        return new AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, s.noiseGate, s.pushToTalk, s.echoCancellation, s.noiseSuppression, s.autoGain);
     }
 
     // ---- server events ----

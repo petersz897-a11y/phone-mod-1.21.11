@@ -64,6 +64,8 @@ public final class Settings {
     public int duckSpeedMs = 400; // ramp time
     public java.util.Map<String, Integer> duckLevels = dev.craftphone.voice.DuckRamp.defaultLevels(); // category -> percent lowered
     public boolean echoCancellation = true;
+    public boolean noiseSuppression = true;
+    public boolean autoGain = true;
     // Video calls
     public String camera = "";              // camera descriptor; "" = first camera with capture modes
     public String videoQuality = "HD@30";   // VideoProfile id; only modes the camera really has are offered

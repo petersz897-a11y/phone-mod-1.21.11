@@ -288,10 +288,15 @@ public final class RecordingStudioApp extends PhoneApp {
         ui.text("Sound", x, y + 2, t.text());
         y += 14;
         List<String> devs = RecordingStudio.audioDevices();
-        ui.toggle(new Rect(x, y, w, 16), "Game audio (capture device)", s.gameAudio, () -> { s.gameAudio = !s.gameAudio; save(); });
+        ui.toggle(new Rect(x, y, w, 16), "Game audio", s.gameAudio, () -> { s.gameAudio = !s.gameAudio; save(); });
         y += 18;
-        y = cycle(ui, x, y, w, "Device", s.gameAudioDevice.isEmpty() ? "choose" : s.gameAudioDevice, () -> { if (!devs.isEmpty()) { s.gameAudioDevice = next(devs.toArray(String[]::new), s.gameAudioDevice); save(); } });
-        y += ui.wrapped("Windows has no game-only capture. Pick a loopback or virtual device that carries your game sound (e.g. Stereo Mix, VB-Cable).", x, y, w, t.muted()) + 2;
+        List<String> from = new java.util.ArrayList<>(List.of("", "*"));
+        from.addAll(devs);
+        y = cycle(ui, x, y, w, "From", s.gameAudioDevice.isEmpty() ? "this game only" : s.gameAudioDevice.equals("*") ? "everything you hear" : s.gameAudioDevice,
+                () -> { s.gameAudioDevice = next(from.toArray(String[]::new), s.gameAudioDevice); save(); });
+        if (s.gameAudio && s.gameAudioDevice.length() <= 1) y += ui.wrapped((s.gameAudioDevice.isEmpty() ? "Other programs and web pages in the phone's browser are not recorded. " : "Records every program: music, other voice chats, notifications. ")
+                + "In a call, the voices are part of this sound: they are recorded once, only with everyone's OK and \"Call audio\" on; otherwise this track stays silent. "
+                + "Voices from a voice chat mod are in it too: ask those players first.", x, y, w, t.muted()) + 2;
         ui.toggle(new Rect(x, y, w, 16), "Microphone", s.micAudio, () -> { s.micAudio = !s.micAudio; save(); });
         y += 18;
         y = cycle(ui, x, y, w, "Mic", s.micDevice.isEmpty() ? "choose" : s.micDevice, () -> { if (!devs.isEmpty()) { s.micDevice = next(devs.toArray(String[]::new), s.micDevice); save(); } });

@@ -16,8 +16,8 @@ public final class RecordingSettings {
     public int audioKbps = 192;
     public String container = "mp4";          // mp4 (remuxed from the crash-safe MKV on stop) | mkv
     // Audio sources
-    public boolean gameAudio = false;         // a user-chosen DirectShow device that carries game/system audio
-    public String gameAudioDevice = "";
+    public boolean gameAudio = false;
+    public String gameAudioDevice = "";       // "": this game only | "*": everything you hear | a DirectShow device
     public boolean micAudio = false;
     public String micDevice = "";
     public boolean callAudio = true;          // only with everyone's consent
