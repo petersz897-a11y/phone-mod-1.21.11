@@ -181,7 +181,9 @@ public final class Ui {
     public void centered(String s, int cx, int y, int color) { text(s, cx - font.getWidth(s) / 2, y, color); }
     public void right(String s, int rx, int y, int color) { text(s, rx - font.getWidth(s), y, color); }
     /** Shortened with "..." when too wide; left alone when the dots would be no shorter (a small "x" button). */
-    public String trim(String s, int w) { return font.getWidth(s) <= Math.max(w, font.getWidth("...")) ? s : font.trimToWidth(s, Math.max(0, w - font.getWidth("..."))) + "..."; }
+    public String trim(String s, int w) { return trim(font, s, w); }
+
+    static String trim(net.minecraft.client.font.TextRenderer font, String s, int w) { return font.getWidth(s) <= Math.max(w, font.getWidth("...")) ? s : font.trimToWidth(s, Math.max(0, w - font.getWidth("..."))) + "..."; }
 
     /** A label centred in a tab or button: a little smaller when it would not fit, and only then shortened. */
     public void fit(String s, Rect r, int color) { fit(s, r.cx(), r.cy() - 4, r.w() - 4, true, color); }
