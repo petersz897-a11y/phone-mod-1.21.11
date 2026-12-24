@@ -63,7 +63,7 @@ public final class HeldPhoneRenderer {
         if (drawArm && open < 0.6f) {
             m.push();
             // Vanilla's empty-hand pose puts the fist at the screen edge; shift it in under the phone.
-            m.translate(f * (restX - 0.40f + s.heldX), 0.17f + s.heldY, s.heldZ);
+            m.translate(f * (restX - 0.40f) + s.heldX, 0.17f + s.heldY, s.heldZ);
             armDrawer.draw(m, q, light, 1 - raise + open, swing, arm);
             m.pop();
         }

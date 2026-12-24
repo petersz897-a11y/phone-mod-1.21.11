@@ -4,14 +4,14 @@ All commands run from `client-mod` or `backend` on Windows. Scripts ending in `.
 
 | Suite | Command | Result (2026-12-24, version 0.5.0) |
 |---|---|---|
-| Mod unit tests | `cd client-mod; .\gradlew.bat test` | @@CLIENT@@ |
-| Backend tests, on H2, on real PostgreSQL 17 (embedded) and with three backends sharing one Redis stand-in | `cd backend; .\gradlew.bat test` | @@BACKEND@@ |
+| Mod unit tests | `cd client-mod; .\gradlew.bat test` | 219 run, 0 failed, 4 skipped |
+| Backend tests, on H2, on real PostgreSQL 17 (embedded) and with three backends sharing one Redis stand-in | `cd backend; .\gradlew.bat test` | 50 run, 0 failed |
 | Full game test: real Minecraft window, with the browser checks | `cd client-mod; .\gradlew.bat runClientGameTest -PbrowserTest` | @@GAME@@ |
 | The packaged jar, loaded as a normal launcher does (production Minecraft, no development files) | `.\gradlew.bat prodClientGameTest` | @@PROD@@ |
-| Two Minecraft clients, backend killed with `kill -9` during a call | `./restart-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | @@RESTART@@ |
-| Two clients with Simple Voice Chat, LAN and dedicated server | the same with `-PwithSvc` | @@SVC@@ |
-| Two clients with video calls through a recorder; then a search for message texts, sound and keys in everything the server saw | `./e2ee-test.sh <empty dir> -PnoWebcam` | @@E2EE@@ |
-| The same on a slow, stalling network (150 ms delay, 40 ms jitter, 0.7 s stall every 8 s, each way) | `E2EE_NETWORK=150,40,700 ./e2ee-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | @@BADNET@@ |
+| Two Minecraft clients, backend killed with `kill -9` during a call | `./restart-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed: 155 checks in the first client, 44 in the second; sound back 1.1 s after reconnecting |
+| Two clients with Simple Voice Chat, LAN and dedicated server | the same with `-PwithSvc` | passed: 211 and 62 checks, 52 of them about Simple Voice Chat |
+| Two clients with video calls through a recorder; then a search for message texts, sound and keys in everything the server saw | `./e2ee-test.sh <empty dir> -PnoWebcam` | passed: 193 and 59 checks; nothing readable found in the search |
+| The same on a slow, stalling network (150 ms delay, 40 ms jitter, 0.7 s stall every 8 s, each way) | `E2EE_NETWORK=150,40,700 ./e2ee-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed: 164 and 43 checks |
 
 Before the `.sh` tests, build the backend once: `cd backend; .\gradlew.bat bootJar`.
 
@@ -28,7 +28,8 @@ Four mod unit tests are skipped on purpose and shown as skipped: `RealCameraTest
 | `-PwithSvc` | loads Simple Voice Chat in both clients |
 | `-PskipVideo` / `-PnoWebcam` | no video calls / video calls with a generated picture only |
 
-The test window must not be minimised. The live part uses a test tone instead of the microphone. Results:
+The test window must not be minimised. Run the full test and the packaged jar test one at a time and with nothing else playing sound:
+they measure what the sound device plays. The live part uses a test tone instead of the microphone. Results:
 `client-mod/build/run/clientGameTest/craftphone-gametest.txt`, screenshots in `screenshots/` beside it.
 
 ## What is covered

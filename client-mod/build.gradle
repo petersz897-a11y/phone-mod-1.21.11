@@ -142,6 +142,7 @@ dependencies {
 tasks.register('prodClientGameTest', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
     mods.from remapGametestJar
     runDir = file('build/run/prodClientGameTest')
+    doFirst { delete runDir } // like runClientGameTest: files of an earlier run must not decide this one
     jvmArgs.addAll '-Dfabric.client.gametest', '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
     for (String option : ['gametestOnly', 'testBackend']) if (project.hasProperty(option)) jvmArgs.add "-Dcraftphone.${option}=${project.property(option)}"
     if (project.hasProperty('browserTest')) jvmArgs.add '-Dcraftphone.browserTest=true'

@@ -30,7 +30,8 @@ public final class CallScreen {
         if (!ringing) // which single path carries the audio
             ui.fit("Audio: " + dev.craftphone.svc.SvcDiagnostics.routeLabel(cm), new Rect(s.x() + 6, s.y() + 62, s.w() - 12, 8), Theme.alpha(fg, 0x80));
         String echo = cm.engine() == null ? null : cm.engine().echoStatus();
-        if (echo != null) ui.fit("Echo: " + echo, new Rect(s.x() + 6, s.y() + 72, s.w() - 12, 8), Theme.alpha(fg, 0x80));
+        if (echo != null) ui.fit("Echo: " + echo.split(", (all|call) sound")[0], /* the whole line is in Settings > Calls & audio */
+                 new Rect(s.x() + 6, s.y() + 72, s.w() - 12, 8), Theme.alpha(fg, 0x80));
 
 
         // Participants with speaking and mute indicators.
