@@ -60,6 +60,7 @@ final class PhoneViewCheck {
             ctx.waitTicks(3);
             look(to[1] + "p");
         }
+        everyApp();
         transition();
         frameCost();
         ctx.getInput().resizeWindow(size[0], size[1]);
@@ -96,6 +97,20 @@ final class PhoneViewCheck {
         ctx.waitTicks(8);
         ctx.takeScreenshot("craftphone-53-raised-settings-" + at);
         show(null); // Escape inside an app only goes back
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        waitFor(() -> state() == PhoneHold.State.HELD, 20);
+    }
+
+    /** Screenshots of every app on the raised phone, to look at. */
+    private void everyApp() {
+        ctx.getInput().pressKey(HeldPhoneController.get().interactKey());
+        waitFor(() -> ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen), 20);
+        for (dev.craftphone.app.AppInfo app : dev.craftphone.app.AppRegistry.all()) {
+            show(app.id());
+            ctx.waitTicks(8);
+            ctx.takeScreenshot("craftphone-55-raised-app-" + app.id());
+        }
+        show(null);
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         waitFor(() -> state() == PhoneHold.State.HELD, 20);
     }

@@ -125,7 +125,7 @@ public final class HomeScreen {
 
         // Dock (icons sized like the grid's), page dots, then the grid fills what is left.
         HomeLayout.Metrics pre = HomeLayout.metrics(area.w(), 200);
-        int dockIcon = Math.min(pre.icon(), 26);
+        int dockIcon = Math.min(Math.min(pre.icon(), 26), (area.w() - 16) / HomeLayout.DOCK_MAX - 3); // a gap between them
         dockR = new Rect(area.x() + 6, area.bottom() - dockIcon - 12, area.w() - 12, dockIcon + 8);
         gridR = new Rect(area.x() + 4, search.bottom() + 4, area.w() - 8, dockR.y() - 10 - (search.bottom() + 4));
         metrics = HomeLayout.metrics(area.w(), gridR.h());

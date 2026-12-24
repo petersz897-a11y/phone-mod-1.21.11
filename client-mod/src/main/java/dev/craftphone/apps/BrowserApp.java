@@ -144,7 +144,7 @@ public final class BrowserApp extends PhoneApp {
             Rect r = new Rect(body.x() + 8 + i * half + i * 4, y, half, 13);
             int idx = i;
             if (tab == i) Gfx.round(ui.ctx, r, 6, t.accent());
-            ui.centered(tabs[i], r.cx(), r.y() + 3, tab == i ? Ui.contrastOn(t.accent()) : t.muted());
+            ui.fit(tabs[i], r, tab == i ? Ui.contrastOn(t.accent()) : t.muted());
             ui.onClick(r, () -> { tab = idx; scroll.toTop(); });
         }
         y += 17;

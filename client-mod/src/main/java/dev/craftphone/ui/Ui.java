@@ -183,6 +183,15 @@ public final class Ui {
     /** Shortened with "..." when too wide; left alone when the dots would be no shorter (a small "x" button). */
     public String trim(String s, int w) { return font.getWidth(s) <= Math.max(w, font.getWidth("...")) ? s : font.trimToWidth(s, Math.max(0, w - font.getWidth("..."))) + "..."; }
 
+    /** A label centred in a tab or button: a little smaller when it would not fit, and only then shortened. */
+    public void fit(String s, Rect r, int color) { fit(s, r.cx(), r.cy() - 4, r.w() - 6, true, color); }
+
+    private void fit(String s, int x, int y, int w, boolean centre, int color) {
+        float k = Math.max(0.7f, Math.min(1f, (float) w / Math.max(1, font.getWidth(s))));
+        String shown = trim(s, (int) Math.ceil(w / k));
+        scaled(shown, centre ? x - Math.round(font.getWidth(shown) * k / 2) : x, y + Math.round(4 * (1 - k)), k, color);
+    }
+
     public void scaled(String s, int x, int y, float scale, int color) {
         var m = ctx.getMatrices();
         m.pushMatrix();
@@ -215,7 +224,7 @@ public final class Ui {
         int bg = primary ? (hot ? Theme.mix(theme.accent(), 0xFFFFFFFF, 0.15f) : theme.accent()) : hot ? theme.surfaceHover() : theme.card();
         Gfx.round(ctx, r, Math.min(6, r.h() / 2), bg);
         int fg = primary ? contrastOn(theme.accent()) : theme.text();
-        centered(trim(label, r.w() - 6), r.cx(), r.cy() - 4, fg);
+        fit(label, r, fg);
         if (action != null) { onClick(r, action); mark(label, r); }
         return hot;
     }
@@ -226,10 +235,10 @@ public final class Ui {
         Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
         int rw = rightText == null ? 0 : font.getWidth(rightText) + 8;
         if (subtitle == null) {
-            text(trim(title, r.w() - 12 - rw), r.x() + 7, r.cy() - 4, theme.text());
+            fit(title, r.x() + 7, r.cy() - 4, r.w() - 12 - rw, false, theme.text());
         } else {
-            text(trim(title, r.w() - 12 - rw), r.x() + 7, r.y() + 5, theme.text());
-            text(trim(subtitle, r.w() - 12), r.x() + 7, r.y() + 16, theme.muted());
+            fit(title, r.x() + 7, r.y() + 5, r.w() - 12 - rw, false, theme.text());
+            fit(subtitle, r.x() + 7, r.y() + 16, r.w() - 12, false, theme.muted());
         }
         if (rightText != null) right(rightText, r.right() - 7, r.y() + 5, theme.muted());
         if (action != null) onClick(r, action);
@@ -238,7 +247,7 @@ public final class Ui {
     public void toggle(Rect r, String label, boolean on, Runnable flip) {
         boolean hot = hovered(r);
         Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
-        text(trim(label, r.w() - 40), r.x() + 7, r.cy() - 4, theme.text());
+        fit(label, r.x() + 7, r.cy() - 4, r.w() - 40, false, theme.text());
         int pw = 22, ph = 12, px = r.right() - pw - 7, py = r.cy() - ph / 2;
         float p = ease("toggle:" + label, on ? 1 : 0);
         Gfx.round(ctx, px, py, pw, ph, 6, Theme.mix(Theme.mix(theme.card(), theme.muted(), 0.4f), theme.accent(), p));
