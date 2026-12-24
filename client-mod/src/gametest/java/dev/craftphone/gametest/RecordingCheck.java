@@ -125,13 +125,12 @@ final class RecordingCheck {
         double fpsIdle = fps(5000);
         List<String> devices = RecordingStudio.audioDevices();
         String mic = devices.stream().filter(d -> d.toLowerCase().contains("microphone")).findFirst().orElse("");
-        String loop = devices.stream().filter(d -> !d.equals(mic)).findFirst().orElse("");
         boolean hevc = RecordingStudio.verified4k().contains("hevc_nvenc");
         settings(s -> {
             s.mode = "FULL";
             s.preset = "SMOOTH_4K";
             s.encoder = hevc ? "hevc_nvenc" : "h264_nvenc";
-            s.gameAudio = !loop.isEmpty(); s.gameAudioDevice = loop;
+            s.gameAudio = true; // this game only
             s.micAudio = !mic.isEmpty(); s.micDevice = mic;
             s.callAudio = false;
             s.separateTracks = true;
@@ -153,7 +152,7 @@ final class RecordingCheck {
         check.accept(Math.abs(d4 - 10) < 1.0, "4K duration about 10 s (" + d4 + ")");
         check.accept(info.contains("tag:COMMENT=CraftPhone Recording Studio \\| Native 4K (3840x2160)"), "metadata says native 4K only because the source was 3840x2160");
         int track = 0;
-        for (String name : new String[]{loop.isEmpty() ? null : "Game audio (" + loop + ")", mic.isEmpty() ? null : "Microphone (" + mic + ")"}) {
+        for (String name : new String[]{"Game audio (this game only)", mic.isEmpty() ? null : "Microphone (" + mic + ")"}) {
             if (name == null) continue;
             double[] v = MediaProbe.volume(ff, k4, track++);
             log.accept(String.format("AUDIO %s: mean %.1f dB, max %.1f dB -> %s", name, v[0], v[1], v[1] > -50 ? "has sound" : "silent"));
@@ -183,7 +182,15 @@ final class RecordingCheck {
         log.accept("SYNC offsets ms (+ = sound after picture): " + off);
         check.accept(off.size() >= 4 && off.stream().allMatch(o -> Math.abs(o) <= 50), "A/V in sync within 50 ms over " + off.size() + " flashes");
 
+        // ---- game sound: the right moment, and nothing from other programs ----
+        settings(d -> { d.mode = "FULL"; d.preset = "HQ_1080"; d.encoder = "h264_nvenc"; d.fps = 60; d.gameAudio = true; });
+        RecordingStudio.testTracks = null;
+        r = start();
+        GameSoundCheck sound = new GameSoundCheck(ctx, r);
+        sound.verify(ff, stop(r), check, log);
+
         // ---- (d): pause / resume gives one continuous file ----
+        settings(d -> { d.mode = "FULL"; d.preset = "HQ_1080"; d.encoder = "h264_nvenc"; d.fps = 60; });
         r = start();
         play(2000);
         ctx.runOnClient(c -> RecordingStudio.togglePause());
@@ -195,7 +202,6 @@ final class RecordingCheck {
         long pf = MediaProbe.decodeFrames(ff, paused);
         log.accept("PAUSE 2 s + (2 s paused) + 2 s -> duration " + dp + " s, " + pf + " frames decoded");
         check.accept(Math.abs(dp - 4) < 0.4 && pf >= 220, "paused recording is one continuous 4 s file");
-        RecordingStudio.testTracks = null;
 
         // ---- (f): phone window only (live screen texture) and the call region ----
         ctx.runOnClient(c -> { PhoneOS.get().unlock(null); PhoneOS.get().open("notes"); PhoneOS.get().touch(); });

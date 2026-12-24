@@ -29,10 +29,12 @@ public final class CallScreen {
         boolean ringing = cm.state() == CallManager.State.INCOMING;
         if (!ringing) // which single path carries the audio
             ui.centered(ui.trim("Audio: " + dev.craftphone.svc.SvcDiagnostics.routeLabel(cm), s.w() - 16), s.cx(), s.y() + 62, Theme.alpha(fg, 0x80));
+        String echo = cm.engine() == null ? null : cm.engine().echoStatus();
+        if (echo != null) ui.centered(ui.trim("Echo: " + echo, s.w() - 16), s.cx(), s.y() + 72, Theme.alpha(fg, 0x80));
 
 
         // Participants with speaking and mute indicators.
-        int y = s.y() + 74;
+        int y = s.y() + (echo == null ? 74 : 84);
         y += ui.wrapped(ringing ? cm.caller() : cm.protection(), s.x() + 14, y, s.w() - 28, ringing ? Theme.alpha(fg, 0xB0) : cm.endToEnd() ? t.success() : t.danger()) + 3;
         if (call != null) {
             AudioEngine e = cm.engine();
