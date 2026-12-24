@@ -1,6 +1,6 @@
 # Display polish: readable in the hand, world in view, smooth
 
-Branch `stream-polish`, merged with main `e40575f`.
+Branch `stream-polish`, merged with main `bbf3c33`.
 
 ## What changed
 - **Readable in the hand.** The phone's canvas is 144x304 units instead of 180x380, so everything on it is larger; textures
@@ -26,5 +26,7 @@ Branch `stream-polish`, merged with main `e40575f`.
 ## Bugs the full test found
 - A click in the note editor could land one letter off on long lines (letter widths are fractional now). Fixed in `TextEditor`.
 - `JsonStore.saveNow` could be overwritten by an older save still in the queue, so a note could lose its last words when the
-  game quit. In main too. Fixed; `JsonStoreTest` fails on the old code.
+  game quit. `stream-final` had fixed the same bug; this branch carries that version, so both merge without a conflict.
 - `TokenVaultTest.signOutRemovesTheSavedToken` failed once: the test's folder was deleted while the same queue was writing. Fixed.
+- A call answered at once could stay on "Calling..." for the caller: the "answered" event overtook the server's reply to
+  "start call", and the older reply was applied last (`CallManager.start`). Found by the Simple Voice Chat run. In main too.

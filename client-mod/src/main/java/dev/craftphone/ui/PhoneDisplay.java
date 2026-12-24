@@ -168,7 +168,7 @@ public final class PhoneDisplay {
         }
         Gfx.circle(ui.ctx, x - 3, r.y() + 7, 2, dot);
         if (dev.craftphone.record.RecordingIndicator.showing()) Gfx.circle(ui.ctx, r.x() + 44, r.y() + 7, 3, 0xFFFF3B30); // recording
-        if (os.settings().doNotDisturb) ui.right("DND", x - 8, r.y() + 4, fg);
+        if (os.settings().doNotDisturb && r.w() >= 130) ui.right("DND", x - 8, r.y() + 4, fg);
         if (live && !locked && !(cm.active() && !callHidden)) ui.onClick(new Rect(r.x() + 50, r.y(), r.w() - 50, r.h()), () -> { shadeOpen = !shadeOpen; recentsOpen = false; });
     }
 
