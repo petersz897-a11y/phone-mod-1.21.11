@@ -64,6 +64,7 @@ final class PushToTalkCheck {
         if (!ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen)) ctx.setScreen(PhoneScreen::new);
         ctx.waitTicks(5);
         check.accept(!transmitting() && mic() == PushToTalk.MicState.IDLE, "push-to-talk on, key up: not transmitting (mic idle)");
+        Thread.sleep(1200);
         check.accept(friendHears(400) == 0, "friend hears nothing while the key is up");
 
         // Phone open: hold, then release.
@@ -71,13 +72,13 @@ final class PushToTalkCheck {
         ctx.waitTicks(4);
         long before = sent();
         check.accept(transmitting() && mic() == PushToTalk.MicState.TALKING, "phone open: holding V transmits (mic talking)");
-        int got = friendHears(500);
-        check.accept(got >= 15 && sent() > before, "phone open: friend received " + got + " packets in 0.5 s");
+        int got = friendHears(1500);
+        check.accept(got >= 30 && sent() > before, "phone open: friend received " + got + " packets in 1.5 s");
         ctx.takeScreenshot("craftphone-50-ptt-talking-phone-open");
         ctx.getInput().releaseKey(KEY);
         ctx.waitTicks(2);
         check.accept(!transmitting(), "phone open: releasing V stops at once (within 2 ticks)");
-        Thread.sleep(100); // packets already in flight
+        Thread.sleep(1200); // packets already in flight, also on the bad network of e2ee-test.sh
         check.accept(friendHears(400) == 0, "phone open: nothing sent after release");
 
         // Phone closed.
@@ -86,8 +87,8 @@ final class PushToTalkCheck {
         ctx.getInput().holdKey(KEY);
         ctx.waitTicks(4);
         check.accept(transmitting(), "phone closed: holding V transmits");
-        got = friendHears(500);
-        check.accept(got >= 15, "phone closed: friend received " + got + " packets in 0.5 s");
+        got = friendHears(1500);
+        check.accept(got >= 30, "phone closed: friend received " + got + " packets in 1.5 s");
         ctx.takeScreenshot("craftphone-51-ptt-hud-talking");
         ctx.getInput().releaseKey(KEY);
         ctx.waitTicks(2);

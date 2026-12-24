@@ -56,7 +56,7 @@ public final class TodoApp extends PhoneApp {
             Rect box = new Rect(r.x() + 5, r.y() + 5, 10, 10);
             Gfx.round(ui.ctx, box, 3, i.done ? ui.theme.accent() : ui.theme.muted());
             if (!i.done) Gfx.round(ui.ctx, box.inset(1), 2, ui.theme.card());
-            ui.text(ui.trim(i.text, r.w() - 40), r.x() + 20, r.y() + 6, i.done ? ui.theme.muted() : ui.theme.text());
+            ui.fit(i.text, r.x() + 20, r.y() + 6, r.w() - 40, i.done ? ui.theme.muted() : ui.theme.text());
             if (i.done) ui.ctx.fill(r.x() + 20, r.y() + 10, r.x() + 20 + Math.min(r.w() - 40, ui.font.getWidth(i.text)), r.y() + 11, ui.theme.muted());
             Rect del = new Rect(r.right() - 16, r.y() + 3, 13, 14);
             ui.onClick(r, () -> { i.done = !i.done; store().save(); });

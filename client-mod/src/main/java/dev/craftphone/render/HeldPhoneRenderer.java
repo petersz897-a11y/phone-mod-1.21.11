@@ -58,35 +58,41 @@ public final class HeldPhoneRenderer {
         boolean raised = LiveScreen.raised(); // open = the phone held up in front of the camera, showing the live screen
         if ((h.state() == PhoneHold.State.OPEN && !raised) || raise <= 0.001f) return; // the flat 2D phone took over / in the pocket
         float f = arm == Arm.RIGHT ? 1 : -1;
+        var win = MinecraftClient.getInstance().getWindow();
+        float viewPx = win.getFramebufferHeight(), restX = restX();
         if (drawArm && open < 0.6f) {
             m.push();
             // Vanilla's empty-hand pose puts the fist at the screen edge; shift it in under the phone.
-            m.translate(f * (-0.25f + s.heldX), 0.17f + s.heldY, s.heldZ);
+            m.translate(f * (restX - 0.40f) + s.heldX, 0.17f + s.heldY, s.heldZ);
             armDrawer.draw(m, q, light, 1 - raise + open, swing, arm);
             m.pop();
         }
         m.push();
-        // Raised: from near the top of the view down to just above the hotbar (the hand is drawn with a fixed 70 degree field of view).
-        float openY = raised ? RAISED_Y : -0.12f, openZ = -0.45f;
-        float x = lerp(open, f * 0.27f + s.heldX, 0), y = lerp(open, -0.16f + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -0.6f + s.heldZ, openZ);
+        float[] frame = LiveScreenPolicy.raisedFrame(HUD_UNITS * win.getScaleFactor(), viewPx);
+        float openY = raised ? (frame[1] - 0.5f) * VIEW * RAISED_Z : -0.12f;
+        float x = lerp(open, f * restX + s.heldX, 0), y = lerp(open, HELD_Y + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -HELD_Z + s.heldZ, -RAISED_Z);
         m.translate(x, y, z);
         float rest = 1 - open;
-        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * -16 * rest));
-        m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((-10 + s.heldTilt) * rest));
-        m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(f * -5 * rest));
-        float handScale = 0.85f * Math.max(0.5f, Math.min(1.5f, s.heldScale));
-        float scale = raised ? lerp(open, handScale, RAISED_HEIGHT / PhoneCosmetics.model(s.phoneModel).height()) : handScale * (1 + 0.25f * open);
+        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * -9 * rest));
+        m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((-5 + s.heldTilt) * rest));
+        m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(f * -2.5f * rest));
+        float handScale = HELD_HEIGHT / 0.40f * Math.max(0.5f, Math.min(1.5f, s.heldScale));
+        float scale = raised ? lerp(open, handScale, frame[0] * VIEW * RAISED_Z / PhoneCosmetics.model(s.phoneModel).height()) : handScale * (1 + 0.25f * open);
         m.scale(scale, scale, scale);
         if (inspectYaw != 0) m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(inspectYaw));
-        drawOwnPhone(m, q, light, true);
+        PhoneLayer.draw(m, q, light, raise, open, arm == Arm.LEFT);
         m.pop();
     }
 
     /** Turns the held phone around its vertical axis, for close-up inspection of the back and sides (game tests). 0 in play. */
     public static float inspectYaw;
 
-    /** Raised phone at 0.45 in front of the eye (view height there: 0.63): 78% of the view, centre 8% above the middle. */
-    private static final float RAISED_HEIGHT = 0.49f, RAISED_Y = 0.05f;
+    /** View height per unit of distance: 2 tan(35 degrees), as the hand is drawn with a fixed 70 degree field of view. */
+    private static final float VIEW = 1.4f;
+    /** In the hand, 0.6 in front of the eye (view height 0.84): the classic phone fills 62% of the view's height, near the bottom. */
+    private static final float HELD_Z = 0.6f, HELD_HEIGHT = 0.52f, HELD_Y = -0.135f;
+    /** Raised in front of the camera; HUD_UNITS: hotbar, experience and hearts in GUI units. */
+    private static final float RAISED_Z = 0.45f, HUD_UNITS = 50;
 
     /**
      * The local player's phone. Its screen shows the live texture (the real interface) when available: everything in
@@ -243,6 +249,13 @@ public final class HeldPhoneRenderer {
             int a = c >>> 24;
             return a == 255 ? c : mix(bg, c | 0xFF000000, a / 255f);
         }
+    }
+
+    /** How far to the side the phone is held: near the window's edge, clear of the hotbar, in any window shape. Also for tests. */
+    public static float restX() {
+        var win = MinecraftClient.getInstance().getWindow();
+        float aspect = (float) win.getFramebufferWidth() / win.getFramebufferHeight();
+        return Math.max(0.27f, Math.min(0.58f, VIEW * HELD_Z / 2 * aspect - HELD_HEIGHT * 0.25f - 0.05f));
     }
 
     private static float lerp(float t, float a, float b) { return a + (b - a) * t; }

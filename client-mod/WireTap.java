@@ -14,10 +14,15 @@ import java.nio.file.Path;
 /**
  * Test tool for e2ee-test.sh: sits between the game clients and the backend and writes down what the backend sees.
  * HTTP goes to N-up.http / N-down.http, WebSocket text to .text, call audio to .voice (length + packet), all unmasked.
- * Usage: java WireTap.java [listen port] [backend port] [folder]
+ * Usage: java WireTap.java [listen port] [backend port] [folder] [delay ms, jitter ms, stall ms]
+ * With the last argument, for example 150,40,700, it is also a bad network: WebSocket messages arrive that much later in
+ * each direction, and every 8 s nothing gets through for the stall time (what lost packets look like on TCP).
  */
 public class WireTap {
+    private static int[] bad;
+
     public static void main(String[] a) throws Exception {
+        if (a.length > 3) bad = java.util.Arrays.stream(a[3].split(",")).mapToInt(Integer::parseInt).toArray();
         Path dir = Files.createDirectories(Path.of(a[2]));
         try (ServerSocket s = new ServerSocket(Integer.parseInt(a[0]), 100, InetAddress.getLoopbackAddress())) {
             System.out.println("ready");
@@ -61,9 +66,36 @@ public class WireTap {
                     if (in.available() == 0) { out.flush(); http.flush(); }
                 }
             }
-            frames(new DataInputStream(in), out, file);
+            frames(new DataInputStream(in), bad == null ? out : late(out, to), file);
         } catch (java.io.IOException closed) { // either side hung up
         }
+    }
+
+    /** Hands each write on later, in order. */
+    private static OutputStream late(OutputStream out, Socket to) {
+        record Packet(long due, byte[] data) {}
+        var queue = new java.util.concurrent.LinkedBlockingQueue<Packet>();
+        Thread.ofVirtual().start(() -> {
+            try {
+                while (true) {
+                    Packet p = queue.poll(60, java.util.concurrent.TimeUnit.SECONDS);
+                    if (p == null) { if (to.isClosed()) return; continue; }
+                    long wait = p.due - System.nanoTime();
+                    if (wait > 0) Thread.sleep(java.time.Duration.ofNanos(wait));
+                    out.write(p.data);
+                    out.flush();
+                }
+            } catch (java.io.IOException | InterruptedException closed) { // either side hung up
+            }
+        });
+        return new OutputStream() {
+            @Override public void write(int b) { write(new byte[]{(byte) b}, 0, 1); }
+            @Override public void write(byte[] b, int off, int n) {
+                long now = System.nanoTime(), inPeriod = now / 1_000_000 % 8000, stall = inPeriod < bad[2] ? bad[2] - inPeriod : 0;
+                long ms = bad[0] + stall + java.util.concurrent.ThreadLocalRandom.current().nextInt(bad[1] + 1);
+                queue.add(new Packet(now + ms * 1_000_000, java.util.Arrays.copyOfRange(b, off, off + n)));
+            }
+        };
     }
 
     private static void frames(DataInputStream in, OutputStream out, Path file) throws java.io.IOException {

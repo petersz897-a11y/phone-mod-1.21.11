@@ -98,7 +98,7 @@ public final class SettingsApp extends PhoneApp {
             Rect sw = new Rect(r.x() + 3, r.y() + 3, 21, 21);
             Gfx.round(ui.ctx, sw.x(), sw.y(), sw.w(), sw.h(), 5, t.wallpaperTop());
             Gfx.round(ui.ctx, sw.x() + 6, sw.y() + 6, 9, 9, 4, t.accent());
-            ui.text(ui.trim(t.name(), r.w() - 30), r.x() + 28, r.cy() - 4, sel ? Ui.contrastOn(ui.theme.accent()) : ui.theme.text());
+            ui.fit(t.name(), r.x() + 28, r.cy() - 4, r.w() - 30, sel ? Ui.contrastOn(ui.theme.accent()) : ui.theme.text());
             ui.onClick(r, () -> { s.themeId = t.id(); os.saveSettings(); });
         }
         y += ((Themes.ALL.size() + 1) / 2) * 30 + 4;

@@ -36,7 +36,7 @@ writer thread   RGBA (bottom-up) -> I420 BT.709 on worker threads (masks applied
                 constant frame rate: repeat the previous picture for missed slots, drop stale ones -> FFmpeg stdin
 audio thread    every 10 ms: samples due by the recording clock -> per track, mix its sources (silence when late)
                 -> s16le 48 kHz stereo over a loopback TCP socket per track (FFmpeg input tcp://127.0.0.1:port)
-FFmpeg          rawvideo + audio inputs -> encoder -> Matroska with 1 s clusters, flushed (crash-safe)
+FFmpeg          rawvideo + audio inputs -> encoder -> Matroska with 0.5 s clusters, flushed (crash-safe)
 on stop         MKV -> MP4 with -c copy, +faststart (MKV kept if that fails); the ".recording" marker is removed
 ```
 - **Never blocks the render thread**: the render thread only issues the copy, maps buffers whose fence already
@@ -181,7 +181,8 @@ A full two-client game test of the consent UI during a real call was **not** run
   physical window on the monitor was not necessarily that size. A user-sized 4K window was not tried by hand.
 - Game/system audio: no working loopback on this PC (above). Call audio tap: not tested in a live call.
 - Start-up: FFmpeg/NVENC need a moment to start; frames due then are dropped and filled by repeats (counted).
-- Killed FFmpeg: the MKV keeps everything up to about the last 1-2 s (encoder look-ahead + 1 s clusters).
+- Killed FFmpeg: the MKV keeps everything up to about the last second (pictures inside the encoder + 0.5 s clusters). Until 24 December it was 2 s: 1 s clusters, and x264 used 48 threads on the test PC,
+  each holding one picture back; it now uses at most 16 (4K: 124 instead of 166 pictures a second).
 - FPS numbers come from a light test world at very high frame rates; heavy worlds were not measured.
 - F1 hides the HUD indicator. MP4 files lose the per-track titles (MKV keeps them).
 - Consent: a group call where a third person joins during a recording is handled by the server (stop on
@@ -201,3 +202,7 @@ recording kept; all others were deleted by the test.
 Fixed: every recording during a call needs consent, whatever the mode (before, "Minecraft screen" modes could film a video call unasked, and a recording started before the call kept running); a call recording stops when the recorder goes offline; auto-delete only removes files that still have the `CraftPhone_<date>` name (it used to delete any old .mp4/.mkv in the chosen folder); the recorder can ask again after a dropped connection; the consent question is no longer covered by "Hide", arrives as a notification, and the user is told why a recording stopped.
 
 Live, two real clients through the Redis code path (jedis-mock), `client-mod/restart-test.sh <dir> -PskipVideo`: client A 403 checks, client B 35, 0 failed: decline, allow, withdraw, recording started before the call, backend killed during the call. Not covered live: a third person joining during a recording, consent in a video call.
+
+## Since then (2026-12-24)
+Game audio no longer needs Stereo Mix, Wave Link routing or a virtual cable: "this game only" and "everything you hear" record what Windows plays.
+See `aec.md`; the paragraphs above about missing loopback devices are out of date.

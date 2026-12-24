@@ -11,6 +11,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Files;
@@ -39,6 +41,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                     sp.getClientWorld().waitForChunksRender();
                     ctx.waitTicks(20);
                     new PhoneModelCheck(ctx, this::check, this::log).run();
+                    new PhoneViewCheck(ctx, this::check, this::log).run();
                 }
                 log("RESULT: ALL CHECKS PASSED (model checks only)");
                 return;
@@ -57,6 +60,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (recording checks only)");
                 return;
             }
+            defaultKeysAreFree(ctx);
             if ("live".equals(System.getProperty("craftphone.gametestOnly"))) log("SKIP the checks without a backend (-PgametestOnly=live)");
             else offline(ctx);
             String backend = System.getProperty("craftphone.testBackend");
@@ -74,6 +78,23 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         } finally {
             try { Files.write(FabricLoader.getInstance().getGameDir().resolve("craftphone-gametest.txt"), report); } catch (Exception ignored) {}
         }
+    }
+
+    /** Minecraft triggers every action bound to a pressed key, so no default key of ours may belong to something else (run it with -PwithSvc too). */
+    private void defaultKeysAreFree(ClientGameTestContext ctx) {
+        List<String> clashes = ctx.computeOnClient(c -> {
+            List<String> found = new java.util.ArrayList<>();
+            for (KeyBinding ours : c.options.allKeys) {
+                if (!ours.getId().startsWith("key.craftphone.") || ours.getDefaultKey().equals(InputUtil.UNKNOWN_KEY)) continue;
+                for (KeyBinding other : c.options.allKeys) {
+                    boolean onlyWithF3 = other.getCategory() == KeyBinding.Category.DEBUG;
+                    boolean onlyOnSomeServers = other.getId().equals("key.quickActions"); // G: does nothing unless the server offers a quick-actions dialog
+                    if (other != ours && !onlyWithF3 && !onlyOnSomeServers && other.getDefaultKey().equals(ours.getDefaultKey())) found.add(ours.getId() + " = " + other.getId());
+                }
+            }
+            return found;
+        });
+        check(clashes.isEmpty(), "no default key of the phone is used by anything else " + clashes);
     }
 
     private void offline(ClientGameTestContext ctx) {
@@ -206,6 +227,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             new PhysicalPhoneCheck(ctx, sp, this::check, this::log).run();
             new LiveScreenCheck(ctx, this::check, this::log).run();
             new PhoneModelCheck(ctx, this::check, this::log).run();
+            new PhoneViewCheck(ctx, this::check, this::log).run();
             recording(ctx);
         }
     }

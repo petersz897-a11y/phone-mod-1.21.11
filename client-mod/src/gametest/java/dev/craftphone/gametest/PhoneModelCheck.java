@@ -52,7 +52,7 @@ final class PhoneModelCheck {
     private void closeUp(boolean on) {
         ctx.runOnClient(c -> {
             Settings s = PhoneOS.get().settings();
-            s.heldX = on ? -0.27f : 0; s.heldY = on ? 0.16f : 0; s.heldZ = on ? 0.2f : 0; s.heldScale = on ? 1.5f : 1f; s.heldTilt = on ? 10 : 0;
+            s.heldX = on ? HeldPhoneRenderer.restX() : 0; /* from the left hand to the middle */ s.heldY = on ? 0.135f : 0; s.heldZ = on ? 0.2f : 0; s.heldScale = on ? 0.98f : 1f; s.heldTilt = on ? 5 : 0;
             if (!on) HeldPhoneRenderer.inspectYaw = 0;
         });
     }
@@ -61,6 +61,11 @@ final class PhoneModelCheck {
         ctx.runOnClient(c -> { HeldPhoneRenderer.inspectYaw = yaw; PhoneOS.get().touch(); });
         ctx.waitTicks(4);
         ctx.takeScreenshot(name);
+        check.accept(ctx.computeOnClient(c -> {
+            float[] b = dev.craftphone.render.PhoneLayer.bounds();
+            float w = c.getWindow().getScaledWidth();
+            return b != null && Math.abs((b[0] + b[2]) / 2 - w / 2) < w / 10;
+        }), "the phone is in the middle of " + name);
     }
 
     void run() {

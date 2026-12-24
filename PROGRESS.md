@@ -7,4 +7,14 @@ No files from an earlier attempt existed anywhere on the machine, so the project
 - Voice calls (M5): Opus relay design, backend signalling + relay, client audio engine, Phone app, call screen, settings. Verified by unit tests (13), backend call tests, and the live game test (51 checks incl. a real call).
 - Echo cancellation: pure-Java AEC, simulation-tested.
 - Physical phone and discovery (0.4.0): held 3D phone with live screen in first and third person, keys/clicks/pause-menu button, safety resets, cosmetics, optional server companion (item + relay); backend discovery, privacy and Minecraft linking; Discover app. Verified by unit tests, backend tests (incl. PostgreSQL), and a live run with two real Minecraft clients on different worlds and then on one LAN world.
+
+## 2026-12-16 to 2026-12-24 (0.5.0)
+Each part has a report in `reports/` with design, tests, measurements and limits.
+- Held phone: rounded 3D body, the real phone screen live in the hand, then bigger with sharper text (`phone-model.md`, `live-screen.md`). It no longer uses the hotbar.
+- Client fixes: home screen for every window size, drag and drop, notes editor, push-to-talk everywhere, quieter game sounds in calls, sign-in token in the Windows Credential Manager, Gifts tests (`client-fixes.md`).
+- Backend: calls survive a restart with Redis, shared state through Redis, cleanup of empty groups (`backend-reliability.md`).
+- Video calls (`video-calls.md`), Simple Voice Chat (`svc.md`), Recording Studio (`recording.md`), in-phone browser (`browser.md`).
+- End-to-end encryption for messages, calls and video (`e2ee.md`), reviewed in four rounds by a second agent, not by a professional auditor.
+- Echo cancellation with WebRTC and the PC's real sound output as reference, game sound in recordings (`aec.md`).
+- Final check of everything together, issue by issue: `final-report.md`.
 - Next: see TODO.md.

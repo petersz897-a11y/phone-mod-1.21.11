@@ -40,7 +40,7 @@ public final class ServersApp extends PhoneApp {
         MinecraftClient mc = MinecraftClient.getInstance();
         ServerInfo current = mc.getCurrentServerEntry();
         String now = mc.isInSingleplayer() ? "Playing singleplayer" : current != null ? "Connected to " + current.address : "Not in a world";
-        ui.muted(ui.trim(now, body.w() - 16), body.x() + 10, body.y());
+        ui.fit(now, body.x() + 10, body.y(), body.w() - 16, ui.theme.muted());
         Rect list = new Rect(body.x(), body.y() + 14, body.w(), body.h() - 28);
         if (servers.isEmpty()) { AppHeader.empty(ui, list, "No saved servers", "Add servers in Multiplayer and they appear here."); }
         ui.setClip(list);
@@ -56,7 +56,7 @@ public final class ServersApp extends PhoneApp {
         }
         scroll.measure(servers.size() * 31, list.h());
         ui.setClip(a);
-        ui.muted(ui.trim(status != null ? status : "Click a server to copy its address.", a.w() - 16), a.x() + 8, a.bottom() - 11);
+        ui.fit(status != null ? status : "Click a server to copy its address.", a.x() + 8, a.bottom() - 11, a.w() - 16, ui.theme.muted());
     }
 
     @Override public boolean mouseScrolled(double x, double y, double amount) { scroll.scroll(amount); return true; }

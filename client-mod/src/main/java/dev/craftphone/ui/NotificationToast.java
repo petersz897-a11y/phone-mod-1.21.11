@@ -24,7 +24,7 @@ public final class NotificationToast implements HudElement {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.currentScreen instanceof PhoneScreen || mc.options.hudHidden) return;
         Theme t = os.theme();
-        var font = mc.textRenderer;
+        var font = PhoneFont.get();
         int w = 150, h = 28;
         int x = ctx.getScaledWindowWidth() - w - 6;
         float in = Math.min(1f, age / 150f), out = Math.min(1f, (SHOW_MS - age) / 250f);
@@ -34,8 +34,8 @@ public final class NotificationToast implements HudElement {
         String title = (app == null ? "" : app.name() + " - ") + n.title();
         dev.craftphone.record.RecordingRegions.mark(dev.craftphone.record.RecordingRegions.Kind.NOTIFICATION, new Rect(x, y, w, h));
         String body = os.settings().privatePreviews || os.hasPin() || dev.craftphone.record.RecordingRegions.hideMessages() ? "Open your phone to view" : n.body();
-        ctx.drawText(font, font.trimToWidth(title, w - 12), x + 6, y + 5, t.text(), false);
-        ctx.drawText(font, font.trimToWidth(body, w - 12), x + 6, y + 16, t.muted(), false);
+        ctx.drawText(font, Ui.trim(font, title, w - 12), x + 6, y + 5, t.text(), false);
+        ctx.drawText(font, Ui.trim(font, body, w - 12), x + 6, y + 16, t.muted(), false);
         ctx.fill(x + 6, y + h - 2, x + 6 + Math.round((w - 12) * (1f - age / (float) SHOW_MS)), y + h - 1, t.accent());
     }
 }

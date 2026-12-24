@@ -105,7 +105,8 @@ public final class CallConsent {
             else ui.button(new Rect(r.x() + 4, r.y() + 15, r.w() - 8, 12), "Stop recording", RecordingStudio::stop);
         } else if (c.askMe()) {
             Gfx.round(ui.ctx, r, 6, 0xF0202630);
-            ui.text(ui.trim(name(c.requester()) + " wants to record this call", r.w() - 8), r.x() + 4, r.y() + 3, 0xFFFFFFFF);
+            String asks = " wants to record"; // a long name is shortened, never the question
+            ui.text(ui.trim(name(c.requester()), r.w() - 8 - ui.font.getWidth(asks)) + asks, r.x() + 4, r.y() + 3, 0xFFFFFFFF);
             int half = (r.w() - 12) / 2;
             ui.button(new Rect(r.x() + 4, r.y() + 15, half, 12), "Allow", true, () -> send("consent"));
             ui.button(new Rect(r.x() + 8 + half, r.y() + 15, half, 12), "Decline", () -> send("decline"));

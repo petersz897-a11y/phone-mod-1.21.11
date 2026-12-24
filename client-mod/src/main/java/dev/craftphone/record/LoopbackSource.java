@@ -14,7 +14,7 @@ import java.util.function.BooleanSupplier;
  */
 final class LoopbackSource implements AudioSources.Source {
     static final String GAME = "Game audio (this game only)", EVERYTHING = "Everything you hear";
-    private static final int LAG_MS = 15;              // Windows hands over 10 ms packets about 0.2 ms after they end
+    static final int LAG_MS = 15;                      // Windows hands over 10 ms packets about 0.2 ms after they end
     private static final long QUIET_AFTER = 500_000_000L; // the last words are still in the buffers when a call ends
 
     private final AudioTimeline left = new AudioTimeline(LAG_MS), right = new AudioTimeline(LAG_MS);

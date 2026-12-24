@@ -85,7 +85,7 @@ public final class WaypointsApp extends PhoneApp {
         }
         scroll.measure(pts.size() * 31, list.h());
         ui.setClip(a);
-        if (status != null) ui.muted(ui.trim(status, w), x, a.bottom() - 11);
+        if (status != null) ui.fit(status, x, a.bottom() - 11, w, ui.theme.muted());
     }
 
     static String compass(double dx, double dz) {

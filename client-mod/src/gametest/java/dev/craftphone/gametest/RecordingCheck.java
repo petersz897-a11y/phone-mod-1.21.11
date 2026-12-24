@@ -215,7 +215,7 @@ final class RecordingCheck {
         play(3000);
         Path phone = stop(r);
         info = streams(phone);
-        check.accept(info.contains("width=540") && info.contains("height=1140"), "phone-window recording is exactly the 540x1140 phone screen");
+        check.accept(info.contains("width=576") && info.contains("height=1216"), "phone-window recording is exactly the 576x1216 phone screen");
 
         ctx.runOnClient(c -> RecordingRegions.setCallRect(new Rect(0, 14, LiveScreen.W, LiveScreen.H - 30), RecordingRegions.Surface.LIVE_SCREEN));
         settings(s -> { s.mode = "CALL"; s.preset = "NATIVE"; s.encoder = "h264_nvenc"; });
@@ -224,7 +224,7 @@ final class RecordingCheck {
         Path call = stop(r);
         ctx.runOnClient(c -> RecordingRegions.setCallRect(null, RecordingRegions.Surface.WINDOW));
         info = streams(call);
-        check.accept(info.contains("width=540") && info.contains("height=1050"), "call-region recording is the requested 180x350 area at 3x (540x1050)");
+        check.accept(info.contains("width=576") && info.contains("height=1096"), "call-region recording is the requested 144x274 area at 4x (576x1096)");
         ctx.getInput().pressKey(HeldPhoneController.get().holdKey());
         ctx.waitTicks(20);
 
@@ -239,7 +239,7 @@ final class RecordingCheck {
         check.accept(crashed.state() == Recorder.State.FAILED, "killing FFmpeg stops the recording (" + crashed.error() + ")");
         long frames = MediaProbe.decodeFrames(ff, crashed.mkv());
         log.accept("CRASH killed FFmpeg (pid " + pid + ") after 3 s: MKV still decodes " + frames + " frames");
-        check.accept(frames >= 30, "the MKV written before the kill is decodable");
+        check.accept(frames >= 45, "at most about half of the first three seconds is lost (the encoder and the last block)");
         int recovered = RecordingLibrary.recover(dir, ff);
         check.accept(recovered == 1, "next start recovers it as \"(recovered)\"");
         check.accept(RecordingLibrary.list(dir).stream().anyMatch(RecordingLibrary.Item::recovered), "library lists the recovered recording");

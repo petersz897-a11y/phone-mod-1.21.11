@@ -7,8 +7,11 @@ import java.util.Set;
 public final class LiveScreenPolicy {
     private LiveScreenPolicy() {}
 
-    /** Display size in GUI units; the texture is this times the quality scale. */
-    public static final int W = 180, H = 380;
+    /**
+     * Display size in GUI units; the texture is this times the quality scale. Few units on a big phone means large text:
+     * the same layout as the flat phone, readable in the hand.
+     */
+    public static final int W = 144, H = 304;
     public static final List<Integer> RATES = List.of(10, 15, 30, 60);
     public static final List<String> QUALITIES = List.of("Low", "Medium", "High");
 
@@ -49,10 +52,30 @@ public final class LiveScreenPolicy {
     }
 
     /** Texture pixels per GUI unit for a quality preset (0 low, 1 medium, 2 high). */
-    public static int scale(int quality) { return Math.max(1, Math.min(3, quality + 1)); }
+    public static int scale(int quality) { return Math.max(2, Math.min(4, quality + 2)); }
 
     /**
-     * Nanoseconds between texture refreshes. Full rate (every frame) during calls; with the adaptive performance mode
+     * Raised phone: {height, centre} as fractions of the view, measured from the bottom. As tall as fits between the
+     * hotbar (hudPx pixels with hearts) and the top edge, so neither covers the other.
+     */
+    public static float[] raisedFrame(float hudPx, float viewPx) {
+        float bottom = Math.min(0.3f, hudPx / viewPx + 0.01f), height = Math.min(0.86f, 0.985f - bottom);
+        return new float[]{height, Math.max(0.5f, bottom + height / 2)};
+    }
+
+    /**
+     * Where chat goes while the phone is in view: {x offset, scale} in GUI units. Beside a phone in the left hand,
+     * otherwise left of it; smaller when it would not fit. Follows the take-out (raise) and open animations, 0..1.
+     */
+    public static float[] chatBeside(float phoneLeft, float phoneRight, float viewW, float chatW, boolean leftHand, float raise, float open) {
+        float gap = 6, min = 0.35f;
+        float fitLeft = Math.max(min, Math.min(1, (phoneLeft - gap) / chatW)), fitRight = Math.max(min, Math.min(1, (viewW - phoneRight - gap) / chatW));
+        float x = leftHand ? (phoneRight + gap) * (1 - open) : 0, scale = leftHand ? fitRight + (fitLeft - fitRight) * open : fitLeft;
+        return new float[]{x * raise, 1 + (scale - 1) * raise};
+    }
+
+    /**
+     * Nanoseconds between texture refreshes. Full rate (every frame) during calls and while something on the screen moves; with the adaptive performance mode
      * the rate halves below 40 FPS and quarters below 25 FPS, never under 5 Hz.
      */
     public static long intervalNanos(int fps, boolean adaptive, double frameMs, boolean fullRate) {

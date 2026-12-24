@@ -158,7 +158,8 @@ public final class CallManager {
                 return;
             }
             if (e != null) { state = State.IDLE; lastError = BackendClient.message(e); return; }
-            update(r.getAsJsonObject());
+            // Already told by an event, which is at least as new: this answer would put an answered call back to "calling".
+            if (r.getAsJsonObject().get("id").getAsLong() != callId()) update(r.getAsJsonObject());
         });
     }
 

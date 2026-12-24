@@ -28,9 +28,10 @@ public final class CallScreen {
         ui.centered(sub, s.cx(), s.y() + 52, Theme.alpha(fg, 0xB0));
         boolean ringing = cm.state() == CallManager.State.INCOMING;
         if (!ringing) // which single path carries the audio
-            ui.centered(ui.trim("Audio: " + dev.craftphone.svc.SvcDiagnostics.routeLabel(cm), s.w() - 16), s.cx(), s.y() + 62, Theme.alpha(fg, 0x80));
+            ui.fit("Audio: " + dev.craftphone.svc.SvcDiagnostics.routeLabel(cm), new Rect(s.x() + 6, s.y() + 62, s.w() - 12, 8), Theme.alpha(fg, 0x80));
         String echo = cm.engine() == null ? null : cm.engine().echoStatus();
-        if (echo != null) ui.centered(ui.trim("Echo: " + echo, s.w() - 16), s.cx(), s.y() + 72, Theme.alpha(fg, 0x80));
+        if (echo != null) ui.fit("Echo: " + echo.split(", (all|call) sound")[0], /* the whole line is in Settings > Calls & audio */
+                 new Rect(s.x() + 6, s.y() + 72, s.w() - 12, 8), Theme.alpha(fg, 0x80));
 
 
         // Participants with speaking and mute indicators.
@@ -39,17 +40,18 @@ public final class CallScreen {
         if (call != null) {
             AudioEngine e = cm.engine();
             long me = os.backend().myId();
+            int step = s.h() < 240 ? 18 : 21; // small flat phone: two rows end above the microphone pill
             for (JsonElement pe : call.getAsJsonArray("participants")) {
                 JsonObject p = pe.getAsJsonObject(), u = p.getAsJsonObject("user");
                 long id = u.get("id").getAsLong();
                 boolean muted = p.get("muted").getAsBoolean();
                 float level = e == null ? 0 : id == me ? (e.transmitting() ? e.micLevel() : 0) : e.speakerLevel(id);
-                Rect r = new Rect(s.x() + 14, y, s.w() - 28, 18);
+                Rect r = new Rect(s.x() + 14, y, s.w() - 28, step - 3);
                 Gfx.round(ui.ctx, r, 6, Theme.alpha(0xFFFFFFFF, 0x14));
                 Gfx.circle(ui.ctx, r.x() + 9, r.cy(), 3 + Math.round(level * 3), level > 0.05f ? t.success() : Theme.alpha(fg, 0x50));
-                ui.text(id == me ? "You" : ui.trim(u.get("displayName").getAsString(), r.w() - 50), r.x() + 18, r.y() + 5, fg);
-                if (muted) ui.right("muted", r.right() - 6, r.y() + 5, t.danger());
-                y += 21;
+                ui.text(id == me ? "You" : ui.trim(u.get("displayName").getAsString(), r.w() - 50), r.x() + 18, r.cy() - 4, fg);
+                if (muted) ui.right("muted", r.right() - 6, r.cy() - 4, t.danger());
+                y += step;
                 if (y > s.cy() + 30) break;
             }
         }

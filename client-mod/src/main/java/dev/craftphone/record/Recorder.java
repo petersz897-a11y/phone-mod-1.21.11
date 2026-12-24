@@ -246,13 +246,15 @@ public final class Recorder {
             short[] scratch = new short[max * 2], pcm = new short[max * 2];
             int[] acc = new int[max * 2];
             byte[] bytes = new byte[max * 4];
-            long written = 0;
+            long written = 0, behind = LoopbackSource.LAG_MS * 1_000_000L; // game sound arrives this late: written later, it is in its place
             while (true) {
-                long until = endNanos >= 0 ? endNanos : clock.nanos();
+                boolean ending = endNanos >= 0;
+                if (ending && behind > 0) { Thread.sleep(LoopbackSource.LAG_MS); behind = 0; } // the last sounds are still arriving
+                long until = ending ? endNanos : clock.nanos() - behind;
                 long due = until * AudioSources.RATE / 1_000_000_000L;
                 int n = (int) Math.min(max, due - written);
                 if (n <= 0) {
-                    if (endNanos >= 0) break;
+                    if (ending) break;
                     Thread.sleep(10);
                     continue;
                 }
@@ -324,16 +326,17 @@ public final class Recorder {
         int exit = ffmpeg.isAlive() ? -1 : ffmpeg.exitValue();
         if (state == State.FAILED) { done(); return; }
         if (exit != 0) error = "FFmpeg exited with " + exit + ": " + lastLog();
-        result = mkv;
+        Path file = mkv; // result() names it once it is final: the MKV disappears after a conversion
         if (exit == 0 && s.mp4()) {
             Path mp4 = s.folder().resolve(s.baseName() + ".mp4");
             try {
                 Ffmpeg.Result r = Ffmpeg.run(RecordingPlan.remuxArgs(s.ffmpeg(), mkv.toString(), mp4.toString()), 300);
-                if (r.ok() && Files.size(mp4) > 0) { Files.delete(mkv); result = mp4; }
+                if (r.ok() && Files.size(mp4) > 0) { Files.delete(mkv); file = mp4; }
                 else { error = "MP4 conversion failed; kept the MKV. " + r.out().strip(); Files.deleteIfExists(mp4); }
             } catch (IOException e) { error = "MP4 conversion failed; kept the MKV. " + e.getMessage(); }
         }
         try { Files.deleteIfExists(marker); } catch (IOException ignored) { }
+        result = file;
         state = exit == 0 ? State.DONE : State.FAILED;
         LOG.info("[CraftPhone] Recording finished: {} ({} frames, {} repeated, {} dropped, {} audio frames){}", result.getFileName(), pacer.written,
                 pacer.duplicated, pacer.dropped + dropQueue, audioFrames, error == null ? "" : " - " + error);

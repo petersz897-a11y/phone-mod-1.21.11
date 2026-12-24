@@ -33,8 +33,9 @@ public final class RecordingIndicator implements HudElement {
         } else if (CallConsent.callRecorded()) {
             text = "This call is being recorded by " + CallConsent.name(CallConsent.state().requester());
         } else return;
-        var font = MinecraftClient.getInstance().textRenderer;
-        int w = font.getWidth(text) + 18, x = (ctx.getScaledWindowWidth() - w) / 2, y = 4;
+        var font = dev.craftphone.ui.PhoneFont.get();
+        boolean phoneRaised = MinecraftClient.getInstance().currentScreen instanceof dev.craftphone.ui.PhoneScreen; // it reaches the top centre
+        int w = font.getWidth(text) + 18, x = phoneRaised ? 4 : (ctx.getScaledWindowWidth() - w) / 2, y = 4;
         Gfx.round(ctx, x, y, w, 13, 6, 0xD0101418);
         boolean blink = r == null || r.state() != Recorder.State.PAUSED || (System.currentTimeMillis() / 500) % 2 == 0;
         if (blink) Gfx.circle(ctx, x + 7, y + 6, 3, 0xFFFF3B30);

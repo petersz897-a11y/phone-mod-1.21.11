@@ -6,6 +6,8 @@
     "ArmedEntityRenderStateMixin",
     "BipedEntityModelMixin",
     "GameRendererMixin",
+    "GlyphAtlasTextureMixin",
+    "GlyphGuiElementRenderStateMixin",
     "GuiRendererMixin",
     "HeldItemRendererMixin",
     "MinecraftClientMixin",
@@ -14,7 +16,8 @@
     "RecordingFrameMixin",
     "SoundManagerAccessor",
     "SoundSystemAccessor",
-    "SoundSystemMixin"
+    "SoundSystemMixin",
+    "TextRendererAccessor"
   ],
   "injectors": { "defaultRequire": 1 }
 }

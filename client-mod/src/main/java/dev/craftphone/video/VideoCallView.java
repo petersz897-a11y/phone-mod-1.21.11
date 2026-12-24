@@ -1,5 +1,7 @@
 package dev.craftphone.video;
 
+import net.minecraft.text.StringVisitable;
+import net.minecraft.text.Style;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.craftphone.os.PhoneOS;
@@ -64,7 +66,7 @@ public final class VideoCallView {
             // Ringing: our own camera full-size while we wait.
             drawSelf(ui, area, v, settings, shown, meMuted);
             lastVideoRect = area;
-            label(ui, area.x() + 6, area.y() + 36, cm.state() == CallManager.State.OUTGOING ? "Calling " + title(call, me) + "..." : "Waiting for others...", 0xFFFFFFFF);
+            label(ui, area.x() + 6, area.y() + 52, cm.state() == CallManager.State.OUTGOING ? "Calling " + title(call, me) + "..." : "Waiting for others...", 0xFFFFFFFF);
         } else if (pinned == null && others.size() >= 2) {
             // Group grid: everyone the same size.
             int n = others.size(), cols = 2, rows = (n + 1) / 2, gap = 2;
@@ -93,10 +95,10 @@ public final class VideoCallView {
             drawSelf(ui, pip, v, settings, shown, meMuted);
         }
         VideoTexture.retainOnly(shown);
-        topBar(ui, area, cm, v, stats, others, me);
+        int barBottom = topBar(ui, area, cm, v, stats, others, me);
         String err = VideoCalls.get().error() != null ? VideoCalls.get().error() : v != null ? v.message() : null;
         if (err != null) {
-            Rect b = new Rect(area.x() + 4, area.y() + 35, area.w() - 8, ui.wrappedHeight(err, area.w() - 14) + 6);
+            Rect b = new Rect(area.x() + 4, barBottom + 2, area.w() - 8, ui.wrappedHeight(err, area.w() - 14) + 6);
             Gfx.round(ui.ctx, b, 4, 0xD0301010);
             ui.wrapped(err, b.x() + 3, b.y() + 3, b.w() - 6, 0xFFFFB0A8);
         }
@@ -108,7 +110,7 @@ public final class VideoCallView {
     private static void ctxFill(Ui ui, Rect r, int c) { ui.ctx.fill(r.x(), r.y(), r.right(), r.bottom(), c); }
 
     private static void drawSelf(Ui ui, Rect r, VideoCall v, Settings s, Set<VideoFeed> shown, boolean muted) {
-        dev.craftphone.record.RecordingRegions.mark(dev.craftphone.record.RecordingRegions.Kind.SELF_VIEW, r);
+        dev.craftphone.record.RecordingRegions.mark(dev.craftphone.record.RecordingRegions.Kind.SELF_VIEW, r.transformed(ui.ctx.getMatrices())); // where it is drawn, also mid-animation
         ctxFill(ui, r, 0xFF15191F);
         if (v == null || !v.cameraOn()) {
             placeholder(ui, r, "You", v == null ? "Starting video..." : "Camera off");
@@ -176,7 +178,8 @@ public final class VideoCallView {
         ui.text(text, x, y, color);
     }
 
-    private static void topBar(Ui ui, Rect area, CallManager cm, VideoCall v, Map<Long, VideoTransport.LinkStats> stats, List<Person> others, long me) {
+    /** Returns the y below it. */
+    private static int topBar(Ui ui, Rect area, CallManager cm, VideoCall v, Map<Long, VideoTransport.LinkStats> stats, List<Person> others, long me) {
         ui.ctx.fill(area.x(), area.y(), area.right(), area.y() + 24, 0x80000000);
         String dur = cm.state() == CallManager.State.IN_CALL ? duration(System.currentTimeMillis() - cm.joinedAt()) : "";
         int tx = fullView ? area.x() + 4 : area.x() + HIDE_W; // clear of the phone's "Hide" button
@@ -186,15 +189,19 @@ public final class VideoCallView {
         for (VideoTransport.LinkStats st : stats.values()) if (worst == null || score(st) < score(worst)) worst = st;
         String net = worst == null ? (v == null ? "video starting" : "connecting") : quality(worst);
         int dot = worst == null ? 0xFF8E8E93 : score(worst) >= 2 ? 0xFF30D158 : score(worst) == 1 ? 0xFFFFD60A : 0xFFFF453A;
-        Gfx.circle(ui.ctx, area.x() + 7, area.y() + 16, 2, dot);
+        Gfx.circle(ui.ctx, area.x() + 7, area.y() + 18, 2, dot);
         String res = "";
         Person main = others.stream().filter(p -> pinned != null && p.id() == pinned).findFirst().orElse(others.isEmpty() ? null : others.get(0));
         VideoTransport.LinkStats ms = main == null ? null : stats.get(main.id());
         if (ms != null && ms.recvWidth() > 0) res = "  " + ms.recvWidth() + "x" + ms.recvHeight() + "@" + Math.round(ms.recvFps()) + " " + nz(ms.recvCodec());
-        ui.scaled(ui.trim(net + res, (int) ((area.w() - 14) / 0.75f)), area.x() + 12, area.y() + 13, 0.75f, 0xFFD0D6E0);
-        ui.ctx.fill(area.x(), area.y() + 24, area.right(), area.y() + 33, 0x80000000);
+        ui.scaled(ui.trim(net + res, (int) ((area.w() - 14) / 0.75f)), area.x() + 12, area.y() + 15, 0.75f, 0xFFD0D6E0);
         String protection = (cm.audioRoute() == AudioRoute.SVC_GROUP ? "Video encrypted. " : "") + cm.protection();
-        ui.scaled(ui.trim(protection, (int) ((area.w() - 14) / 0.75f)), area.x() + 12, area.y() + 25, 0.75f, cm.endToEnd() ? 0xFF8CE99A : 0xFFFF8A80);
+        // Wrapped, never shortened: it may say that a safety number changed.
+        List<String> lines = ui.font.getTextHandler().wrapLines(protection, (int) ((area.w() - 14) / 0.75f), Style.EMPTY).stream().map(StringVisitable::getString).toList();
+        int bottom = area.y() + 25 + lines.size() * 8;
+        ui.ctx.fill(area.x(), area.y() + 24, area.right(), bottom, 0x80000000);
+        for (int i = 0; i < lines.size(); i++) ui.scaled(lines.get(i), area.x() + 12, area.y() + 25 + i * 8, 0.75f, cm.endToEnd() ? 0xFF8CE99A : 0xFFFF8A80);
+        return bottom;
     }
 
     /** 2 good, 1 fair, 0 poor. */
