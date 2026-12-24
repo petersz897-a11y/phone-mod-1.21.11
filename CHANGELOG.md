@@ -1,8 +1,30 @@
 # Changelog
 
-## Unreleased
-- End-to-end encryption for messages, calls and video, with safety numbers. Migration V5. Older clients can neither read nor write in encrypted chats.
-- "Hide message text" while recording now also covers the chat list, quoted replies, notification lists and the lock screen.
+## 0.5.0 - 2026-12-24
+**New**
+- Video calls for up to 4 people: full screen, small overlay while you play, camera choice and test, adaptive quality, statistics. Keys: N mute, B camera, hold J to hang up.
+- Simple Voice Chat: when everybody in a call is on the same server with Simple Voice Chat and CraftPhone, the call's sound moves into a private group. Otherwise it stays on CraftPhone's own sound.
+- Recording Studio: Minecraft, phone or video call up to 4K at 60 fps, with sound, pause, library and crash recovery (needs FFmpeg). Recording a call needs everybody's OK. F9 starts and stops, a red mark is always shown.
+- Game sound in recordings without extra drivers: this game only, or everything you hear.
+- In-phone browser with tabs, bookmarks, history, private mode and full screen (Windows; Chromium is downloaded once after you agree). YouTube, Twitch, TikTok, Google and Discord open in it.
+- End-to-end encryption for messages, calls and video, with safety numbers. Migration V5. Older versions can neither read nor write in encrypted chats.
+- The held phone is a rounded 3D model that shows the real, live phone screen, bigger and with sharper text and smooth animations.
+- Home screen: fits every window size; drag and drop, folders, dock and a clock widget.
+- Notes: a real editor with cursor, selection, scrolling, undo and saved drafts.
+- Game sounds get quieter during calls (adjustable per category; your own volume settings are never changed).
+
+**Better**
+- Echo cancellation, noise suppression and automatic volume from WebRTC, each with a switch. The reference is everything the PC plays, so game and other sounds are removed too. The built-in canceller stays as fallback.
+- Push-to-talk works with the phone or any other screen open, as hold or toggle.
+- Calls survive a lost connection and, when the backend uses Redis, also a backend restart. Several backends can share calls, presence and rate limits through Redis.
+- The sign-in token is kept in the Windows Credential Manager (macOS Keychain and Linux secret-tool are written but untested), not in a file.
+- Groups nobody is in any more are removed. Migration V4.
+
+**Fixed**
+- The phone no longer takes up a hotbar slot or hides your item: it is held in the off hand.
+- With Simple Voice Chat, CraftPhone's keys no longer collide with its keys (K open, U take out, Y mute), and push-to-talk is respected in its groups.
+- "Hide message text" while recording also covers the chat list, quoted replies, notification lists and the lock screen.
+- The question whether a call may be recorded is always readable in full, also with a long name.
 
 ## 0.4.0 - 2026-12-16
 - Physical phone: a 3D phone in your hand in first and third person, with a live screen (lock, home, apps, calls, always-on clock, notification glow) and animations for taking out, opening, closing, putting away, unlocking and screen off.

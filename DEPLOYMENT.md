@@ -2,11 +2,20 @@
 
 ## The mod (players)
 1. Install Fabric Loader (0.17 or newer) for Minecraft **1.21.11** and Java 21.
-2. Put `dist/CraftPhone-0.1.0-1.21.11.jar` and Fabric API (1.21.11 build) in `.minecraft/mods`.
-3. Launch. Press **P**. The first unlock needs no PIN; set one in Settings > Lock & privacy.
+2. Put `dist/CraftPhone-0.5.0-1.21.11.jar` and Fabric API (1.21.11 build) in `.minecraft/mods`.
+3. Launch. Press **M** (**K** with Simple Voice Chat). The first unlock needs no PIN; set one in Settings > Lock & privacy.
 4. For friends and chat: Settings > Account server, enter your server's address (e.g. `https://phone.example.com`), then Account > Create account.
 
 The mod works on any server (it is client-only) and in singleplayer. It does not need the backend for local apps.
+
+Everybody who writes to each other needs version 0.5.0 or newer: messages are end-to-end encrypted. Updating keeps accounts, settings and old messages.
+
+### Optional extras
+| For | You need |
+|---|---|
+| Recording Studio | FFmpeg: `winget install -e --id Gyan.FFmpeg`, then restart the game. It is not bundled, for licence reasons. |
+| In-phone browser | Windows x64. The phone asks before it downloads Chromium once (171 MB, checked against a fixed checksum). Without it, pages open in your normal browser. |
+| Calls inside Simple Voice Chat | Simple Voice Chat 2.6 for 1.21.11 on the server and on every player's PC, and the CraftPhone jar on the server too. |
 
 ## The backend, quickest way (one computer, testing)
 ```powershell
@@ -21,19 +30,35 @@ copy .env.example .env
 notepad .env
 docker compose up -d --build
 ```
-Set a long random `POSTGRES_PASSWORD` in `.env`. Health check: `http://localhost:8080/actuator/health`.
-**Status: written but not run on the build machine (Docker isn't installed there).** The migration itself is verified against PostgreSQL 17.12 by the backend test suite.
+Set a long random `POSTGRES_PASSWORD` and `REDIS_PASSWORD` in `.env` (letters and digits only for Redis). Health check: `http://localhost:8080/actuator/health/readiness`; it is "UP" only when the database and Redis answer.
+
+A second backend for more load or for updates without a break: `docker compose --profile replicas up -d --build` (port `BACKEND2_PORT`, 8081 by default). Both share calls, presence and rate limits through Redis; no sticky sessions are needed.
+
+**Status: written but not run on the build machine (Docker isn't installed there).** The migrations are verified against PostgreSQL 17 by the backend test suite; Redis mode against a Java stand-in for Redis.
 
 Without Docker, point the jar at any PostgreSQL 14+:
 ```powershell
 $env:CRAFTPHONE_DB_URL = "jdbc:postgresql://localhost:5432/craftphone"
 $env:CRAFTPHONE_DB_USER = "craftphone"
 $env:CRAFTPHONE_DB_PASSWORD = "your-password"
+$env:CRAFTPHONE_REDIS_URL = "redis://:password@localhost:6379"   # only for several backends
 java -jar dist\craftphone-backend.jar
 ```
 
+## Settings
+| Variable | Meaning |
+|---|---|
+| `PORT` | Port, 8080 by default |
+| `CRAFTPHONE_DB_URL`, `_USER`, `_PASSWORD` | PostgreSQL; unset means the H2 file |
+| `CRAFTPHONE_REDIS_URL` | Shared state for several backends; unset means one backend with its state in memory, and calls end when it restarts. With Redis they go on. |
+| `CRAFTPHONE_VIDEO_MAX_PARTICIPANTS` | People in a video call, 4 by default |
+| `CRAFTPHONE_STUN_URLS` | Google's and Cloudflare's public STUN servers by default. They see the players' IP addresses; set your own if you don't want that. |
+| `CRAFTPHONE_TURN_URLS`, `CRAFTPHONE_TURN_SECRET` | Your own TURN server (coturn with `use-auth-secret`), for players whose networks don't allow direct video |
+
+Updating: stop the old jar, back up the database, start the new jar. It upgrades the database by itself. Going back to an older version needs the backup.
+
 ## Going public
-Put a TLS reverse proxy in front (it must pass WebSocket upgrades on `/ws`), e.g. Caddy:
+Put a TLS reverse proxy in front (it must pass WebSocket upgrades on `/ws` and `/voice`), e.g. Caddy:
 ```
 phone.example.com {
     reverse_proxy localhost:8080

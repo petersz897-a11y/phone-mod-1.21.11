@@ -28,6 +28,9 @@ All events: `{"type": "...", "data": {...}}`.
 | `call.incoming` | Call | someone started a call in a conversation you belong to |
 | `call.updated` | Call | someone joined, left, declined or (un)muted |
 | `call.ended` | `{callId, conversationId, reason}` | reason: ended, missed, declined, cancelled |
+| `rtc.signal` | `{callId, from, kind, payload}` | WebRTC signal from another participant of a video call (sent with `POST /api/v1/calls/{id}/signal`); `payload` is sealed with the chat's keys, `from` is set by the server |
+| `call.recording.request`, `.consent`, `.decline`, `.started`, `.stopped`, `.withdrawn` | `{callId, userId, participants, reason?}` | somebody in your call asks to record it, answers, starts or stops. `userId` is -1 when the server stopped it (`reason`: participant_joined, requester_left) |
+| `call.recording.error` | `{callId, reason}` | your last `call.recording.*` frame was refused: unknown_event, not_in_call, no_request, already_recording, consent_missing, nobody_to_ask, not_recording, nothing_to_withdraw, busy |
 | `e2ee.changed` | `{conversationId}` | members joined or left, or a device changed the group keys: fetch the log, and remove devices that are gone |
 | `pong` | - | reply to ping |
 
@@ -43,6 +46,7 @@ Messages with `encrypted: true` have an empty `body`; fetch the ciphertext from 
 | `auth` | `token` | must be first |
 | `typing` | `conversationId` | relayed to other members if you are a member; rate it at most every 3 s |
 | `ping` | - | server answers `pong` |
+| `call.recording.request`, `.consent`, `.decline`, `.started`, `.stopped`, `.withdrawn` | `callId` | consent for recording a call; only for users who joined it. `started` is refused until every other participant consented |
 
 Frames over 4 KB close the connection (1009).
 

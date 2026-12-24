@@ -6,11 +6,16 @@
 - **Transport**: the backend speaks plain HTTP/WS; run it behind a TLS reverse proxy (Caddy/nginx/Traefik) for anything beyond localhost. The phone warns when a non-local server address uses `http://`. WebSocket tokens go in the first frame, never in URLs.
 - **Authorisation**: every rule is checked server-side: friendship for direct chats and gifts, membership for reading/sending, blocks in both directions, admin role for group management, sender ownership for edits/deletes, inventory count for gifts.
 - **Integrity**: message order from a locked per-conversation sequence; idempotency keys on messages and gift transfers; inventory can't go negative (`count > 0` guard + CHECK constraint).
-- **Abuse limits**: per-IP and per-username login limits, per-user message/gift/friend-request/report limits (in-memory; per instance).
+- **Abuse limits**: per-IP and per-username login limits, per-user message, gift, friend-request, report, call-signal and key limits. Shared between backends through Redis; while Redis is unreachable each backend counts for itself.
 - **Errors**: one JSON envelope; internal exceptions are logged and returned as a generic message.
+- **Sign-in token**: in the Windows Credential Manager (macOS Keychain and Linux Secret Service are written, tested only with a stand-in). Without a store the token is kept only until the game closes.
 - **Local data**: settings, notes, waypoints, bookmarks in `config/craftphone/`. PIN stored as PBKDF2-SHA256 (120k iterations, random salt). Encryption keys and message history in `config/craftphone/e2ee/` are AES-256-GCM encrypted; the key is only in the operating system's credential store.
 - **Calls**: the audio socket requires a valid access token and an answered call; muted users' audio is dropped by the server; packets are size- and rate-limited; nothing is recorded or stored by the server, which relays encrypted audio it cannot decode. Microphone use is shown by a red dot in the in-game indicator.
 - **Messages and calls**: end-to-end encrypted with MLS (RFC 9420, Bouncy Castle) and SFrame (RFC 9605). The server stores public keys and ciphertext, and refuses plain text in encrypted chats. Safety numbers show whether somebody sits in between. Not covered: metadata, older messages, call audio in a Simple Voice Chat group.
+- **Video**: goes directly between the players over DTLS-SRTP; the fingerprints are sealed and signed with the chat's keys, so the server can't sit in between. Players in a video call can see each other's IP addresses unless both use a TURN server.
+- **Recording**: only on the player's own PC, always with a visible red mark (except when F1 hides all overlays). Recording during a call needs everybody's consent, whatever is recorded; it stops when somebody withdraws it, joins, or the connection drops. A modified client can't be prevented from recording.
+- **In-phone browser**: its own process with Windows' low integrity level, so a hacked page can't change your files, but it could still read them. Chromium's own sandbox is off because the library doesn't support it. The download is checked against a fixed SHA-256 checksum. Only web addresses are opened; access to local files, microphone, camera and location is refused; certificate errors can't be skipped; downloads ask first and are marked as coming from the internet.
+- **FFmpeg**: started with a list of arguments, never through a shell; device names are checked.
 - **Links**: only `http(s)` and an allow-listed `discord:` scheme can be opened; typed text can't launch local files or programs.
 - **Minecraft linking**: the backend hands out a one-off random server id (2-minute expiry); the game announces it to Mojang's session server using its own login, exactly like joining a server; the backend then asks Mojang `hasJoined`. CraftPhone never receives a password, Microsoft token or Minecraft access token, and stores only the confirmed UUID and name. Typed-in names are never shown as verified. A newer proof moves the link.
 - **Discovery and presence**: every list (search, suggestions, online, recently met) applies blocks and each user's `discoverable` setting; status, activity and server follow `show_status`, `show_activity` and `share_server`; "invisible" always looks offline. "In Minecraft" only comes from the user's own client. The server address is not even sent unless the user shares it.
@@ -18,10 +23,11 @@
 - **Server companion**: relays only a held/screen-on flag per player, to players on the same server.
 
 ## Known gaps (fix before a public launch)
-- The refresh token is stored in a JSON file (`config/craftphone/data/account.json`) readable by the Windows user account. Planned: Windows Credential Manager.
 - Messages from before the encryption and the metadata of all messages (who, when, how long) are stored in plain text on the server; database backups must be encrypted. New messages and calls are end-to-end encrypted, with the limits in `reports/e2ee.md` (trust on first use, metadata, young MLS library without an audit).
 - The server's log of encryption key changes is never trimmed. An account can cause up to 600 changes an hour, so add a cleanup before a public launch.
-- Rate limits are per backend instance (use Redis for several replicas).
+- Encrypted history and keys stay on the PC after signing out, and there is no button to remove them.
+- The encryption was reviewed in four rounds by a second AI agent, not by a professional auditor.
+- The bundled WebRTC library contains FFmpeg code (LGPL) and H.264. Get a licence review before distributing publicly.
 - No password-reset email (needs an email provider); account recovery is not available yet.
 - No moderator UI; reports are stored in the `reports` table only.
 - Privacy policy, terms and a jurisdiction-specific legal review are required before public release.

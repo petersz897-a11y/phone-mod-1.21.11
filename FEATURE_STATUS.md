@@ -1,4 +1,4 @@
-# Feature status (2026-12-16)
+# Feature status (0.5.0, 2026-12-24)
 
 Labels: **Tested** = complete and tested; **Implemented** = built, not fully tested; **Partial**; **Blocked** (external requirement); **Planned**; **Unsupported**.
 
@@ -12,41 +12,41 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | PIN lock (PBKDF2, never stored in plain text), wrong-PIN delay after 5 tries | Tested (lockout delay not tested) | game test |
 | Sleep timeout auto-lock | Implemented | |
 | Home: clock widget, search, paged grid, dock, unread badges | Tested (render) | game test screenshots |
-| Rearrange apps / dock (right-click an icon) | Implemented | |
+| Drag-and-drop icons, folders, dock, clock widget; list of all apps | Tested | game test with a real mouse, 15 window sizes |
 | App switcher (recents, close, close all) | Tested | game test |
 | Notification shade, notification centre, per-app mute, DND, sound | Implemented (posting tested) | game test |
 | In-game notification toast while phone is closed | Tested | game test screenshot |
 | 10 themes + accent override + phone size + reduced motion | Tested (3 themes rendered) | game test |
 | Global search (apps, settings, notes, tasks, events, bookmarks, waypoints, servers, friends) | Tested (notes) | game test |
 | Settings persist across restarts | Implemented (file writes tested) | game test |
-| Widgets beyond the home clock (friends, weather, media) | Planned | |
-| Drag-and-drop icons, folders | Planned | |
+| Widgets beyond the clock (friends, weather, media) | Planned | |
 
 ## Physical phone (0.4.0)
 | Feature | Status | Evidence |
 |---|---|---|
-| 3D phone in first person (box model, case texture tinted with the body colour, camera bump, glowing live screen), hand drawn under it | Tested | game test screenshots |
+| 3D phone in first person (rounded body, camera, buttons, glowing screen), hand drawn under it | Tested | game test screenshots |
 | Take out / put away (H), open (M, right-click, G interact key, Phone button on the pause menu), close (Esc, Close key, Left Alt mouse-mode key) with animations | Tested | game test drives each with real input |
 | States: stored, taking out, held, opening, open (locked / unlocked), closing, putting away; no duplicate screens, reversible take-out | Tested | unit tests + game test |
-| Live held screen: lock screen, home (real app glyphs and colours), current app, call (ringing pulse), always-on clock, notification badge and glow, screen-off and unlock animations, brightness | Tested | unit tests (painter) + screenshots |
+| Held phone shows the real phone screen live (all apps, calls, video); always-on clock, screen-off and unlock animations, brightness | Tested | unit tests + screenshots |
+| No hotbar slot used: held in the off hand, the selected item stays usable | Tested | game test |
 | Mouse returns to Minecraft after closing; keys never fire from chat or other screens | Tested | game test |
-| Safety: death and disconnect store the phone at once; dimension change, underwater, gliding, sleeping put it away (setting); switching hotbar slot puts a main-hand phone away | Tested (death, dimension, hotbar) | game test |
+| Safety: death and disconnect store the phone at once; dimension change, underwater, gliding, sleeping put it away (setting) | Tested (death, dimension) | game test |
 | Third person: phone in the hand, arm raised (higher while open), main or off hand | Tested (own player, F5) | game test screenshots |
 | Other players see your phone: via the server companion | Tested | two-client test: A sees B holding the phone |
 | Other players see your phone without the companion (linked accounts, mutual sighting via the backend) | Implemented; backend logic tested | needs two real Microsoft accounts to test live |
 | Settings: hand, size, position x/y/z, tilt, model (4), colour (10), case (6), wallpaper (8), brightness, always-on display, animation speed, open method, prompt, left-click opens, auto put-away, sounds | Implemented (cosmetics rendered in a test) | game test screenshot |
-| Optional server companion: same jar on a server adds the `craftphone:phone` item (crafting recipe, /give) and the held-phone relay | Tested (in singleplayer and LAN) | game tests; a dedicated server was not run |
+| Optional server companion: same jar on a server adds the `craftphone:phone` item (crafting recipe, /give) and the held-phone relay | Tested (singleplayer, LAN, dedicated server with two modded clients) | game tests; players without the mod were not tried |
 
 ## Apps
 | App | Status | Notes |
 |---|---|---|
 | Calculator | Tested | keyboard + buttons; parser unit-tested |
-| Notes | Tested | local file |
+| Notes (cursor, selection, scrolling, undo, drafts) | Tested | local file |
 | To-do, Calendar | Implemented | local files |
 | Clock (world clock, stopwatch, timer with notification) | Implemented | |
 | Weather (Open-Meteo, real data) | Implemented | needs internet |
-| Browser front-end (search engine choice, bookmarks, history, private mode) | Implemented | opens pages in the system browser |
-| YouTube, Twitch, TikTok, Google, Discord | Implemented as launchers | search and links on the official sites; no embedded players, no account connection |
+| Browser | Tested | see below; the system browser is the fallback |
+| YouTube, Twitch, TikTok, Google, Discord | Implemented | official sites in the phone's browser; no account connection |
 | Servers (reads servers.dat), Waypoints (user-saved coordinates), Gallery (screenshots) | Implemented | local only |
 | Account (register, sign in, profile, status) | Tested | game test against live backend |
 | Friends (requests, search, profile, remove, block, report) | Tested (request + accept) | game + backend tests |
@@ -55,7 +55,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Privacy & status settings: who can find me, who sees my status, who sees my server, activity, mutual friends, recently met, phone in hand, friend requests | Tested (backend enforcement) | backend tests |
 | Minecraft account linking (Mojang server-join check) | Implemented; verified against a fake Mojang server | needs a real signed-in Minecraft account to try live |
 | Messages (direct, groups, live delivery, reply, edit, delete for everyone, typing, read state, retry on failure) | Tested (live receive + reply from the phone) | game + backend tests |
-| Gifts (collection, send, history, daily claim, animation) | Backend tested; app implemented | |
+| Gifts (collection, send, history, daily claim, animation) | Tested | live game test + backend tests |
 | Phone: 1:1 voice calls (ring, answer, decline, hang up, mute, duration, call screen over lock screen, in-game call/mic indicator) | Tested | game test: real client in a call with a scripted friend, audio measured both ways |
 | Phone: call history (missed/incoming/outgoing), contacts, Call button in chats | Implemented | |
 | Group voice calls (up to 8, from a group chat) | Implemented; backend relay is multi-party, not tested with 3+ people | |
@@ -65,7 +65,8 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Feature | Status |
 |---|---|
 | Register/login/logout, refresh rotation + reuse detection, sessions list/revoke, password change, account deletion | Tested (except sessions/password/deletion endpoints: Implemented) |
-| Rate limiting (auth, messages, friend requests, gifts, reports) | Implemented (in-memory, single instance) |
+| Rate limiting (auth, messages, friend requests, gifts, reports, calls, keys), shared between backends | Tested (messages on two backends; Redis stand-in) |
+| Presence and live calls shared between backends; empty groups removed; hourly cleanup | Tested (Redis stand-in) |
 | Friends, requests, blocks, privacy of presence and profile | Tested |
 | Discovery (search, suggestions, online, encounters), presence privacy (status/activity/server audiences), friend notices (rejected/cancelled/removed), Minecraft link (hasJoined), nearby with mutual sightings; migration V3 on H2 and PostgreSQL 17 | Tested |
 | Conversations, ordering, idempotent send, catch-up, unread, edit/delete, membership privacy | Tested |
@@ -73,20 +74,42 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Gifts: ownership, idempotent transfer, daily cooldown | Tested |
 | Reports stored for moderators | Implemented; no moderator UI or suspension endpoints yet |
 | Calls: signalling, ring timeout, decline/cancel/missed, history, Opus relay with mute enforcement, packet size and rate limits, outsiders refused | Tested |
-| Docker Compose deployment | Implemented, **not run** (Docker not installed on the build machine) |
+| Docker Compose deployment (backend, PostgreSQL, Redis, optional second backend) | Implemented, **never started** (Docker not installed on the build machine) |
+
+## Calls, video and voice chat (0.5.0)
+| Feature | Status | Evidence |
+|---|---|---|
+| Video calls, 2 to 4 people: main picture, strip or grid, own picture, full screen, overlay while playing | Tested with a generated picture; **real webcams not tried** | two clients + a third participant |
+| Camera choice with the camera's genuine sizes, test preview, warning when it disappears; adaptive quality; statistics | Tested (disconnection simulated) | unit + live tests |
+| Call survives lost connections; with Redis also a killed backend | Tested with a Redis stand-in | backend tests, `restart-test.sh` |
+| Simple Voice Chat: private group for a call, back to CraftPhone's sound when somebody leaves the server | Tested, LAN and dedicated server | live test `-PwithSvc` |
+| Push-to-talk (hold or toggle) with any screen open | Tested | live test |
+| Echo cancellation, noise suppression, automatic volume (WebRTC), with the PC's sound output as reference | Tested in simulated rooms; **not on real speakers** | `reports/aec.md` |
+| Game sounds quieter during calls, per category | Tested | live test |
+| End-to-end encryption of messages, call sound and video, safety numbers | Tested; not audited by a professional | unit tests incl. a hostile server, recorded network traffic |
+
+## Recording Studio (0.5.0)
+| Feature | Status | Evidence |
+|---|---|---|
+| Record the game, the game with phone, the phone only or the video call only; 720p to 4K at 30 or 60 fps | Tested, 3840x2160 at 60 fps with NVENC | files checked with ffprobe |
+| Game sound (this game only, or everything you hear), microphone, call sound; one track or several | Tested on this PC | `reports/aec.md`, `reports/recording.md` |
+| Pause, crash recovery, library with thumbnails, storage limits | Tested | unit + game tests |
+| Consent before a call is recorded, withdrawal at any time | Tested with two clients in a voice call; not in a video call or with three people | live test |
+
+## In-phone browser (0.5.0)
+| Feature | Status | Evidence |
+|---|---|---|
+| Pages, tabs, bookmarks, history, private mode, downloads, full screen, sound | Tested on Windows x64 | game test `-PbrowserTest` |
+| Separate process with low Windows rights, recovery after a crash | Tested | game test |
+| YouTube | Tested (a video played) | game test |
+| Twitch, TikTok | Not opened in a test; H.264 is missing | |
 
 ## Not built yet
 | Feature | Status | Why / what it needs |
 |---|---|---|
-| Echo cancellation | Implemented, tested in simulation | Pure-Java adaptive filter with delay alignment and residual suppression; 40+ dB echo reduction in simulated rooms, local voice kept during double talk. Not yet tried by a person on real speakers. Cannot remove Minecraft's own sounds. |
-| Automatic gain control | Planned | |
-| Video calls | Planned | |
-| Minecraft audio ducking during calls | Planned | |
-| Embedded browser (JCEF / off-screen Chromium) | Planned | Needs a prototype for native packaging and off-screen rendering into a GUI texture. |
-| Embedded YouTube/Twitch/TikTok players | Blocked | Depends on the embedded browser; YouTube/Twitch need API keys/parent domains. |
-| Google, Discord, Twitch OAuth account connections | Blocked | Need app registrations (client IDs/secrets) owned by the user. |
+| Google, Discord, Twitch account connections | Blocked | Need app registrations (client IDs/secrets) owned by the user. |
+| Video calls with more than 4 people | Planned | A media server; comparison in `reports/video-calls.md`. |
 | App marketplace, signed extension SDK | Planned | |
 | Voice messages, attachments/images, translation | Planned | |
-| Windows Credential Manager for the refresh token | Planned | Currently a file in config/craftphone/data (see SECURITY.md). |
-| Moderator tools (suspensions, appeals, audit UI) | Planned | |
-| Two separate physical PCs test | Not done | Two real Minecraft clients were tested on one PC (own worlds, then LAN). |
+| Moderator tools (suspensions, appeals, audit UI), password reset by email | Planned | |
+| Two separate physical PCs test | Not done | Two real Minecraft clients were tested on one PC. |
