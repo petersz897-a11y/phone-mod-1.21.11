@@ -5,7 +5,8 @@
 # Usage: ./restart-test.sh <work dir> [extra gradle args]
 set -u
 work=$(mkdir -p "$1" && cd "$1" && pwd); shift
-port=18101; redis=16399
+port=${RESTART_PORT:-18101}; redis=${RESTART_REDIS_PORT:-16399}
+for p in $port $redis; do (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null && { echo "port $p is in use: set RESTART_PORT and RESTART_REDIS_PORT"; exit 2; }; done
 winpath() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 cache="$HOME/.gradle/caches/modules-2/files-2.1"
 sep=:; [ -n "${WINDIR:-}" ] && sep=';'
