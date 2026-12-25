@@ -141,6 +141,7 @@ final class LiveCallCheck {
             Thread.sleep(20);
         }
         ctx.waitTicks(10);
+        waitFor(() -> PhoneOS.get().calls().engine().packetsReceived() - before >= 45, 60); // the bad-network test stalls for 0.7 s
         long got = ctx.computeOnClient(c -> PhoneOS.get().calls().engine().packetsReceived()) - before;
         long played = ctx.computeOnClient(c -> PhoneOS.get().calls().engine().framesPlayed());
         check.accept(got >= 45, "phone received the friend's audio (" + got + "/50 packets)");
