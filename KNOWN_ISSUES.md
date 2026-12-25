@@ -37,7 +37,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 ## In-phone browser
 - You sign in yourself, on the site's own page in the phone. Google refuses sign-ins in some embedded browsers, and sites can show a puzzle, because CraftPhone doesn't hide that a program controls the browser. Signed-in use was not tested.
 - Discord voice and video in the phone, and paid streaming services with copy protection (DRM), were not tested.
-- TikTok and Twitch show their own "open the app" and "log in" windows over the video; close them with the X. TikTok's website sends 576x1024 at most.
+- YouTube (on the first visit), TikTok and Twitch show their own "open the app" or "log in" windows over the video; close them with the X. "Open the app" does nothing. TikTok's website sends 576x1024 at most.
 - 4K in full screen reaches the game with 30 to 40 pictures a second, smaller windows with 60 or more. On a slow connection YouTube steps down by itself.
 - No file uploads, camera, location or notifications, and no right-click menu. The microphone works only on sites where you turn it on in the menu.
 - Minecraft's volume sliders don't affect web pages.

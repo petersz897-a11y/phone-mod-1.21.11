@@ -218,6 +218,9 @@ final class OnlineCheck {
                 ctx.runOnClient(c -> engine().navigate(engine().visible(), "https://m.youtube.com/watch?v=aqz-KE-bpKQ")); // Big Buck Bunny, 4K, free licence
                 video("YouTube video");
                 shot("online-11-youtube-video");
+                closeAdvert();
+                long t0 = System.currentTimeMillis();
+                check.accept(reaches(1080), "YouTube's picture is 1080p in the phone (after " + (System.currentTimeMillis() - t0) / 1000 + " more s)");
                 fullScreen();
             }
             if (open("tiktok", "tiktok.com")) { video("TikTok"); shot("online-20-tiktok"); }
@@ -254,6 +257,14 @@ final class OnlineCheck {
     }
 
     /** Plays for a few seconds and measures: what the site sends, what reaches the game, and the game's own speed. */
+    private boolean reaches(int height) {
+        for (int i = 0; i < 40; i++) {
+            if (b.eval("window.cpV.videoHeight>=" + height).contains("true")) return true;
+            ctx.waitTicks(TICKS);
+        }
+        return false;
+    }
+
     private void video(String what) {
         ctx.waitTicks(6 * TICKS);
         String state = b.eval("(async()=>{let v;for(let i=0;i<20&&!(v=[...document.querySelectorAll('video')].find(x=>x.videoWidth));i++)await new Promise(r=>setTimeout(r,300));if(!v)return null;"
@@ -267,6 +278,22 @@ final class OnlineCheck {
         String q = b.eval("(()=>{const v=window.cpV,q=v.getVideoPlaybackQuality();return {seconds:v.currentTime-window.cpT,frames:q.totalVideoFrames-window.cpF,dropped:q.droppedVideoFrames-window.cpD,w:v.videoWidth,h:v.videoHeight,shownW:Math.round(v.clientWidth*devicePixelRatio),muted:v.muted,paused:v.paused}})()");
         log.accept(String.format(java.util.Locale.ROOT, "VIDEO %s: %s; %.0f page pictures a second reach the game, game at %d fps", what, q, pictures / s, fps));
         check.accept(q != null && !q.contains("\"seconds\":0,"), what + " plays inside the phone");
+    }
+
+    /** On the first visit YouTube lays "Watch in YouTube app" over the video: tap its X, like a person. */
+    private void closeAdvert() {
+        for (int i = 0; i < 6; i++) {
+            String x = b.eval("(()=>{for(const e of document.querySelectorAll('button,[role=button]')){const n=(e.ariaLabel||e.title||'')+' '+(e.querySelector('[aria-label]')?.ariaLabel||'');const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;"
+                    + "if(/close|dismiss/i.test(n)&&r.width&&e.contains(document.elementFromPoint(x,y)))return [x,y,n]}return 'none'})()");
+            JsonElement at = JsonParser.parseString(x).getAsJsonObject().get("ok");
+            if (at != null && at.isJsonArray()) {
+                log.accept("YouTube's own advert closed with its X: " + x);
+                b.clickPage(at.getAsJsonArray().get(0).getAsInt(), at.getAsJsonArray().get(1).getAsInt());
+                ctx.waitTicks(20);
+                return;
+            }
+            ctx.waitTicks(10);
+        }
     }
 
     private void fullScreen() {
