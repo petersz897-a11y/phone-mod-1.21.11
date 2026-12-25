@@ -8,7 +8,7 @@ All commands run from `client-mod` or `backend` on Windows. Scripts ending in `.
 | Backend tests, on H2, on real PostgreSQL 17 (embedded) and with three backends sharing one Redis stand-in | `cd backend; .\gradlew.bat test` | 50 run, 0 failed |
 | Full game test: real Minecraft window, with the browser checks and the real sites | `cd client-mod; .\gradlew.bat runClientGameTest -PbrowserTest` | passed: 458 checks |
 | The packaged jar, loaded as a normal launcher does (production Minecraft, no development files) | `.\gradlew.bat prodClientGameTest` | passed: 332 checks |
-| The online apps in the packaged jar | `.\gradlew.bat prodClientGameTest -PgametestOnly=online` | @@ONLINE@@ |
+| The online apps in the packaged jar | `.\gradlew.bat prodClientGameTest -PgametestOnly=online` | passed with a fresh browser profile: 55 checks |
 | Two Minecraft clients, backend killed with `kill -9` during a call | `./restart-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed: 155 checks in the first client, 44 in the second; sound back 1 to 8 s after reconnecting, depending on when the other side tries again |
 | Two clients with Simple Voice Chat, LAN and dedicated server | the same with `-PwithSvc` | passed: 211 and 62 checks, 52 of them about Simple Voice Chat |
 | Two clients with video calls through a recorder; then a search for message texts, sound and keys in everything the server saw | `./e2ee-test.sh <empty dir> -PnoWebcam -PgametestOnly=live` | passed: 193 and 59 checks; nothing readable found in the search |
@@ -18,7 +18,8 @@ The full game test ran just before the last change to the call connection (split
 earlier the same night, and the backend's code has not changed since 0.5.0. Everything else ran on the final code.
 
 Measured in these runs: opening and closing the phone at about 230 pictures a second with a typical longest gap of 6 ms; YouTube at
-1080p in the phone and 3840x2160 in full screen (41 page pictures a second, game at 75 fps); TikTok 576x1024 and Twitch 1080p, as sent by the sites.
+1080p in the phone and 3840x2160 in full screen (41 page pictures a second, game at 75 fps); TikTok at about 576p and Twitch at
+1080p, as sent by the sites. The very first YouTube video after installing starts at 360p and was at 1080p after about 17 s.
 
 Before the `.sh` tests, build the backend once: `cd backend; .\gradlew.bat bootJar`.
 
