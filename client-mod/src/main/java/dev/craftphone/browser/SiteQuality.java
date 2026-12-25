@@ -10,7 +10,7 @@ final class SiteQuality {
     static final String SCRIPT = """
             (()=>{
               if(top!==self||!/(^|\\.)youtube\\.com$/.test(location.hostname))return;
-              const KEY='yt-player-quality',OURS='craftphone-quality',CAP='craftphone-quality-limit';
+              const KEY='yt-player-quality',OURS='craftphone-quality',CAP='craftphone-quality-step';
               const STALL_MS=6000,STALLS=3,WITHIN_MS=60000,CALM_MS=8000,HOUR=36e5;
               const NAMES={720:'hd720',1080:'hd1080',1440:'hd1440',2160:'hd2160'},STEPS=[0,720,1080,1440,2160];
               const store=localStorage,player=()=>{const p=document.getElementById('movie_player');return p&&p.setPlaybackQualityRange?p:null};
@@ -37,14 +37,16 @@ final class SiteQuality {
               addEventListener('fullscreenchange',later);
               addEventListener('resize',()=>{if(document.fullscreenElement)later()});
               // A stall is a stop in the middle of playing, or a picture that doesn't come at all. Not the short wait at the
-              // start of a video, after a jump, after changing the quality, or in a tab nobody looks at.
+              // start of a video, after a jump, after changing the quality, in a tab nobody looks at, or in the moving previews
+              // of the home page, which stop and start all the time.
+              const opened=()=>/^\\/(watch|shorts|live)\\b/.test(location.pathname);
               addEventListener('waiting',safely(e=>{
                 const v=e.target,at=v.currentTime,src=v.currentSrc;
-                if(v.seeking||document.hidden||!free())return;
+                if(v.seeking||document.hidden||!opened()||!free())return;
                 stalls=stalls.filter(t=>Date.now()-t<WITHIN_MS);
                 if(at>1&&Date.now()-changed>CALM_MS)stalls=[...stalls,Date.now()];
                 setTimeout(safely(()=>{
-                  const stuck=v.readyState<3&&!v.paused&&!v.ended&&v.currentTime===at&&v.currentSrc===src&&!document.hidden;
+                  const stuck=v.readyState<3&&!v.paused&&!v.ended&&v.currentTime===at&&v.currentSrc===src&&!document.hidden&&opened();
                   if(!free()||(!stuck&&stalls.length<STALLS))return;
                   stalls=[];
                   store[CAP]=STEPS[Math.max(0,STEPS.indexOf(wish())-1)]+'@'+Date.now();

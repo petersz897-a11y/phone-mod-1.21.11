@@ -188,6 +188,7 @@ final class BrowserCheck {
         ctx.runOnClient(c -> {
             if (PhoneOS.get().locked()) PhoneOS.get().unlock("");
             BrowserApp.store().get().embedded = true;
+            PhoneOS.get().touch(); // or it locks itself while the browser starts
             PhoneOS.get().open("browser", url);
         });
     }

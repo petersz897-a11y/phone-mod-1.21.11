@@ -75,7 +75,7 @@ final class OnlineCheck {
 
     // ---- a page of our own ----
     private void localPage() throws Exception {
-        ctx.runOnClient(c -> { BrowserApp.store().get().embedded = false; }); // nothing was agreed to, nothing is downloaded
+        ctx.runOnClient(c -> { BrowserApp.store().get().embedded = false; engine().closeAll(); }); // nothing was agreed to, nothing is downloaded
         long t0 = System.currentTimeMillis();
         if (!ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen)) ctx.setScreen(PhoneScreen::new);
         ctx.runOnClient(c -> { if (PhoneOS.get().locked()) PhoneOS.get().unlock(""); PhoneOS.get().open("browser", BASE + "/"); });
@@ -288,7 +288,7 @@ final class OnlineCheck {
         check.accept(on, "the video goes full screen inside the game window");
         if (!on) return;
         video("YouTube full screen");
-        log.accept("YouTube quality: " + b.eval("(()=>{const p=document.getElementById('movie_player');return [p.getPlaybackQualityLabel(),localStorage['craftphone-quality'],localStorage['craftphone-quality-cap'],localStorage['yt-player-quality'],innerWidth,innerHeight,devicePixelRatio].join(' ; ')})()"));
+        log.accept("YouTube quality: " + b.eval("(()=>{const p=document.getElementById('movie_player');return [p.getPlaybackQualityLabel(),localStorage['craftphone-quality'],localStorage['craftphone-quality-step'],localStorage['yt-player-quality'],innerWidth,innerHeight,devicePixelRatio].join(' ; ')})()"));
         String share = b.eval("(()=>{const r=window.cpV.getBoundingClientRect();return Math.max(r.width/innerWidth,r.height/innerHeight)})()");
         check.accept(number(share) > 0.98 && number(share) < 1.02, "the full screen video fills the window (" + share + ")");
         shot("online-12-youtube-full-screen");

@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -67,7 +68,7 @@ public final class BrowserEngine {
     private final ConcurrentLinkedQueue<JsonObject> inbox = new ConcurrentLinkedQueue<>();
     private final Map<Integer, WebTab> tabs = new LinkedHashMap<>();
     private final Map<Integer, Consumer<String>> js = new HashMap<>();
-    private final List<ProcessHandle> helpers = new ArrayList<>();
+    private volatile List<ProcessHandle> helpers = List.of();
     private int nextTab = 1, nextJs = 1;
     private WebTab visible;
     private MappedByteBuffer frame;
@@ -426,10 +427,10 @@ public final class BrowserEngine {
         if (state == State.READY && anyLive && lastDrawn > 0 && now - lastDrawn > suspendMillis
                 && tabs.values().stream().noneMatch(t -> t.live && t.microphone != null)) suspendAll(); // a voice call goes on in the pocket
         if (state == State.READY && !anyLive && now - lastUse > idleStopMillis) stop();
-        if (process != null && now - lastSnapshot > 500) { // remember Chromium's processes, to clean up after a helper crash
+        Process p = process;
+        if (p != null && now - lastSnapshot > 2000) { // remember Chromium's processes, to clean up after a helper crash
             lastSnapshot = now;
-            helpers.clear();
-            helpers.addAll(process.descendants().toList());
+            CompletableFuture.runAsync(() -> helpers = p.descendants().toList()); // goes through every process of the PC: 35 ms measured, a visible jerk on this thread
         }
     }
 
@@ -498,7 +499,7 @@ public final class BrowserEngine {
 
     private void onExit(int code, long pid) {
         Process p = process;
-        if (p != null && p.pid() != pid) return; // an older helper we already replaced
+        if (p == null || p.pid() != pid) return; // an older one we already stopped or replaced
         process = null;
         stdin = null;
         EdgeHost dead = edge;
@@ -506,7 +507,7 @@ public final class BrowserEngine {
         if (dead != null) dead.close();
         for (WebTab t : tabs.values()) t.live = false;
         helpers.forEach(h -> { if (h.isAlive()) h.destroyForcibly(); }); // Chromium children normally exit by themselves
-        helpers.clear();
+        helpers = List.of();
         if (stopping) { state = State.OFF; return; }
         if (state == State.STARTING || state == State.FAILED) {
             state = State.FAILED;

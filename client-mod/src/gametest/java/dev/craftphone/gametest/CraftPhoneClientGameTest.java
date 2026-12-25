@@ -142,7 +142,9 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         List<AppInfo> apps = AppRegistry.all();
         for (int i = 0; i < apps.size(); i++) {
             String id = apps.get(i).id();
-            ctx.runOnClient(c -> PhoneOS.get().open(id));
+            // These go straight to their site (OnlineCheck); here their own page of shortcuts, which needs no internet.
+            boolean site = List.of("google", "youtube", "twitch", "tiktok", "discord").contains(id);
+            ctx.runOnClient(c -> { if (site) PhoneOS.get().open(id, "shortcuts"); else PhoneOS.get().open(id); });
             ctx.waitTicks(3);
             check(ctx.computeOnClient(c -> id.equals(PhoneOS.get().currentId())), "app opens: " + id);
             ctx.takeScreenshot(String.format("craftphone-app-%02d-%s", i, id));

@@ -19,7 +19,8 @@ public final class WebPolicy {
     public static final int MAX_PICTURE_W = 3840, MAX_PICTURE_H = 2400;
     /** Largest page bitmap the downloaded Chromium's shared frame holds (matches the helper's FrameSink). */
     public static final int MAX_W = 1920, MAX_H = 1200;
-    public static final int MAX_TABS = 6;
+    /** Five online apps keep a tab each, and signing in often opens another one. */
+    public static final int MAX_TABS = 12;
 
     /**
      * Page size in CSS pixels for a rectangle on screen, keeping its aspect. On the phone the width is fixed at

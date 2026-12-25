@@ -25,7 +25,11 @@ final class PhoneMotionCheck {
     private record Sample(long nanos, float top) {}
 
     private static final List<Sample> SAMPLES = new ArrayList<>();
+    /** A single hitch can come from the PC; in most rounds means it is ours. */
+    private static final double TYPICAL_GAP_MS = 20;
     private static boolean recording, registered;
+
+    private final List<Double> gaps = new ArrayList<>();
 
     private final ClientGameTestContext ctx;
     private final BiConsumer<Boolean, String> check;
@@ -60,29 +64,37 @@ final class PhoneMotionCheck {
         int cap = ctx.computeOnClient(c -> c.options.getMaxFps().getValue());
         boolean vsync = ctx.computeOnClient(c -> c.options.getEnableVsync().getValue());
         ctx.runOnClient(c -> { c.options.getMaxFps().setValue(240); c.options.getEnableVsync().setValue(false); });
+        if (state() == PhoneHold.State.HELD) ctx.runOnClient(c -> HeldPhoneController.get().toggleHeld()); // left in the hand by an earlier check
         ctx.waitTicks(60); // chunks, and the phone's textures released: the next opening starts cold
         for (int round = 0; round < 3; round++) {
             measure("open from the pocket " + round, () -> ctx.getInput().pressKey(dev.craftphone.CraftPhoneClient.toggleKey()), PhoneHold.State.OPEN);
             measure("close into the pocket " + round, () -> ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE), PhoneHold.State.STORED);
         }
+        double typical = gaps.stream().sorted().skip(gaps.size() / 2).findFirst().orElse(Double.MAX_VALUE);
+        check.accept(typical < TYPICAL_GAP_MS, String.format("opening and closing without hitches (typical longest gap %.1f ms)", typical));
         ctx.runOnClient(c -> { c.options.getMaxFps().setValue(cap); c.options.getEnableVsync().setValue(vsync); });
         ctx.getInput().resizeWindow(size[0], size[1]);
         ctx.waitTicks(3);
     }
 
+    private static long gcMillis() {
+        return java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().stream().mapToLong(java.lang.management.GarbageCollectorMXBean::getCollectionTime).sum();
+    }
+
     private void measure(String what, Runnable act, PhoneHold.State end) {
         ctx.runOnClient(c -> { SAMPLES.clear(); recording = true; });
-        long before = System.nanoTime();
+        long gc = gcMillis(), before = System.nanoTime();
         act.run();
         waitFor(() -> state() == end, 60);
         ctx.waitTicks(12);
         List<Sample> all = ctx.computeOnClient(c -> { recording = false; return List.copyOf(SAMPLES); });
+        gc = gcMillis() - gc;
         check.accept(state() == end, what + ": reached " + end);
         List<Sample> seen = all.stream().filter(s -> !Float.isNaN(s.top()) && s.top() < 1).toList();
         if (seen.size() < 3) { check.accept(false, what + ": only " + seen.size() + " pictures with the phone in view"); return; }
         float way = 0, biggest = 0;
         int moving = 0;
-        long worst = 0, first = seen.get(0).nanos(), stillFrom = 0;
+        long worst = 0, worstAt = 0, first = seen.get(0).nanos(), stillFrom = 0;
         double longestStillMs = 0;
         int lastMove = 0, firstMove = -1;
         for (int i = 1; i < seen.size(); i++) if (Math.abs(seen.get(i).top() - seen.get(i - 1).top()) > 0.0004f) { lastMove = i; if (firstMove < 0) firstMove = i; }
@@ -90,13 +102,15 @@ final class PhoneMotionCheck {
             float step = Math.abs(seen.get(i).top() - seen.get(i - 1).top());
             way += step;
             biggest = Math.max(biggest, step);
-            worst = Math.max(worst, seen.get(i).nanos() - seen.get(i - 1).nanos());
+            long gap = seen.get(i).nanos() - seen.get(i - 1).nanos();
+            if (gap > worst) { worst = gap; worstAt = seen.get(i - 1).nanos(); }
             if (step > 0.0004f) { moving++; stillFrom = 0; }
             else { if (stillFrom == 0) stillFrom = seen.get(i - 1).nanos(); longestStillMs = Math.max(longestStillMs, (seen.get(i).nanos() - stillFrom) / 1e6); }
         }
+        gaps.add(worst / 1e6);
         double ms = (seen.get(lastMove).nanos() - seen.get(Math.max(0, firstMove - 1)).nanos()) / 1e6;
-        log.accept(String.format("MOTION %s: %d pictures in %.0f ms (%.0f per second), first after %.0f ms, longest gap %.1f ms, biggest step %.1f%% of the window, longest standstill %.0f ms, way %.2f",
-                what, moving, ms, moving / ms * 1000, (first - before) / 1e6, worst / 1e6, biggest * 100, longestStillMs, way));
+        log.accept(String.format("MOTION %s: %d pictures in %.0f ms (%.0f per second), first after %.0f ms, longest gap %.1f ms (at %.0f ms, memory clean-up %d ms), biggest step %.1f%% of the window, longest standstill %.0f ms, way %.2f",
+                what, moving, ms, moving / ms * 1000, (first - before) / 1e6, worst / 1e6, (worstAt - first) / 1e6, gc, biggest * 100, longestStillMs, way));
         check.accept(longestStillMs < 25, String.format("%s: one movement without a stop in the middle (longest standstill %.0f ms)", what, longestStillMs));
         StringBuilder path = new StringBuilder();
         for (int i = 0, n = Math.max(1, lastMove / 40); i <= lastMove; i += n) path.append(String.format("%.0f:%.3f ", (seen.get(i).nanos() - first) / 1e6, seen.get(i).top()));
