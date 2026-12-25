@@ -18,3 +18,6 @@ Each part has a report in `reports/` with design, tests, measurements and limits
 - Echo cancellation with WebRTC and the PC's real sound output as reference, game sound in recordings (`aec.md`).
 - Final check of everything together, issue by issue: `final-report.md`.
 - Next: see TODO.md.
+
+## 2026-12-25 (0.6.0)
+- Online apps play in the phone with the PC's own Edge or Chrome (`browser.md`, first part); smoother opening and closing.

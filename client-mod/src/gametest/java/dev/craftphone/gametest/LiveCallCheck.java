@@ -6,6 +6,7 @@ import dev.craftphone.e2ee.CallCrypto;
 import dev.craftphone.e2ee.E2ee;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.voice.AudioEngine;
+import dev.craftphone.voice.MessageParts;
 import dev.craftphone.voice.CallManager;
 import io.github.jaredmdobson.concentus.OpusApplication;
 import io.github.jaredmdobson.concentus.OpusDecoder;
@@ -119,8 +120,11 @@ final class LiveCallCheck {
         BlockingQueue<ByteBuffer> heard = new LinkedBlockingQueue<>();
         BlockingQueue<String> text = new LinkedBlockingQueue<>();
         WebSocket ws = http.newWebSocketBuilder().buildAsync(URI.create(base.replaceFirst("^http", "ws") + "/voice"), new WebSocket.Listener() {
-            @Override public CompletionStage<?> onBinary(WebSocket w, ByteBuffer d, boolean last) {
-                ByteBuffer c = ByteBuffer.allocate(d.remaining()); c.put(d).flip(); heard.add(c); w.request(1); return null;
+            private final MessageParts parts = new MessageParts();
+            @Override public CompletionStage<?> onBinary(WebSocket w, ByteBuffer part, boolean last) {
+                ByteBuffer d = parts.add(part, last);
+                if (d != null) { ByteBuffer c = ByteBuffer.allocate(d.remaining()); c.put(d).flip(); heard.add(c); }
+                w.request(1); return null;
             }
             @Override public CompletionStage<?> onText(WebSocket w, CharSequence d, boolean last) { text.add(d.toString()); w.request(1); return null; }
         }).get(5, TimeUnit.SECONDS);
@@ -141,6 +145,7 @@ final class LiveCallCheck {
             Thread.sleep(20);
         }
         ctx.waitTicks(10);
+        waitFor(() -> PhoneOS.get().calls().engine().packetsReceived() - before >= 45, 60); // the bad-network test stalls for 0.7 s
         long got = ctx.computeOnClient(c -> PhoneOS.get().calls().engine().packetsReceived()) - before;
         long played = ctx.computeOnClient(c -> PhoneOS.get().calls().engine().framesPlayed());
         check.accept(got >= 45, "phone received the friend's audio (" + got + "/50 packets)");
@@ -179,7 +184,7 @@ final class LiveCallCheck {
             packets++;
         }
         double rms = packets == 0 ? 0 : Math.sqrt(energy / (packets * (double) AudioEngine.FRAME));
-        check.accept(packets >= 35 && wrongSender == 0 && unreadable == 0, "friend received and decrypted the phone's audio (" + packets + " packets in 1 s)");
+        check.accept(packets >= 35 && wrongSender == 0 && unreadable == 0, "friend received and decrypted the phone's audio (" + packets + " packets in 1 s, " + unreadable + " unreadable, " + wrongSender + " from someone else)");
         check.accept(rms > 2000, "friend decoded a real signal from the phone (RMS " + Math.round(rms) + ")");
 
         new PushToTalkCheck(ctx, check, log, heard).run();

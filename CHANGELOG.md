@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0 - 2026-12-25
+**New**
+- YouTube, TikTok, Twitch, Discord, Google and every other site open inside the phone. Tapping the app shows the site right away; nothing opens in your normal browser or on the desktop any more.
+- Pages are drawn by the Microsoft Edge (or Chrome) that is already on the PC, invisibly and with its own empty profile. Nothing has to be downloaded, and H.264 and AAC work, so TikTok and Twitch play.
+- Full quality: one page pixel per screen pixel up to 4K, YouTube at 1080p in the phone and up to 4K in full screen, sound at full quality.
+- Pages behave like on a phone: taps, swipes, full screen, new windows as tabs, own copy and paste, "Desktop site", and a microphone switch per site (off unless you turn it on).
+
+**Better**
+- Opening and closing the phone: one continuous movement on every frame, with no standstill in between, and it can be turned around at any moment.
+- The phone's screen is sharper in windows above 1080p.
+
+**Fixed**
+- Links that want to start another program (`discord://`) are stopped before they start.
+- While the phone's browser was running, the whole game jerked for about 35 ms twice a second.
+- Up to 12 browser tabs instead of 6: with every online app open there was no room left for sign-in windows.
+- Calls: on a shaky connection, sound packets that arrived in two pieces were lost.
+
 ## 0.5.0 - 2026-12-24
 **New**
 - Video calls for up to 4 people: full screen, small overlay while you play, camera choice and test, adaptive quality, statistics. Keys: N mute, B camera, hold J to hang up.

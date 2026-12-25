@@ -46,6 +46,20 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (model checks only)");
                 return;
             }
+            if ("motion".equals(System.getProperty("craftphone.gametestOnly"))) { // opening and closing, frame by frame
+                try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+                    sp.getClientWorld().waitForChunksRender();
+                    ctx.waitTicks(20);
+                    new PhoneMotionCheck(ctx, this::check, this::log).run();
+                }
+                log("RESULT: ALL CHECKS PASSED (motion checks only)");
+                return;
+            }
+            if (System.getProperty("craftphone.gametestOnly", "").startsWith("online")) { // online apps in the computer's own browser
+                new OnlineCheck(ctx, this::check, this::log).run();
+                log("RESULT: ALL CHECKS PASSED (online checks only)");
+                return;
+            }
             if ("browser".equals(System.getProperty("craftphone.gametestOnly"))) { // quick iteration on the in-phone browser
                 new BrowserCheck(ctx, this::check, this::log).run();
                 log("RESULT: ALL CHECKS PASSED (browser checks only)");
@@ -107,6 +121,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         pinLock(ctx);
         themes(ctx);
         inWorld(ctx);
+        if (Boolean.getBoolean("craftphone.browserTest")) new OnlineCheck(ctx, this::check, this::log).run();
         if (Boolean.getBoolean("craftphone.browserTest")) new BrowserCheck(ctx, this::check, this::log).run();
         else log("SKIP in-phone browser checks (run with -PbrowserTest)");
     }
@@ -127,7 +142,9 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         List<AppInfo> apps = AppRegistry.all();
         for (int i = 0; i < apps.size(); i++) {
             String id = apps.get(i).id();
-            ctx.runOnClient(c -> PhoneOS.get().open(id));
+            // These go straight to their site (OnlineCheck); here their own page of shortcuts, which needs no internet.
+            boolean site = List.of("google", "youtube", "twitch", "tiktok", "discord").contains(id);
+            ctx.runOnClient(c -> { if (site) PhoneOS.get().open(id, "shortcuts"); else PhoneOS.get().open(id); });
             ctx.waitTicks(3);
             check(ctx.computeOnClient(c -> id.equals(PhoneOS.get().currentId())), "app opens: " + id);
             ctx.takeScreenshot(String.format("craftphone-app-%02d-%s", i, id));
@@ -228,6 +245,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             new LiveScreenCheck(ctx, this::check, this::log).run();
             new PhoneModelCheck(ctx, this::check, this::log).run();
             new PhoneViewCheck(ctx, this::check, this::log).run();
+            new PhoneMotionCheck(ctx, this::check, this::log).run();
             recording(ctx);
         }
     }

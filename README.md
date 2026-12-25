@@ -18,7 +18,7 @@ Friends work across servers: open **Discover** to find people by CraftPhone name
 Start with [DEPLOYMENT.md](DEPLOYMENT.md) to install, [FEATURE_STATUS.md](FEATURE_STATUS.md) for what works today, and [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for limits.
 
 ## Quick start
-1. Copy `dist/CraftPhone-0.5.0-1.21.11.jar` and [Fabric API](https://modrinth.com/mod/fabric-api) for 1.21.11 into `.minecraft/mods`, launch with Fabric Loader 0.17+.
+1. Copy `dist/CraftPhone-0.6.0-1.21.11.jar` and [Fabric API](https://modrinth.com/mod/fabric-api) for 1.21.11 into `.minecraft/mods`, launch with Fabric Loader 0.17+.
 2. Local apps (notes, calculator, clock, calendar, to-do, weather, browser, waypoints, servers, gallery, settings) work with no server.
 3. Optional: FFmpeg for the Recording Studio, Simple Voice Chat for calls inside its groups. See [DEPLOYMENT.md](DEPLOYMENT.md).
 4. For friends, chat and calls, run a backend (`java -jar dist/craftphone-backend.jar`, port 8080) and set its address in Settings > Account server.

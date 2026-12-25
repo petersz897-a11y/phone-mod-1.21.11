@@ -13,11 +13,14 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * One adapter per web service (YouTube, Twitch, TikTok, Google, Discord). Each uses the service's official
- * public URLs only: search, channels and links open on the official site or app. No scraping, no unofficial APIs.
- * Embedded players need the browser engine and official API keys; until then this is the supported fallback.
+ * One adapter per web service (YouTube, Twitch, TikTok, Google, Discord). Tapping the app shows the service's own site
+ * inside the phone; going back from its first page leads here, to shortcuts, saved places and recent searches. Uses
+ * official public addresses only. No scraping, no unofficial APIs.
  */
 public final class WebLauncherApp extends PhoneApp {
+    /** Opens this page of shortcuts instead of the site. */
+    static final String SHORTCUTS = "shortcuts";
+
     public static final class Data { public List<String> recent = new ArrayList<>(); public List<String> saved = new ArrayList<>(); }
 
     private record Shortcut(String label, String url) {}
@@ -27,7 +30,7 @@ public final class WebLauncherApp extends PhoneApp {
     private final List<Shortcut> shortcuts;
     private final JsonStore<Data> store;
     private final TextInput search, saveInput;
-    private String status;
+    private boolean toSite;
 
     private WebLauncherApp(String id, String title, String home, String searchHint, Function<String, String> searchUrl,
                            String savedHint, Function<String, String> savedUrl, List<Shortcut> shortcuts, String note) {
@@ -44,7 +47,7 @@ public final class WebLauncherApp extends PhoneApp {
                 "Save a channel handle, e.g. @Mojang", h -> "https://www.youtube.com/" + (h.startsWith("@") ? h : "@" + h),
                 List.of(new Shortcut("Home", "https://www.youtube.com"), new Shortcut("Subscriptions", "https://www.youtube.com/feed/subscriptions"),
                         new Shortcut("Minecraft", "https://www.youtube.com/@Minecraft")),
-                "Videos play on youtube.com in your browser.");
+                "Videos play here, from youtube.com.");
     }
 
     public static WebLauncherApp twitch() {
@@ -53,7 +56,7 @@ public final class WebLauncherApp extends PhoneApp {
                 "Save a streamer, e.g. minecraft", n -> "https://www.twitch.tv/" + ExternalLinks.encode(n.strip()),
                 List.of(new Shortcut("Browse", "https://www.twitch.tv/directory"), new Shortcut("Minecraft category", "https://www.twitch.tv/directory/category/minecraft"),
                         new Shortcut("Following", "https://www.twitch.tv/directory/following")),
-                "Streams play on twitch.tv in your browser.");
+                "Streams play here, from twitch.tv.");
     }
 
     public static WebLauncherApp tiktok() {
@@ -61,7 +64,7 @@ public final class WebLauncherApp extends PhoneApp {
                 q -> "https://www.tiktok.com/search?q=" + ExternalLinks.encode(q),
                 "Save a creator, e.g. @minecraft", h -> "https://www.tiktok.com/" + (h.startsWith("@") ? h : "@" + h),
                 List.of(new Shortcut("For You", "https://www.tiktok.com/foryou"), new Shortcut("#minecraft", "https://www.tiktok.com/tag/minecraft")),
-                "Videos play on tiktok.com in your browser.");
+                "Videos play here, from tiktok.com.");
     }
 
     public static WebLauncherApp google() {
@@ -70,15 +73,15 @@ public final class WebLauncherApp extends PhoneApp {
                 "Save a site, e.g. minecraft.wiki", s -> ExternalLinks.resolve(s, "https://www.google.com/search?q={q}"),
                 List.of(new Shortcut("Gmail", "https://mail.google.com"), new Shortcut("Calendar", "https://calendar.google.com"),
                         new Shortcut("Drive", "https://drive.google.com"), new Shortcut("Maps", "https://maps.google.com")),
-                "Opens Google in your browser. No Google account is connected.");
+                "Opens here, from google.com.");
     }
 
     public static WebLauncherApp discord() {
         return new WebLauncherApp("discord", "Discord", "https://discord.com/app", "Invite code or link",
                 q -> q.contains("discord") ? ExternalLinks.resolve(q, "https://discord.com/invite/{q}") : "https://discord.com/invite/" + ExternalLinks.encode(q.strip()),
                 "Save a server or channel link", s -> ExternalLinks.resolve(s, "https://discord.com/invite/{q}"),
-                List.of(new Shortcut("Open Discord app", "discord://-/channels/@me"), new Shortcut("Open web client", "https://discord.com/app")),
-                "Opens Discord itself. CraftPhone calls and chats are separate from Discord.");
+                List.of(new Shortcut("Open Discord", "https://discord.com/app")),
+                "Discord itself, from discord.com. CraftPhone calls and chats are separate from it.");
     }
 
     private void doSearch(String q) {
@@ -99,22 +102,13 @@ public final class WebLauncherApp extends PhoneApp {
         saveInput.clear();
     }
 
-    /** Opens inside the phone when the in-phone browser is on (mobile site, thanks to its phone user agent), else outside. */
-    private void open(String url) {
-        if (url != null && BrowserApp.embeddedEnabled() && dev.craftphone.browser.WebPolicy.loadable(url)) {
-            status = null;
-            os.open("browser", url);
-            return;
-        }
-        openExternally(url);
-    }
+    private void open(String url) { if (url != null) BrowserApp.openSite(os, id, url, url.equals(home)); }
 
-    private void openExternally(String url) {
-        String err = url == null ? "Invalid address" : ExternalLinks.open(url);
-        status = err == null ? "Opened " + title + " in your browser" : err;
-    }
+    @Override public void onOpen() { toSite = true; }
+    @Override public void openTarget(String target) { toSite = !SHORTCUTS.equals(target); }
 
     @Override public void render(Ui ui, Rect a) {
+        if (toSite) { toSite = false; open(home); return; }
         Rect body = AppHeader.draw(ui, a, title, null, "Open", () -> open(home));
         int x = body.x() + 8, w = body.w() - 16, y = body.y();
         ui.input(new Rect(x, y, w, 16), search);
@@ -143,13 +137,6 @@ public final class WebLauncherApp extends PhoneApp {
                 y += 15;
             }
         }
-        int noteH = ui.wrappedHeight(note, w);
-        int ny = body.bottom() - noteH - 2;
-        if (BrowserApp.embeddedEnabled() && home.startsWith("http")) { // pages open on the phone; keep a way out
-            noteH = 14;
-            ny = body.bottom() - noteH - 2;
-            ui.button(new Rect(x, ny, w, 14), "Open in system browser", () -> openExternally(home));
-        } else ui.wrapped(note, x + 2, ny, w, ui.theme.muted());
-        if (status != null) ui.fit(status, x + 2, ny - 11, w, ui.theme.accent());
+        ui.wrapped(note, x + 2, body.bottom() - ui.wrappedHeight(note, w) - 2, w, ui.theme.muted());
     }
 }

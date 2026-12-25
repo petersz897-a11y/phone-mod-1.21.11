@@ -35,7 +35,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
     private final Map<Integer, Download> downloads = new LinkedHashMap<>();
     private Panel panel = Panel.NONE;
     private Ask ask;
-    private String notice, noticeUrl;
+    private String notice;
     private long noticeAt;
     private int listScroll;
     private Ui ui;
@@ -48,23 +48,35 @@ public final class BrowserUi implements BrowserEngine.Listener {
     public PageView page() { return page; }
     /** Id of the download waiting for the player's answer, or -1. */
     public int pendingDownloadId() { return ask == null ? -1 : ask.id(); }
+    public String noticeText() { return notice; }
     public Map<Integer, Download> downloads() { return downloads; }
 
     // ---- actions ----
     public void open(String url, boolean newTab) {
-        if (!WebPolicy.loadable(url)) { notice("Only web addresses open here.", null); return; }
-        WebTab t = engine.visible();
-        if (newTab || t == null) {
-            WebTab n = engine.openTab(url, t != null && t.privateTab && !newTab);
-            if (n == null) { notice("Tab limit reached (" + WebPolicy.MAX_TABS + "). Close a tab first.", null); if (t != null) engine.navigate(t, url); }
-        } else engine.navigate(t, url);
+        if (!WebPolicy.loadable(url)) { notice("Only web addresses open here."); return; }
         panel = Panel.NONE;
+        WebTab t = engine.visible();
+        if (t == null || newTab) {
+            WebTab n = engine.openTab(url, false);
+            if (n != null) { n.desktop = WebPolicy.sameSite(url, "https://discord.com"); return; } // Discord's phone site only points to its app
+            notice("Tab limit reached (" + WebPolicy.MAX_TABS + "). Close a tab first.");
+        }
+        engine.navigate(t, url);
+    }
+
+    /** Opens a site's app: back to its tab if there is one, else a new tab. */
+    public void openSite(String url, boolean atHome) {
+        WebTab open = engine.tabs().stream().filter(t -> !t.privateTab && WebPolicy.sameSite(t.url, url)).findFirst().orElse(null);
+        if (open == null) { open(url, true); return; }
+        engine.show(open);
+        panel = Panel.NONE;
+        if (!atHome) engine.navigate(open, url);
     }
 
     private void go(String typed) {
         String url = ExternalLinks.resolve(typed, BrowserApp.template(BrowserApp.store().get().engine));
         if (url == null) return;
-        if (!WebPolicy.loadable(url)) { notice("Only web addresses (http, https) can be opened.", null); return; }
+        if (!WebPolicy.loadable(url)) { notice("Only web addresses (http, https) can be opened."); return; }
         if (ui != null) ui.focus(null);
         open(url, false);
     }
@@ -72,11 +84,11 @@ public final class BrowserUi implements BrowserEngine.Listener {
     public String home() { return BrowserApp.homeOf(BrowserApp.store().get().engine); }
 
     private void newTab(boolean priv) {
-        if (engine.openTab(home(), priv) == null) notice("Tab limit reached (" + WebPolicy.MAX_TABS + ").", null);
+        if (engine.openTab(home(), priv) == null) notice("Tab limit reached (" + WebPolicy.MAX_TABS + ").");
         panel = Panel.NONE;
     }
 
-    private void notice(String text, String externalUrl) { notice = text; noticeUrl = externalUrl; noticeAt = System.currentTimeMillis(); }
+    private void notice(String text) { notice = text; noticeAt = System.currentTimeMillis(); }
 
     public void closeAll() { engine.closeAll(); }
 
@@ -116,26 +128,23 @@ public final class BrowserUi implements BrowserEngine.Listener {
     @Override public void onEvent(String ev, WebTab tab, JsonObject e) {
         switch (ev) {
             case "popup" -> {
-                String url = e.get("url").getAsString();
-                if (engine.tabs().size() < WebPolicy.MAX_TABS) { WebTab n = engine.openTab(url, tab.privateTab); if (n == null) engine.navigate(tab, url); }
-                else engine.navigate(tab, url);
+                String url = e.get("url").getAsString(), target = e.has("target") ? e.get("target").getAsString() : null;
+                WebTab n = engine.tabs().size() < WebPolicy.MAX_TABS ? engine.openTab(url, tab.privateTab) : null;
+                if (n != null) n.desktop = tab.desktop;
+                if (target != null) engine.adopt(n, target);
+                if (n == null) { if (WebPolicy.loadable(url)) engine.navigate(tab, url); else notice("Tab limit reached (" + WebPolicy.MAX_TABS + "). Close a tab first."); }
             }
-            case "url" -> {
-                String url = e.get("url").getAsString();
-                tab.signIn = WebPolicy.looksLikeSignIn(url);
-                if (WebPolicy.refusesEmbedded(url)) notice("Google doesn't allow signing in inside apps like this.", url);
-            }
+            case "url" -> { if (WebPolicy.mayRefuseSignIn(e.get("url").getAsString())) notice("Google may refuse to sign in here, because CraftPhone controls this browser."); }
             case "state" -> {
                 if (tab.loading) return;
                 if (!tab.privateTab && tab.error == null && tab.crashed == null) app.recordHistory(tab.url, tab.title);
-                engine.eval(tab, "!!document.querySelector('input[type=password]')", r -> { if (r.contains("true")) tab.signIn = true; });
             }
-            case "blocked" -> notice("This link wants another app: " + e.get("url").getAsString(), e.get("url").getAsString());
-            case "dialog" -> notice(e.get("text").getAsString(), null);
+            case "blocked" -> notice("Blocked: this link wants to start another program.");
+            case "dialog" -> notice(e.get("text").getAsString());
             case "fullscreen" -> {
                 MinecraftClient c = MinecraftClient.getInstance();
                 boolean on = e.get("on").getAsBoolean();
-                if (on && !(c.currentScreen instanceof BrowserFullScreen)) c.setScreen(new BrowserFullScreen(c.currentScreen));
+                if (on && !(c.currentScreen instanceof BrowserFullScreen)) c.setScreen(new BrowserFullScreen(c.currentScreen, true));
                 else if (!on && c.currentScreen instanceof BrowserFullScreen f) f.close();
             }
             case "download-ask" -> ask = new Ask(e.get("id").getAsInt(), e.get("name").getAsString(), e.get("size").getAsLong(), e.get("url").getAsString(), tab != null && tab.privateTab);
@@ -152,7 +161,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
                         try { WinSecurity.markOfTheWeb(d.path, d.url); d.marked = true; }
                         catch (Exception ex) { org.slf4j.LoggerFactory.getLogger("CraftPhone").warn("[CraftPhone] Could not mark {} as downloaded: {}", d.path, ex.toString()); }
                     }
-                    notice("Downloaded " + d.name + " (not opened)", null);
+                    notice("Downloaded " + d.name + " (not opened)");
                 }
             }
             default -> {}
@@ -195,17 +204,10 @@ public final class BrowserUi implements BrowserEngine.Listener {
         // page, or the state that replaces it
         ui.ctx.fill(pageRect.x(), pageRect.y() + 1, pageRect.right(), pageRect.bottom(), 0xFFFFFFFF);
         if (MinecraftClient.getInstance().currentScreen instanceof BrowserFullScreen) {
-            message(ui, pageRect, "Showing in full screen", null, null, null, null);
+            message(ui, pageRect, "Showing in full screen", null, null, null);
         } else if (!drawState(ui, pageRect, t)) {
             boolean drawn = page.draw(ui.ctx, ui, new Rect(pageRect.x(), pageRect.y() + 1, pageRect.w(), pageRect.h() - 1));
-            if (!drawn) message(ui, pageRect, engine.ready() ? "Loading..." : engine.stage().isEmpty() ? "Starting browser..." : engine.stage(), null, null, null, null);
-        }
-
-        if (t != null && t.signIn && t.crashed == null && t.error == null) { // keep the safer way in sight on sign-in pages
-            Rect strip = new Rect(pageRect.x(), pageRect.bottom() - 30, pageRect.w(), 30);
-            Gfx.round(ui.ctx, strip, 0, Theme.alpha(th.card(), 0xF2));
-            ui.text(ui.trim("Safer sign-in:", strip.w() - 8), strip.x() + 4, strip.y() + 3, th.text());
-            ui.button(new Rect(strip.x() + 4, strip.y() + 14, strip.w() - 8, 14), "System browser", true, this::openExternally);
+            if (!drawn) message(ui, pageRect, engine.ready() ? "Loading..." : engine.stage().isEmpty() ? "Starting browser..." : engine.stage(), null, null, null);
         }
 
         // bottom toolbar
@@ -218,7 +220,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
                 () -> { WebTab v = engine.visible(); if (v != null) engine.navigate(v, home()); else open(home(), true); },
                 () -> toggle(Panel.TABS),
                 this::bookmark,
-                () -> MinecraftClient.getInstance().setScreen(new BrowserFullScreen(MinecraftClient.getInstance().currentScreen)),
+                () -> MinecraftClient.getInstance().setScreen(new BrowserFullScreen(MinecraftClient.getInstance().currentScreen, false)),
                 () -> toggle(Panel.MENU)};
         for (int i = 0; i < n; i++) ui.button(new Rect(bar.x() + 2 + i * w, bar.y() + 1, w - 2, 14), labels[i], acts[i]);
 
@@ -232,19 +234,24 @@ public final class BrowserUi implements BrowserEngine.Listener {
     private boolean drawState(Ui ui, Rect r, WebTab t) {
         if (engine.state() == BrowserEngine.State.FAILED && engine.protectionFailed()) { drawProtectionFailed(ui, r); return true; }
         switch (engine.state()) {
-            case FAILED -> { message(ui, r, "Can't start", friendly(engine.error()), "Retry", engine::start, this::openExternally); return true; }
-            case CRASHED -> { message(ui, r, "Browser stopped", engine.error(), "Restart", engine::start, this::openExternally); return true; }
+            case FAILED -> {
+                message(ui, r, "Can't start", friendly(engine.error()), "Retry", engine::start);
+                if (engine.usesPcBrowser()) ui.button(new Rect(r.x() + 12, r.bottom() - 42, r.w() - 24, 15), "Use another browser", () -> app.useOwnChromium(true));
+                return true;
+            }
+            case CRASHED -> { message(ui, r, "Browser stopped", engine.error(), "Restart", engine::start); return true; }
             default -> {}
         }
         if (t == null) return false;
-        if (t.crashed != null) { message(ui, r, "Page crashed", "Chromium ended this page's process. Minecraft is unaffected.", "Reload", () -> engine.reload(t), null); return true; }
-        if (t.error != null && !t.loading) { message(ui, r, "Can't open this page", t.error + "\n" + t.url, "Try again", () -> engine.reload(t), this::openExternally); return true; }
+        if (t.crashed != null) { message(ui, r, "Page crashed", "Chromium ended this page's process. Minecraft is unaffected.", "Reload", () -> engine.reload(t)); return true; }
+        if (t.error != null && !t.loading) { message(ui, r, "Can't open this page", t.error + "\n" + t.url, "Try again", () -> engine.reload(t)); return true; }
         return false;
     }
 
     /** What is really protecting the player right now (read from the running helper, not assumed). */
     public String protectionLine() {
         return switch (engine.protection()) {
+            case BROWSER_SANDBOX -> "Protection: browser sandbox";
             case LOW_INTEGRITY -> WinSecurity.LOW.equals(engine.helperIntegrity()) ? "Protection: Low integrity (checked)" : "Protection: Low integrity";
             case NONE_CHOSEN -> "Protection: OFF (your choice)";
             case NONE_UNSUPPORTED -> "Protection: none on this system";
@@ -258,14 +265,13 @@ public final class BrowserUi implements BrowserEngine.Listener {
         int x = r.x() + 8, w = r.w() - 16, y = r.y() + 10;
         ui.text("Protection is off", x, y, th.danger());
         y += 13;
-        int buttons = r.bottom() - 40; // the choice stays on screen however long the text is
+        int buttons = r.bottom() - 21; // the choice stays on screen however long the text is
         ui.ctx.enableScissor(r.x(), r.y(), r.right(), buttons - 2);
         y += ui.wrapped("The browser couldn't start at Windows' Low integrity level. Without it, pages get your normal rights to your files.",
                 x, y, w, th.text()) + 4;
         ui.wrapped(friendly(engine.error()), x, y, w, th.muted());
         ui.ctx.disableScissor();
-        ui.button(new Rect(x, buttons, w, 15), "System browser", true, this::openExternally);
-        ui.button(new Rect(x, buttons + 19, w, 15), "Run unprotected", engine::continueWithoutProtection);
+        ui.button(new Rect(x, buttons, w, 15), "Run unprotected", engine::continueWithoutProtection);
     }
 
     /** A short reason for the phone screen; the full error is in the log and host.log. */
@@ -277,19 +283,17 @@ public final class BrowserUi implements BrowserEngine.Listener {
         return error.length() > 90 ? error.substring(0, 90) + "..." : error;
     }
 
-    private void message(Ui ui, Rect r, String title, String detail, String action, Runnable onAction, Runnable external) {
+    private void message(Ui ui, Rect r, String title, String detail, String action, Runnable onAction) {
         Theme th = ui.theme;
         Gfx.round(ui.ctx, r, 0, th.surface());
-        int buttons = r.bottom() - (action != null ? 19 : 0) - (external != null ? 19 : 0) - 4; // buttons always in view
+        int buttons = r.bottom() - (action != null ? 19 : 0) - 4; // buttons always in view
         ui.ctx.enableScissor(r.x(), r.y(), r.right(), buttons - 2);
         int y = r.y() + 18;
         ui.centered(ui.trim(title, r.w() - 10), r.cx(), y, th.text());
         y += 14;
         if (detail != null) ui.wrapped(detail, r.x() + 10, y, r.w() - 20, th.muted());
         ui.ctx.disableScissor();
-        int by = buttons;
-        if (action != null) { ui.button(new Rect(r.x() + 12, by, r.w() - 24, 15), action, true, onAction); by += 19; }
-        if (external != null) ui.button(new Rect(r.x() + 4, by, r.w() - 8, 15), "System browser", external);
+        if (action != null) ui.button(new Rect(r.x() + 12, buttons, r.w() - 24, 15), action, true, onAction);
     }
 
     private void drawPanel(Ui ui, Rect r) {
@@ -299,7 +303,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
         switch (panel) {
             case MENU -> {
                 WebTab t = engine.visible();
-                ui.text(ui.trim(protectionLine(), w), x + 2, y + 3, engine.protection() == BrowserEngine.Protection.LOW_INTEGRITY ? th.success() : th.danger());
+                ui.text(ui.trim(protectionLine(), w), x + 2, y + 3, engine.protection() == BrowserEngine.Protection.LOW_INTEGRITY || engine.protection() == BrowserEngine.Protection.BROWSER_SANDBOX ? th.success() : th.danger());
                 y += 14;
                 y = item(ui, x, y, w, "New tab", () -> newTab(false));
                 y = item(ui, x, y, w, "New private tab", () -> newTab(true));
@@ -312,10 +316,15 @@ public final class BrowserUi implements BrowserEngine.Listener {
                     ui.button(new Rect(x + half + 4, y, half, 14), "Zoom +", () -> engine.zoom(t, Math.min(4, t.zoom + 0.5)));
                     y += 17;
                 }
-                y = item(ui, x, y, w, "System browser", this::openExternally);
+                if (t != null && engine.usesPcBrowser()) {
+                    y = item(ui, x, y, w, t.desktop ? "Phone site" : "Desktop site", () -> { engine.desktop(t, !t.desktop); panel = Panel.NONE; });
+                    String site = WebPolicy.origin(t.url);
+                    boolean on = site != null && site.equals(t.microphone);
+                    if (site != null) y = item(ui, x, y, w, on ? "Microphone: allowed" : "Microphone: off", () -> engine.microphone(t, on ? null : site));
+                }
                 y = item(ui, x, y, w, "Search: " + BrowserApp.engineName(BrowserApp.store().get().engine), app::nextEngine);
                 y = item(ui, x, y, w, "Close all tabs", () -> { engine.closeAll(); panel = Panel.NONE; });
-                item(ui, x, y, w, "Use system browser instead", () -> { panel = Panel.NONE; app.setEmbedded(false); });
+                if (!engine.usesPcBrowser() && engine.hasPcBrowser()) item(ui, x, y, w, "Use this PC's browser", () -> { panel = Panel.NONE; app.useOwnChromium(false); });
             }
             case TABS -> {
                 for (WebTab t : engine.tabs()) {
@@ -373,20 +382,11 @@ public final class BrowserUi implements BrowserEngine.Listener {
 
     private void drawNotice(Ui ui, Rect r) {
         Theme th = ui.theme;
-        int h = ui.wrappedHeight(notice, r.w() - 24) + (noticeUrl != null ? 24 : 8);
-        WebTab t = engine.visible();
-        int lift = t != null && t.signIn ? 32 : 0; // stay above the sign-in bar
-        Rect card = new Rect(r.x() + 6, r.bottom() - h - 6 - lift, r.w() - 12, h);
+        int h = ui.wrappedHeight(notice, r.w() - 24) + 8;
+        Rect card = new Rect(r.x() + 6, r.bottom() - h - 6, r.w() - 12, h);
         Gfx.round(ui.ctx, card, 6, Theme.alpha(th.card(), 0xF0));
         ui.wrapped(notice, card.x() + 6, card.y() + 4, card.w() - 18, th.text());
         ui.button(new Rect(card.right() - 12, card.y() + 2, 10, 10), "x", () -> notice = null);
-        if (noticeUrl != null) {
-            String url = noticeUrl;
-            ui.button(new Rect(card.x() + 6, card.bottom() - 17, card.w() - 12, 13), "Open outside Minecraft", () -> {
-                String err = ExternalLinks.open(url);
-                notice(err == null ? "Opened in your system browser" : err, null);
-            });
-        }
     }
 
     private void toggle(Panel p) { panel = panel == p ? Panel.NONE : p; listScroll = 0; }
@@ -395,12 +395,6 @@ public final class BrowserUi implements BrowserEngine.Listener {
         WebTab t = engine.visible();
         if (t == null) return;
         app.addBookmark(t.url, t.label());
-        notice("Bookmarked", null);
-    }
-
-    private void openExternally() {
-        WebTab t = engine.visible();
-        String err = ExternalLinks.open(t != null ? t.url : home());
-        notice(err == null ? "Opened in your system browser" : err, null);
+        notice("Bookmarked");
     }
 }

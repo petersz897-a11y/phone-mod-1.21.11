@@ -92,7 +92,7 @@ final class PhoneSettingsSection {
         ui.toggle(new Rect(x, y, w, 18), "Real interface on the 3D phone", s.liveScreen, () -> { s.liveScreen = !s.liveScreen; os.saveSettings(); });
         y += 21;
         if (s.liveScreen) {
-            int k = LiveScreenPolicy.scale(s.liveScreenQuality);
+            int k = LiveScreenPolicy.scale(s.liveScreenQuality, net.minecraft.client.MinecraftClient.getInstance().getWindow().getFramebufferHeight());
             ui.button(new Rect(x, y, w, 16), "Resolution: " + LiveScreenPolicy.QUALITIES.get(Math.max(0, Math.min(2, s.liveScreenQuality)))
                     + " (" + LiveScreenPolicy.W * k + "x" + LiveScreenPolicy.H * k + ")", () -> { s.liveScreenQuality = (s.liveScreenQuality + 1) % 3; os.saveSettings(); });
             y += 19;

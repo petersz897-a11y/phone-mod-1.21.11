@@ -125,10 +125,14 @@ public final class LiveScreen {
 
     /** True when the open phone is used through the 3D phone: first person, hand visible, screen quad seen just now. */
     public static boolean physical() {
+        return possible() && HeldPhoneController.get().hold().visible() && quad != null && frame - quadFrame <= 2;
+    }
+
+    /** Whether the 3D phone can be seen in this view at all (first person, hand drawn). */
+    public static boolean possible() {
         MinecraftClient c = MinecraftClient.getInstance();
         if (!settings().liveScreen || c.world == null || c.player == null || c.options.hudHidden || !c.options.getPerspective().isFirstPerson()) return false;
-        if (c.interactionManager != null && c.interactionManager.getCurrentGameMode() == GameMode.SPECTATOR) return false;
-        return HeldPhoneController.get().hold().visible() && quad != null && frame - quadFrame <= 2;
+        return c.interactionManager == null || c.interactionManager.getCurrentGameMode() != GameMode.SPECTATOR;
     }
 
     /** Something was pressed, scrolled or typed: show it at once, and what it sets in motion smoothly. */
@@ -190,7 +194,7 @@ public final class LiveScreen {
         Settings s = settings();
         long interval = LiveScreenPolicy.intervalNanos(s.liveScreenFps, s.liveScreenAdaptive, frameMsEma,
                 PhoneOS.get().calls().active() || now < busyUntil || PhoneDisplay.live().moving());
-        if (!dirty && v == shown && now - lastRefresh < interval && LiveScreenPolicy.scale(s.liveScreenQuality) == scale) return;
+        if (!dirty && !dev.craftphone.browser.PageView.frameWaiting() && v == shown && now - lastRefresh < interval && wantedScale() == scale) return;
         refresh(v, fog);
         lastRefresh = now;
         statRefreshes++;
@@ -239,8 +243,13 @@ public final class LiveScreen {
         }
     }
 
+    private static int wantedScale() { return LiveScreenPolicy.scale(settings().liveScreenQuality, MinecraftClient.getInstance().getWindow().getFramebufferHeight()); }
+
+    /** Real pixels per GUI unit where the interface is being drawn right now: the phone's own screen or the window. */
+    public static double pixelsPerUnit() { return rendering ? scale : MinecraftClient.getInstance().getWindow().getScaleFactor(); }
+
     private static void ensure(MinecraftClient c) {
-        int k = LiveScreenPolicy.scale(settings().liveScreenQuality);
+        int k = wantedScale();
         if (target != null && k == scale) return;
         release();
         scale = k;

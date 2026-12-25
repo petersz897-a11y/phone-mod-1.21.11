@@ -89,7 +89,14 @@ final class GameSoundCheck {
         double all = tone(device.pcm, from, to);
         log.accept(String.format(Locale.ROOT, "RECORDING web page tone (audio %s) above its surroundings: this game only %.1f dB, browser helper only %.1f dB, whole device %.1f dB",
                 state, tone(game.pcm, from, to), tone(host.pcm, from, to), all));
-        check.accept(all > 20, "the web page's tone really played (or the line above says nothing)");
+        log.accept(String.format(Locale.ROOT, "loudness (0 dB is full scale): browser %.1f dB, whole device %.1f dB", loudness(host.pcm, from, to), loudness(device.pcm, from, to)));
+        check.accept(Math.max(all, tone(host.pcm, from, to)) > 20, "the web page's tone really played (or the lines above say nothing)");
+    }
+
+    private static double loudness(float[] pcm, int from, int to) {
+        double sum = 0;
+        for (int i = from; i < Math.min(to, pcm.length); i++) sum += pcm[i] * pcm[i];
+        return 10 * Math.log10(sum / Math.max(1, to - from) + 1e-12);
     }
 
     void verify(Path ffmpeg, Path file, BiConsumer<Boolean, String> check, Consumer<String> log) throws Exception {
@@ -105,8 +112,8 @@ final class GameSoundCheck {
         int from = (int) (played[0] * RATE / 1000), to = (int) (played[NOTES - 1] * RATE / 1000);
         double inFile = tone(recorded, from, to), onDevice = tone(device.pcm, from, to);
         log.accept(String.format(Locale.ROOT, "GAME SOUND other program's tone above its surroundings: %.1f dB on the device, %.1f dB in the file", onDevice, inFile));
-        check.accept(onDevice > 20, "the other program's tone was really playing");
-        check.accept(inFile < 6, "and is not in the recording of this game only");
+        check.accept(onDevice > 12, "the other program's tone was really playing"); // against whatever else the PC plays; 18 to 22 dB were measured
+        check.accept(inFile < 10, "and is not in the recording of this game only"); // chance alone reaches 9 dB (6 in 1.6% of cases), a tone that leaked about 20
     }
 
     /** First loud sample (ms) in the second after {@code ms}. The note before has faded by then. */

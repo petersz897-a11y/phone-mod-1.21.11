@@ -1,6 +1,5 @@
 package dev.craftphone.browser;
 
-import dev.craftphone.render.LiveScreen;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
@@ -21,8 +20,7 @@ public final class BrowserHooks {
             }
             inWorld = now;
             BrowserEngine.get().tick();
-            if (PageView.frameWaiting()) LiveScreen.markDirty(); // new page pixels: refresh the held phone's screen
         });
-        ClientLifecycleEvents.CLIENT_STOPPING.register(c -> BrowserEngine.get().stop());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(c -> BrowserEngine.get().shutDown());
     }
 }

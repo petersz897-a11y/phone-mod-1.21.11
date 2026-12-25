@@ -2,7 +2,7 @@
 
 ## The mod (players)
 1. Install Fabric Loader (0.17 or newer) for Minecraft **1.21.11** and Java 21.
-2. Put `dist/CraftPhone-0.5.0-1.21.11.jar` and Fabric API (1.21.11 build) in `.minecraft/mods`.
+2. Put `dist/CraftPhone-0.6.0-1.21.11.jar` and Fabric API (1.21.11 build) in `.minecraft/mods`.
 3. Launch. Press **M** (**K** with Simple Voice Chat). The first unlock needs no PIN; set one in Settings > Lock & privacy.
 4. For friends and chat: Settings > Account server, enter your server's address (e.g. `https://phone.example.com`), then Account > Create account.
 
@@ -14,7 +14,7 @@ Everybody who writes to each other needs version 0.5.0 or newer: messages are en
 | For | You need |
 |---|---|
 | Recording Studio | FFmpeg: `winget install -e --id Gyan.FFmpeg`, then restart the game. It is not bundled, for licence reasons. |
-| In-phone browser | Windows x64. The phone asks before it downloads Chromium once (171 MB, checked against a fixed checksum). Without it, pages open in your normal browser. |
+| In-phone browser | Windows with Microsoft Edge (part of Windows) or Chrome; nothing to download. Without either, the phone offers to download Chromium once (171 MB, checked against a fixed checksum). |
 | Calls inside Simple Voice Chat | Simple Voice Chat 2.6 for 1.21.11 on the server and on every player's PC, and the CraftPhone jar on the server too. |
 
 ## The backend, quickest way (one computer, testing)

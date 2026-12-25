@@ -10,15 +10,41 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class WebPolicyTest {
     @Test void phonePageIsMobileWidthWithTheRectsAspect() {
-        assertArrayEquals(new int[]{360, 720}, WebPolicy.viewSize(150, 300, false, 3));
-        assertArrayEquals(new int[]{360, 720}, WebPolicy.viewSize(150, 300, false, 1)); // independent of GUI scale
+        assertArrayEquals(new int[]{384, 768}, WebPolicy.viewSize(150, 300, false, 3, 1, WebPolicy.MAX_W, WebPolicy.MAX_H));
+        assertArrayEquals(new int[]{384, 768}, WebPolicy.viewSize(150, 300, false, 1, 1, WebPolicy.MAX_W, WebPolicy.MAX_H)); // independent of GUI scale
     }
 
     @Test void fullScreenUsesWindowPixelsButFitsTheSharedFrame() {
-        assertArrayEquals(new int[]{1200, 600}, WebPolicy.viewSize(600, 300, true, 2));
-        int[] big = WebPolicy.viewSize(1500, 1000, true, 2); // 3000x2000 wanted
+        assertArrayEquals(new int[]{1200, 600}, WebPolicy.viewSize(600, 300, true, 2, 1, WebPolicy.MAX_W, WebPolicy.MAX_H));
+        int[] big = WebPolicy.viewSize(1500, 1000, true, 2, 1, WebPolicy.MAX_W, WebPolicy.MAX_H); // 3000x2000 wanted
         assertTrue(big[0] <= WebPolicy.MAX_W && big[1] <= WebPolicy.MAX_H);
         assertEquals(1.5, big[0] / (double) big[1], 0.01);
+    }
+
+    @Test void pagePictureMatchesTheScreenPixelForPixel() {
+        for (int scale = 4; scale <= 8; scale++) { // the phone: 144 units wide
+            double d = WebPolicy.density(scale);
+            int[] v = WebPolicy.viewSize(144, 260, false, scale, d, WebPolicy.MAX_PICTURE_W, WebPolicy.MAX_PICTURE_H);
+            assertEquals(144 * scale, v[0] * d, 1e-9, "scale " + scale);
+            assertArrayEquals(new int[]{144 * scale, 260 * scale}, WebPolicy.shownPart(144 * scale, (int) Math.ceil(v[1] * d), 144, 260, false, scale));
+        }
+        double d = WebPolicy.density(7); // a 4K window in full screen
+        int[] v = WebPolicy.viewSize(1280, 720, true, 3, d, WebPolicy.MAX_PICTURE_W, WebPolicy.MAX_PICTURE_H);
+        assertTrue(v[0] * d >= 3840 && v[1] * d >= 2160, "never less than the window");
+        assertArrayEquals(new int[]{3840, 2160}, WebPolicy.shownPart((int) Math.ceil(v[0] * d), (int) Math.ceil(v[1] * d), 1280, 720, true, 3));
+    }
+
+    @Test void onlyEncryptedSitesCanGetTheMicrophone() {
+        assertEquals("https://discord.com", WebPolicy.origin("https://discord.com/channels/@me"));
+        assertEquals("https://a.example:8443", WebPolicy.origin("https://a.example:8443/x"));
+        assertNull(WebPolicy.origin("http://discord.com/"));
+        assertNull(WebPolicy.origin("nonsense"));
+    }
+
+    @Test void anOpenTabOfTheSameSiteIsFoundAgain() {
+        assertTrue(WebPolicy.sameSite("https://m.youtube.com/watch?v=1", "https://www.youtube.com/"));
+        assertFalse(WebPolicy.sameSite("https://notyoutube.com/", "https://youtube.com/"));
+        assertFalse(WebPolicy.sameSite("", "https://youtube.com/"));
     }
 
     @Test void screenPointsMapOntoThePage() {
@@ -35,9 +61,9 @@ class WebPolicyTest {
             assertFalse(WebPolicy.loadable(bad), bad);
     }
 
-    @Test void googleSignInIsSentToTheSystemBrowser() {
-        assertTrue(WebPolicy.refusesEmbedded("https://accounts.google.com/v3/signin"));
-        assertFalse(WebPolicy.refusesEmbedded("https://www.google.com/search?q=x"));
+    @Test void googleSignInGetsAnHonestNotice() {
+        assertTrue(WebPolicy.mayRefuseSignIn("https://accounts.google.com/v3/signin"));
+        assertFalse(WebPolicy.mayRefuseSignIn("https://www.google.com/search?q=x"));
     }
 
     @Test void downloadNamesCannotEscapeOrHide() {

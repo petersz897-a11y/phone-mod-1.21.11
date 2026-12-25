@@ -1,4 +1,31 @@
-# In-phone browser (embedded Chromium)
+# In-phone browser
+
+Since 0.6.0 pages are drawn by the Edge or Chrome that is on the PC. The older solution, Chromium through JCEF, is now
+the fallback; its report follows below, unchanged.
+
+## Since 0.6.0: the PC's own browser
+
+- **Why.** JCEF's Chromium has no H.264 and AAC, so TikTok and most of Twitch didn't play, and its sandbox can't be used.
+  Edge is part of Windows, has all of it and is updated by Windows. Nothing is bundled or downloaded.
+- **How.** `Cdp` starts `msedge.exe --headless=new` with its own profile and a private pipe (`--remote-debugging-pipe`), no
+  port. `EdgeHost` speaks the DevTools protocol: pictures come as JPEG (quality 95) from `Page.startScreencast`, input goes
+  through `Input.dispatch*`. When the game dies the pipe closes and Edge ends by itself (checked: within a second).
+- **Sharpness.** One page pixel per pixel of the phone's screen texture (checked in the game: 1008 of 1008), laid out 384 CSS
+  pixels wide like a phone. Full screen uses the window's own pixels, up to 3840x2160.
+- **Speed.** Measured with a page in which everything moves: about 100 pictures a second in the phone, 84 at 2560x1440, 36 at
+  3840x2160. Encoding in the browser is the limit at 4K.
+- **YouTube's quality.** For a phone YouTube starts at 240p and climbs slowly. `SiteQuality` sets the player's own quality
+  setting (1080p, in full screen up to 2160p), leaves a quality you picked alone and goes a step down for an hour when a
+  video stalls (checked on throttled lines: 1080p to 720p at 1.6 Mbit/s, 4K to 1440p at 5 Mbit/s).
+- **Links to other programs.** Edge asks "Open this program?" in a window nobody can see here, and the page takes no taps under
+  it. A script in every page stops such links first; a content policy for frames stops them there (20 of 20 tries survived,
+  0 of 20 without it).
+- **First picture.** The first picture of a page that doesn't move could get lost while it loaded. The transmission now starts
+  afresh when the page is ready (16 of 16 tries, 70 to 220 ms).
+- **Not done.** Nothing hides that a program controls the browser, so sites may show puzzles; those are for the player.
+
+# The fallback: embedded Chromium (0.5.0)
+
 
 Status: **working and tested in the real game** (Minecraft 1.21.11, Windows 11 x64). The Browser app renders real
 web pages inside the phone (2D phone and the held 3D phone), with the old system-browser front-end kept as the

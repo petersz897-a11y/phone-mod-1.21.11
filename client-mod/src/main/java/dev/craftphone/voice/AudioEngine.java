@@ -191,12 +191,14 @@ public final class AudioEngine {
         byte[] raw = new byte[FRAME_BYTES], packet = new byte[1275];
         int seq = 0;
         NoiseGate gate = new NoiseGate();
+        long nextTestFrame = System.nanoTime();
         while (running) {
             boolean got;
             long arrived;
             if (testSource != null) {
                 got = testSource.read(pcm);
-                sleepFrame();
+                nextTestFrame = Math.max(nextTestFrame + 20_000_000L, System.nanoTime() - 100_000_000L); // on time like a sound card: sleeping 20 ms each takes longer and leaves gaps
+                LockSupport.parkNanos(nextTestFrame - System.nanoTime());
                 arrived = System.nanoTime();
             } else if (mic != null) {
                 arrived = readFrame(mic, raw, () -> running);

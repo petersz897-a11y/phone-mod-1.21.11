@@ -2,20 +2,24 @@
 
 All commands run from `client-mod` or `backend` on Windows. Scripts ending in `.sh` need Git Bash.
 
-| Suite | Command | Result (2026-12-24, version 0.5.0) |
+| Suite | Command | Result (2026-12-26, version 0.6.0) |
 |---|---|---|
-| Mod unit tests | `cd client-mod; .\gradlew.bat test` | 219 run, 0 failed, 4 skipped |
+| Mod unit tests | `cd client-mod; .\gradlew.bat test` | 228 run, 0 failed, 4 skipped |
 | Backend tests, on H2, on real PostgreSQL 17 (embedded) and with three backends sharing one Redis stand-in | `cd backend; .\gradlew.bat test` | 50 run, 0 failed |
-| Full game test: real Minecraft window, with the browser checks | `cd client-mod; .\gradlew.bat runClientGameTest -PbrowserTest` | passed: 397 checks |
-| The packaged jar, loaded as a normal launcher does (production Minecraft, no development files) | `.\gradlew.bat prodClientGameTest` | passed: 319 checks |
-| Two Minecraft clients, backend killed with `kill -9` during a call | `./restart-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed: 155 checks in the first client, 44 in the second; sound back 1.1 s after reconnecting |
+| Full game test: real Minecraft window, with the browser checks and the real sites | `cd client-mod; .\gradlew.bat runClientGameTest -PbrowserTest` | passed: 458 checks |
+| The packaged jar, loaded as a normal launcher does (production Minecraft, no development files) | `.\gradlew.bat prodClientGameTest` | passed: 332 checks |
+| The online apps in the packaged jar | `.\gradlew.bat prodClientGameTest -PgametestOnly=online` | passed with a fresh browser profile: 55 checks |
+| Two Minecraft clients, backend killed with `kill -9` during a call | `./restart-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed: 155 checks in the first client, 44 in the second; sound back 1 to 8 s after reconnecting, depending on when the other side tries again |
 | Two clients with Simple Voice Chat, LAN and dedicated server | the same with `-PwithSvc` | passed: 211 and 62 checks, 52 of them about Simple Voice Chat |
-| Two clients with video calls through a recorder; then a search for message texts, sound and keys in everything the server saw | `./e2ee-test.sh <empty dir> -PnoWebcam` | passed: 193 and 59 checks; nothing readable found in the search |
-| The same on a slow, stalling network (150 ms delay, 40 ms jitter, 0.7 s stall every 8 s, each way) | `E2EE_NETWORK=150,40,700 ./e2ee-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed: 164 and 43 checks |
+| Two clients with video calls through a recorder; then a search for message texts, sound and keys in everything the server saw | `./e2ee-test.sh <empty dir> -PnoWebcam -PgametestOnly=live` | passed: 193 and 59 checks; nothing readable found in the search |
+| The same on a slow, stalling network (150 ms delay, 40 ms jitter, 0.7 s stall every 8 s, each way) | `E2EE_NETWORK=150,40,700 ./e2ee-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed twice: 164 and 43 checks |
 
-The restart test without Simple Voice Chat and the bad-network test ran on `cc861bf`, just before the last recording fixes (encoder
-threads, block length) and the arm position; the backend tests too, and the backend has not changed since. Everything else ran on `0ef63ea`,
-the final code.
+The full game test ran just before the last change to the call connection (split messages); it makes no calls. The backend tests ran
+earlier the same night, and the backend's code has not changed since 0.5.0. Everything else ran on the final code.
+
+Measured in these runs: opening and closing the phone at about 230 pictures a second with a typical longest gap of 6 ms; YouTube at
+1080p in the phone and 3840x2160 in full screen (41 page pictures a second, game at 75 fps); TikTok at about 576p and Twitch at
+1080p, as sent by the sites. The very first YouTube video after installing starts at 360p and was at 1080p after about 17 s.
 
 Before the `.sh` tests, build the backend once: `cd backend; .\gradlew.bat bootJar`.
 
@@ -27,8 +31,8 @@ Four mod unit tests are skipped on purpose and shown as skipped: `RealCameraTest
 | Option | Effect |
 |---|---|
 | `-PtestBackend=http://localhost:18080` | also runs the live part against a running backend, with a second Minecraft client |
-| `-PgametestOnly=live`, `model`, `browser`, `recording` or `"phone view"` | runs only that part |
-| `-PbrowserTest` | includes the browser checks (downloads Chromium, 171 MB, once) |
+| `-PgametestOnly=live`, `model`, `motion`, `online`, `online-sites`, `browser` (the downloaded Chromium), `recording` or `"phone view"` | runs only that part |
+| `-PbrowserTest` | includes the online apps (needs Edge or Chrome and internet) and the fallback browser (downloads Chromium, 171 MB, once) |
 | `-PwithSvc` | loads Simple Voice Chat in both clients |
 | `-PskipVideo` / `-PnoWebcam` | no video calls / video calls with a generated picture only |
 
@@ -44,7 +48,10 @@ they measure what the sound device plays. The live part uses a test tone instead
   window shapes.
 - **Home screen:** 5 window sizes with 3 GUI scales each, drag and drop, folders, dock, pages, saved layout.
 - **Notes:** the acceptance script with real keyboard and mouse, draft recovery. Saving while the game quits (`JsonStoreTest`).
-- **Browser:** pages, typing, emoji, scrolling, downloads, private tabs, YouTube, crash of a page and of the whole browser, process
+- **Opening and closing:** every picture the game draws is measured: stops, jumps and hitches.
+- **Online apps:** YouTube with a real 4K video, TikTok, a live Twitch stream, Discord up to its login page and Google, in the phone;
+  nothing starts outside; taps, typing, copy and paste, full screen, pop-ups, refused permissions, crash and restart.
+- **Fallback browser:** pages, typing, emoji, scrolling, downloads, private tabs, YouTube, crash of a page and of the whole browser, process
   isolation, nothing left running.
 - **Recording Studio:** 4K60 and 1080p files checked with ffprobe, picture and sound in step, pause, FFmpeg killed, library, game
   sound without other programs' sound.
@@ -56,6 +63,7 @@ they measure what the sound device plays. The live part uses a test tone instead
 
 ## Not tested
 
+- Being signed in on any site, Discord voice in the phone, and films with copy protection (DRM). Google Chrome instead of Edge.
 - Real webcams (the one that could be opened gave only black pictures), echo removal on real speakers, a person talking on both ends.
 - Docker Compose and a real Redis (Docker is not installed on the build machine; the tests use a Redis stand-in).
 - Minecraft linking with real Microsoft accounts; two physical computers; TURN; video on a bad network.
