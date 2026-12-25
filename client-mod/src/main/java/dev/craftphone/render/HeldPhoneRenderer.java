@@ -42,25 +42,13 @@ public final class HeldPhoneRenderer {
                                    boolean drawArm, ArmDrawer armDrawer) {
         PhoneHold h = HeldPhoneController.get().hold();
         Settings s = PhoneOS.get().settings();
-        float p = smooth(h.progress(tickDelta));
-        float raise = switch (h.state()) {
-            case STORED -> 0;
-            case TAKING_OUT -> p;
-            case PUTTING_AWAY -> 1 - p;
-            default -> 1;
-        };
-        float open = switch (h.state()) {
-            case OPENING -> p;
-            case OPEN -> 1;
-            case CLOSING -> 1 - p;
-            default -> 0;
-        };
+        float raise = h.raise(tickDelta), open = h.open(tickDelta);
         boolean raised = LiveScreen.raised(); // open = the phone held up in front of the camera, showing the live screen
-        if ((h.state() == PhoneHold.State.OPEN && !raised) || raise <= 0.001f) return; // the flat 2D phone took over / in the pocket
+        if (raise <= 0.001f) return; // in the pocket
         float f = arm == Arm.RIGHT ? 1 : -1;
         var win = MinecraftClient.getInstance().getWindow();
         float viewPx = win.getFramebufferHeight(), restX = restX();
-        if (drawArm && open < 0.6f) {
+        if (drawArm && open < 0.97f) { // by then it has sunk below the window's edge
             m.push();
             // Vanilla's empty-hand pose puts the fist at the screen edge; shift it in under the phone.
             m.translate(f * (restX - 0.40f) + s.heldX, 0.17f + s.heldY, s.heldZ);
@@ -259,6 +247,4 @@ public final class HeldPhoneRenderer {
     }
 
     private static float lerp(float t, float a, float b) { return a + (b - a) * t; }
-
-    private static float smooth(float t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
 }

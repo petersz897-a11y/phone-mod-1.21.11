@@ -9,6 +9,7 @@ import dev.craftphone.companion.CraftPhoneCommon;
 import dev.craftphone.companion.HeldC2S;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
+import dev.craftphone.render.LiveScreen;
 import dev.craftphone.render.ScreenPainter;
 import dev.craftphone.ui.CallScreen;
 import dev.craftphone.ui.PhoneScreen;
@@ -105,6 +106,9 @@ public final class HeldPhoneController {
         }
     }
 
+    /** In the hand or on its way back into it: opening it now is what the player means. */
+    private boolean inHand() { return hold.state() == PhoneHold.State.HELD || hold.state() == PhoneHold.State.CLOSING; }
+
     private void putAway() {
         if (hold.state() == PhoneHold.State.HELD) toggleHeld();
     }
@@ -119,7 +123,7 @@ public final class HeldPhoneController {
         if (client.player == null) return false;
         switch (hold.state()) {
             case STORED, PUTTING_AWAY -> { return false; }
-            case HELD -> {
+            case HELD, CLOSING -> {
                 if (mainHandBusy(client.player)) return false; // the hotbar item works normally; G or M opens the phone
                 if (allowsMouse()) open();
                 return true;
@@ -178,11 +182,12 @@ public final class HeldPhoneController {
 
         if (client.currentScreen == null) { // keys never fire from chat, inventories or other screens
             while (holdKey.wasPressed()) toggleHeld();
-            while (openKey.wasPressed()) { if (hold.state() == PhoneHold.State.HELD || !hold.visible()) open(); }
-            while (interactKey.wasPressed()) if (allowsKeyboard() && hold.state() == PhoneHold.State.HELD) open();
-            while (mouseModeKey.wasPressed()) if (hold.state() == PhoneHold.State.HELD) open();
+            while (openKey.wasPressed()) open();
+            while (interactKey.wasPressed()) if (allowsKeyboard() && inHand()) open();
+            while (mouseModeKey.wasPressed()) if (inHand()) open();
         }
 
+        hold.setFlat(!LiveScreen.raised());
         if (hold.tick() == PhoneHold.Event.SHOW_SCREEN) {
             if (client.currentScreen == null) client.setScreen(new PhoneScreen());
             else hold.screenClosed(); // something else took the screen meanwhile: don't stack screens

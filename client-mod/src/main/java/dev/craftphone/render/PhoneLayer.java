@@ -45,6 +45,7 @@ public final class PhoneLayer {
     private static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/phone_layer");
     private static final int SAMPLES = 2, STEP = 64;   // samples per pixel and axis; region sizes are rounded up to this
     private static final int RELEASE_AFTER_TICKS = 40;
+    private static final float RAISED_MAX = 0.92f;     // the raised phone (86% at most) with its buttons, seen from close by
     private static final float HAND_FOV = 70f;         // GameRenderer draws the hand with a fixed 70 degree projection
 
     private static SimpleFramebuffer target;
@@ -145,6 +146,11 @@ public final class PhoneLayer {
             projection = new RawProjectionMatrix("CraftPhone phone layer");
         }
         int tw = target == null ? 0 : target.textureWidth, th = target == null ? 0 : target.textureHeight;
+        // Big enough for the raised phone from the start: growing while it comes up would cost a hitch every few frames.
+        Window win = c.getWindow();
+        PhoneCosmetics.Model model = PhoneCosmetics.model(PhoneOS.get().settings().phoneModel);
+        h = Math.max(h, Math.min(win.getFramebufferHeight(), (int) (win.getFramebufferHeight() * RAISED_MAX)));
+        w = Math.max(w, Math.min(win.getFramebufferWidth(), (int) (h * (model.width() / model.height() + 0.1f))));
         int nw = Math.max(tw, Math.ceilDiv(w, STEP) * STEP * SAMPLES), nh = Math.max(th, Math.ceilDiv(h, STEP) * STEP * SAMPLES);
         if (nw == tw && nh == th) return;
         if (target != null) { c.getTextureManager().destroyTexture(TEXTURE); target.delete(); }

@@ -46,6 +46,15 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (model checks only)");
                 return;
             }
+            if ("motion".equals(System.getProperty("craftphone.gametestOnly"))) { // opening and closing, frame by frame
+                try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+                    sp.getClientWorld().waitForChunksRender();
+                    ctx.waitTicks(20);
+                    new PhoneMotionCheck(ctx, this::check, this::log).run();
+                }
+                log("RESULT: ALL CHECKS PASSED (motion checks only)");
+                return;
+            }
             if ("browser".equals(System.getProperty("craftphone.gametestOnly"))) { // quick iteration on the in-phone browser
                 new BrowserCheck(ctx, this::check, this::log).run();
                 log("RESULT: ALL CHECKS PASSED (browser checks only)");

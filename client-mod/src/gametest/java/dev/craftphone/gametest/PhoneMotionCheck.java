@@ -1,0 +1,105 @@
+package dev.craftphone.gametest;
+
+import dev.craftphone.hold.HeldPhoneController;
+import dev.craftphone.hold.PhoneHold;
+import dev.craftphone.os.PhoneOS;
+import dev.craftphone.os.Settings;
+import dev.craftphone.render.PhoneLayer;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.client.option.Perspective;
+import net.minecraft.util.Identifier;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+/**
+ * How smoothly the phone opens and closes, measured on every frame the game really draws: where the phone's top edge
+ * is, and when. Catches stops in the middle, jumps and hitches.
+ */
+final class PhoneMotionCheck {
+    private record Sample(long nanos, float top) {}
+
+    private static final List<Sample> SAMPLES = new ArrayList<>();
+    private static boolean recording, registered;
+
+    private final ClientGameTestContext ctx;
+    private final BiConsumer<Boolean, String> check;
+    private final Consumer<String> log;
+
+    PhoneMotionCheck(ClientGameTestContext ctx, BiConsumer<Boolean, String> check, Consumer<String> log) {
+        this.ctx = ctx; this.check = check; this.log = log;
+    }
+
+    private PhoneHold.State state() { return ctx.computeOnClient(c -> HeldPhoneController.get().hold().state()); }
+
+    private void waitFor(BooleanSupplier cond, int maxTicks) {
+        for (int i = 0; i < maxTicks && !cond.getAsBoolean(); i++) ctx.waitTick();
+    }
+
+    void run() {
+        int[] size = ctx.computeOnClient(c -> new int[]{c.getWindow().getWidth(), c.getWindow().getHeight()});
+        ctx.runOnClient(c -> {
+            if (!registered) HudElementRegistry.addLast(Identifier.of("craftphone-gametest", "motion"), (d, t) -> {
+                float[] b = PhoneLayer.bounds();
+                if (recording) SAMPLES.add(new Sample(System.nanoTime(), b == null ? Float.NaN : b[1] * (float) c.getWindow().getScaleFactor() / c.getWindow().getFramebufferHeight()));
+            });
+            registered = true;
+            Settings s = PhoneOS.get().settings();
+            s.liveScreen = true; s.smoothEdges = true; s.reducedMotion = false; s.animationSpeed = 1;
+            c.options.setPerspective(Perspective.FIRST_PERSON);
+            if (PhoneOS.get().locked()) PhoneOS.get().unlock(null);
+            PhoneOS.get().goHome();
+        });
+        ctx.setScreen(() -> null);
+        ctx.getInput().resizeWindow(1920, 1080);
+        int cap = ctx.computeOnClient(c -> c.options.getMaxFps().getValue());
+        boolean vsync = ctx.computeOnClient(c -> c.options.getEnableVsync().getValue());
+        ctx.runOnClient(c -> { c.options.getMaxFps().setValue(240); c.options.getEnableVsync().setValue(false); });
+        ctx.waitTicks(60); // chunks, and the phone's textures released: the next opening starts cold
+        for (int round = 0; round < 3; round++) {
+            measure("open from the pocket " + round, () -> ctx.getInput().pressKey(dev.craftphone.CraftPhoneClient.toggleKey()), PhoneHold.State.OPEN);
+            measure("close into the pocket " + round, () -> ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE), PhoneHold.State.STORED);
+        }
+        ctx.runOnClient(c -> { c.options.getMaxFps().setValue(cap); c.options.getEnableVsync().setValue(vsync); });
+        ctx.getInput().resizeWindow(size[0], size[1]);
+        ctx.waitTicks(3);
+    }
+
+    private void measure(String what, Runnable act, PhoneHold.State end) {
+        ctx.runOnClient(c -> { SAMPLES.clear(); recording = true; });
+        long before = System.nanoTime();
+        act.run();
+        waitFor(() -> state() == end, 60);
+        ctx.waitTicks(12);
+        List<Sample> all = ctx.computeOnClient(c -> { recording = false; return List.copyOf(SAMPLES); });
+        check.accept(state() == end, what + ": reached " + end);
+        List<Sample> seen = all.stream().filter(s -> !Float.isNaN(s.top()) && s.top() < 1).toList();
+        if (seen.size() < 3) { check.accept(false, what + ": only " + seen.size() + " pictures with the phone in view"); return; }
+        float way = 0, biggest = 0;
+        int moving = 0;
+        long worst = 0, first = seen.get(0).nanos(), stillFrom = 0;
+        double longestStillMs = 0;
+        int lastMove = 0, firstMove = -1;
+        for (int i = 1; i < seen.size(); i++) if (Math.abs(seen.get(i).top() - seen.get(i - 1).top()) > 0.0004f) { lastMove = i; if (firstMove < 0) firstMove = i; }
+        for (int i = Math.max(1, firstMove); i <= lastMove; i++) {
+            float step = Math.abs(seen.get(i).top() - seen.get(i - 1).top());
+            way += step;
+            biggest = Math.max(biggest, step);
+            worst = Math.max(worst, seen.get(i).nanos() - seen.get(i - 1).nanos());
+            if (step > 0.0004f) { moving++; stillFrom = 0; }
+            else { if (stillFrom == 0) stillFrom = seen.get(i - 1).nanos(); longestStillMs = Math.max(longestStillMs, (seen.get(i).nanos() - stillFrom) / 1e6); }
+        }
+        double ms = (seen.get(lastMove).nanos() - seen.get(Math.max(0, firstMove - 1)).nanos()) / 1e6;
+        log.accept(String.format("MOTION %s: %d pictures in %.0f ms (%.0f per second), first after %.0f ms, longest gap %.1f ms, biggest step %.1f%% of the window, longest standstill %.0f ms, way %.2f",
+                what, moving, ms, moving / ms * 1000, (first - before) / 1e6, worst / 1e6, biggest * 100, longestStillMs, way));
+        check.accept(longestStillMs < 25, String.format("%s: one movement without a stop in the middle (longest standstill %.0f ms)", what, longestStillMs));
+        StringBuilder path = new StringBuilder();
+        for (int i = 0, n = Math.max(1, lastMove / 40); i <= lastMove; i += n) path.append(String.format("%.0f:%.3f ", (seen.get(i).nanos() - first) / 1e6, seen.get(i).top()));
+        log.accept("MOTION path " + path);
+    }
+}

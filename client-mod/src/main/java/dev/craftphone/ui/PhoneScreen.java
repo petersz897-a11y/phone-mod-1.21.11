@@ -20,7 +20,11 @@ import net.minecraft.text.Text;
 public final class PhoneScreen extends Screen {
     private final PhoneOS os = PhoneOS.get();
     private final PhoneDisplay display = PhoneDisplay.live();
-    private final long openedAt = System.currentTimeMillis();
+    /** Slide of the flat phone, and how long to wait for the 3D phone to come into view before showing the flat one. */
+    private static final float SLIDE_IN_MS = 280, SLIDE_OUT_MS = 180, WAIT_FOR_3D_MS = 250;
+    private final long openedAt = System.nanoTime();
+    private long slideStart, closingAt; // 0 = not yet
+    private float shown, closingFrom;   // how far the flat phone has slid in, 0..1
     private Rect phone, screen;
 
     public PhoneScreen() {
@@ -39,15 +43,18 @@ public final class PhoneScreen extends Screen {
     }
 
     @Override public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        if (LiveScreen.physical()) return; // the world and the raised phone stay fully visible
-        ctx.fill(0, 0, width, height, 0x28000000); // barely dimmed: the game stays clearly visible around the phone
+        if (!flat()) return; // the world and the raised phone stay fully visible
+        ctx.fill(0, 0, width, height, Math.round(0x28 * shown) << 24); // barely dimmed: the game stays clearly visible around the phone
     }
 
     @Override public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        if (LiveScreen.physical()) return; // drawn on the 3D phone by the live screen
+        if (!flat()) return; // drawn on the 3D phone by the live screen
         Theme t = os.theme();
-        float anim = os.settings().reducedMotion ? 1f : Math.min(1f, (System.currentTimeMillis() - openedAt) / 180f);
-        int slide = Math.round((1f - easeOut(anim)) * (height - phone.y()));
+        long now = System.nanoTime();
+        if (slideStart == 0) slideStart = now;
+        shown = closingAt != 0 ? closingFrom * (1 - easeIn(progress(now - closingAt, SLIDE_OUT_MS)))
+                : os.settings().reducedMotion ? 1 : easeOut(progress(now - slideStart, SLIDE_IN_MS));
+        float slide = (1 - shown) * (height - phone.y()); // not rounded: whole GUI pixels would make it judder
         var m = ctx.getMatrices();
         m.pushMatrix();
         m.translate(0, slide);
@@ -55,12 +62,30 @@ public final class PhoneScreen extends Screen {
         Gfx.round(ctx, phone, 20, t.body());
         Gfx.round(ctx, phone.inset(1), 19, Theme.mix(t.body(), 0xFF3A3F4A, 0.35f));
         Gfx.round(ctx, phone.inset(2), 18, t.body());
-        display.render(ctx, screen, mouseX, mouseY - slide, PhoneDisplay.View.LIVE);
+        display.render(ctx, screen, mouseX, Math.round(mouseY - slide), PhoneDisplay.View.LIVE);
         Gfx.roundOff(ctx, screen, 14, t.body());
         dev.craftphone.record.RecordingRegions.phone2d(slide == 0 ? screen : null); // "phone window only" recordings crop this
         m.popMatrix();
     }
 
+    /** Drawn here instead of on the 3D phone. A 3D phone still on its way up doesn't count: nothing flat flashes up first. */
+    private boolean flat() {
+        if (LiveScreen.physical()) return false;
+        return closingAt != 0 || !LiveScreen.possible() || System.nanoTime() - openedAt > WAIT_FOR_3D_MS * 1e6;
+    }
+
+    @Override public void tick() {
+        if (closingAt != 0 && System.nanoTime() - closingAt > SLIDE_OUT_MS * 1e6) super.close();
+    }
+
+    /** The flat phone slides out first; the 3D phone has its own way back into the hand. */
+    @Override public void close() {
+        if (!flat() || os.settings().reducedMotion || shown == 0) { super.close(); return; }
+        if (closingAt == 0) { closingAt = System.nanoTime(); closingFrom = shown; }
+    }
+
+    private static float progress(long nanos, float ms) { return Math.min(1, nanos / 1e6f / ms); }
+    private static float easeIn(float t) { return t * t; }
     private static float easeOut(float t) { return 1f - (1f - t) * (1f - t) * (1f - t); }
 
     public static String ago(long time) {
@@ -80,6 +105,7 @@ public final class PhoneScreen extends Screen {
     /** Mouse position in display coordinates, or null when it is not over the phone's screen. */
     private double[] toDisplay(double x, double y) {
         if (LiveScreen.physical()) return LiveScreen.toDisplay(x, y);
+        if (closingAt != 0) return null;
         return phone.contains(x, y) ? new double[]{x, y} : null;
     }
 
@@ -115,6 +141,7 @@ public final class PhoneScreen extends Screen {
     }
 
     @Override public boolean keyPressed(KeyInput input) {
+        if (closingAt != 0) return true;
         boolean used = display.keyPressed(input, this::close);
         LiveScreen.markDirty();
         return used;

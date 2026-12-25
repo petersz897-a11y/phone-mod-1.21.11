@@ -1,0 +1,31 @@
+package dev.craftphone.hold;
+
+/**
+ * A critically damped spring, solved exactly, so motion looks the same at any frame rate. Position and speed never
+ * jump, whatever moment the target changes. Stepped once per tick; frames in between are computed, not blended.
+ */
+final class Spring {
+    private final double stiffness; // per tick; within 1 % of the target after about 6.6 / stiffness ticks
+    private double fromX, fromV, target, time; // state at the last tick, and how long (in spring time) that tick lasted
+    private double x, v;
+
+    Spring(double stiffness) { this.stiffness = stiffness; }
+
+    void tick(double newTarget, double speed) {
+        if (speed <= 0) { snap(newTarget); return; } // reduced motion
+        fromX = x; fromV = v; target = newTarget; time = speed;
+        double e = Math.exp(-stiffness * time), c = fromV + stiffness * (fromX - target);
+        x = target + (fromX - target + c * time) * e;
+        v = (fromV - stiffness * c * time) * e;
+    }
+
+    void snap(double to) { x = fromX = target = to; v = fromV = 0; }
+
+    double now() { return x; }
+
+    /** Position between the last two ticks. */
+    float at(float tickDelta) {
+        double t = time * tickDelta;
+        return (float) (target + (fromX - target + (fromV + stiffness * (fromX - target)) * t) * Math.exp(-stiffness * t));
+    }
+}

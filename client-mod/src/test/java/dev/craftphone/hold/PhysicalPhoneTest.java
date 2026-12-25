@@ -10,6 +10,16 @@ import static dev.craftphone.hold.PhoneHold.State.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PhysicalPhoneTest {
+    private static final int SETTLE = 40; // ticks: every motion is long over
+
+    /** Ticks until the state is reached (at most SETTLE); returns the last event. */
+    private static PhoneHold.Event until(PhoneHold h, PhoneHold.State want) {
+        PhoneHold.Event last = PhoneHold.Event.NONE;
+        for (int i = 0; i < SETTLE && h.state() != want; i++) { PhoneHold.Event e = h.tick(); if (e != PhoneHold.Event.NONE) last = e; }
+        assertEquals(want, h.state());
+        return last;
+    }
+
     private static PhoneHold.Event run(PhoneHold h, int ticks) {
         PhoneHold.Event last = PhoneHold.Event.NONE;
         for (int i = 0; i < ticks; i++) { PhoneHold.Event e = h.tick(); if (e != PhoneHold.Event.NONE) last = e; }
@@ -21,50 +31,48 @@ class PhysicalPhoneTest {
         assertFalse(h.visible());
         assertTrue(h.toggleHeld());
         assertEquals(TAKING_OUT, h.state());
-        assertTrue(h.progress(1) < 0.5f, "animation starts at the pocket");
-        run(h, PhoneHold.TAKE_OUT_TICKS);
-        assertEquals(HELD, h.state());
+        assertTrue(h.raise(1) < 0.5f, "animation starts at the pocket");
+        until(h, HELD);
         assertTrue(h.open());
         assertEquals(OPENING, h.state());
         assertFalse(h.open(), "a second open while opening is ignored");
         assertFalse(h.toggleHeld(), "can't put it away mid-opening");
-        assertEquals(PhoneHold.Event.SHOW_SCREEN, run(h, PhoneHold.OPEN_TICKS), "the screen is shown exactly when opening ends");
-        assertEquals(OPEN, h.state());
+        assertEquals(PhoneHold.Event.SHOW_SCREEN, until(h, OPEN), "the screen is shown when it is up");
         assertEquals("Unlocked and active", h.describe(false));
         assertEquals("Locked", h.describe(true));
         assertFalse(h.open(), "never two phone screens");
         assertTrue(h.screenClosed());
         assertEquals(CLOSING, h.state());
-        run(h, PhoneHold.CLOSE_TICKS);
-        assertEquals(HELD, h.state(), "closing returns the phone to the hand");
+        assertTrue(h.open(), "opening again while it goes back is not swallowed");
+        assertEquals(PhoneHold.Event.SHOW_SCREEN, until(h, OPEN));
+        h.screenClosed();
+        until(h, HELD);
         assertTrue(h.toggleHeld());
         assertEquals(PUTTING_AWAY, h.state());
-        run(h, PhoneHold.TAKE_OUT_TICKS);
-        assertEquals(STORED, h.state());
+        until(h, STORED);
     }
 
     @Test void openingFromThePocketPutsItBackAfterwards() {
         PhoneHold h = new PhoneHold();
         assertTrue(h.open());
         assertEquals(TAKING_OUT, h.state());
-        assertEquals(PhoneHold.Event.SHOW_SCREEN, run(h, PhoneHold.TAKE_OUT_TICKS + PhoneHold.OPEN_TICKS));
+        assertEquals(PhoneHold.Event.SHOW_SCREEN, until(h, OPEN));
         h.screenClosed();
-        run(h, PhoneHold.CLOSE_TICKS + PhoneHold.TAKE_OUT_TICKS);
-        assertEquals(STORED, h.state());
+        until(h, STORED);
     }
 
     @Test void reversesMidwayAndRepeatedInputDoesNotStack() {
         PhoneHold h = new PhoneHold();
         h.toggleHeld();
-        run(h, 2);
-        float out = h.progress(1);
+        run(h, 3);
+        float out = h.raise(1);
         assertTrue(h.toggleHeld(), "changing your mind reverses the animation");
         assertEquals(PUTTING_AWAY, h.state());
-        assertEquals(1 - out, h.progress(1), 1e-6, "from where it was, no jump");
+        assertEquals(out, h.raise(1), 1e-6, "from where it was, no jump");
         h.toggleHeld();
         h.toggleHeld();
         h.toggleHeld();
-        run(h, 20);
+        run(h, SETTLE);
         assertTrue(h.state() == STORED || h.state() == HELD, "always settles");
     }
 
@@ -74,13 +82,55 @@ class PhysicalPhoneTest {
         run(h, 3);
         h.forceStore(); // death or disconnect mid-animation
         assertEquals(STORED, h.state());
-        assertEquals(PhoneHold.Event.NONE, run(h, 20), "nothing pops up later");
+        assertEquals(0, h.raise(0.5f), "nothing left in view");
+        assertEquals(PhoneHold.Event.NONE, run(h, SETTLE), "nothing pops up later");
         h.screenShown(); // phone screen appeared some other way
         assertEquals(OPEN, h.state());
         assertTrue(h.screenClosed());
         h.setSpeed(0); // reduced motion: instant
         assertEquals(PhoneHold.Event.NONE, h.tick());
         assertEquals(HELD, h.state());
+        h.open();
+        assertEquals(PhoneHold.Event.SHOW_SCREEN, h.tick(), "reduced motion opens at once");
+    }
+
+    /** The whole way out of the pocket, up, back and away, at 240 frames a second: no jump, no stop, no jerk. */
+    @Test void motionIsContinuousInPositionAndSpeed() {
+        PhoneHold h = new PhoneHold();
+        float[] p = new float[2], v = new float[2];
+        int slowest = 0;
+        for (int tick = 0; tick < 3 * SETTLE; tick++) {
+            if (tick == 1) h.open();
+            if (tick == 6) h.screenClosed();             // mid-air: turns around
+            if (tick == 9) h.open();
+            if (tick == SETTLE) h.screenClosed();
+            h.tick();
+            for (int f = 1; f <= 12; f++) {
+                float[] now = {h.raise(f / 12f), h.open(f / 12f)};
+                for (int c = 0; c < 2; c++) {
+                    float speed = now[c] - p[c];
+                    assertTrue(Math.abs(speed) < 0.03f, "at most 3% of the way per frame, was " + speed + " at tick " + tick);
+                    assertTrue(Math.abs(speed - v[c]) < 0.006f, "no jerk, speed changed by " + (speed - v[c]) + " at tick " + tick);
+                    assertTrue(now[c] > -0.001f && now[c] < 1.001f, "no overshoot");
+                    p[c] = now[c]; v[c] = speed;
+                }
+            }
+            if (h.state() == OPENING && h.raise(1) < 0.97f) slowest++; // both at once: one movement, not two
+        }
+        assertTrue(slowest > 0, "opening joins in before the phone is fully out");
+        assertEquals(STORED, h.state());
+    }
+
+    @Test void flatPhoneTakesOverFromTheHeldOne() {
+        PhoneHold h = new PhoneHold();
+        h.setFlat(true);
+        h.open();
+        until(h, OPEN);
+        run(h, SETTLE);
+        assertEquals(0, h.raise(1), 0.01, "the 3D phone sinks away behind the flat one");
+        h.toggleHeld();
+        h.screenClosed();
+        until(h, STORED);
     }
 
     // ---- live screen ----
@@ -132,16 +182,5 @@ class PhysicalPhoneTest {
         assertEquals(PhoneCosmetics.COLOURS.get(1), PhoneCosmetics.colour(PhoneCosmetics.COLOURS.size() + 1));
         assertEquals("slim", PhoneCosmetics.next(PhoneCosmetics.MODELS, PhoneCosmetics.Model::id, "classic"));
         assertEquals("classic", PhoneCosmetics.next(PhoneCosmetics.MODELS, PhoneCosmetics.Model::id, "rugged"), "wraps around");
-    }
-
-    @Test void animationsReachTheirEndBeforeTheStateChanges() {
-        PhoneHold h = new PhoneHold();
-        h.toggleHeld();
-        float drawn = 0;
-        while (h.state() == TAKING_OUT) { drawn = h.progress(1); h.tick(); }
-        assertEquals(1, drawn, 1e-6, "no jump at the end");
-        h.setSpeed(0);
-        h.open();
-        assertEquals(PhoneHold.Event.SHOW_SCREEN, h.tick(), "reduced motion opens at once");
     }
 }

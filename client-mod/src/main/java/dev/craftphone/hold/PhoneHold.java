@@ -5,8 +5,11 @@ package dev.craftphone.hold;
  * Pure logic driven by client ticks and commands; {@link HeldPhoneController} turns it into screens and rendering.
  * Whether an OPEN phone is locked or unlocked is the OS's lock state ({@link #describe}).
  *
+ * <p>Two springs carry the picture: {@link #raise} (pocket to hand) and {@link #open} (hand to in front of the camera).
+ * They overlap and can turn around at any moment without a jump; the states only decide where they are heading.
+ *
  * <p>Rules: commands that don't fit the current state are ignored (no stacked animations, never two phone screens);
- * taking out / putting away can be reversed mid-way; {@link #forceStore} always ends in STORED.
+ * {@link #forceStore} always ends in STORED.
  */
 public final class PhoneHold {
     public enum State { STORED, TAKING_OUT, HELD, OPENING, OPEN, CLOSING, PUTTING_AWAY }
@@ -14,18 +17,21 @@ public final class PhoneHold {
     /** What the client must do after a tick. */
     public enum Event { NONE, SHOW_SCREEN }
 
-    /** Length of each animation, including a last tick at full progress so its final stretch is drawn rather than skipped. */
-    static final int TAKE_OUT_TICKS = 7, OPEN_TICKS = 6, CLOSE_TICKS = 6;
+    /** When a motion counts as done, and when the next one may already join in. */
+    private static final double DONE = 0.03, GONE = 0.004, SHOW = 0.9, OVERLAP = 0.5, OVERLAP_BACK = 0.75;
 
+    private final Spring raise = new Spring(0.62), open = new Spring(0.58);
     private State state = State.STORED;
-    private float progress = 1, lastProgress = 1;
     private float speed = 1;
-    private boolean openWhenHeld, storeAfterClose;
+    private boolean openWhenHeld, storeAfterClose, flat;
 
     public State state() { return state; }
 
-    /** Progress 0..1 through the current state, interpolated for rendering. */
-    public float progress(float tickDelta) { return lastProgress + (progress - lastProgress) * tickDelta; }
+    /** 0 in the pocket, 1 in the hand (or further up). */
+    public float raise(float tickDelta) { return raise.at(tickDelta); }
+
+    /** 0 in the hand, 1 in front of the camera. */
+    public float open(float tickDelta) { return open.at(tickDelta); }
 
     /** Whether the phone is visible in the player's hand at all. */
     public boolean visible() { return state != State.STORED; }
@@ -33,13 +39,14 @@ public final class PhoneHold {
     /** Animation speed multiplier (0.25..4); 0 means instant (reduced motion). */
     public void setSpeed(float s) { speed = s <= 0 ? 0 : Math.max(0.25f, Math.min(4f, s)); }
 
+    /** True while the open phone is the flat 2D one: the 3D phone then sinks out of view instead of staying in front. */
+    public void setFlat(boolean f) { flat = f; }
+
     /** Takes the phone out, or puts it away. Reverses a take-out/put-away in progress. */
     public boolean toggleHeld() {
         switch (state) {
-            case STORED -> begin(State.TAKING_OUT);
-            case HELD -> begin(State.PUTTING_AWAY);
-            case TAKING_OUT -> reverse(State.PUTTING_AWAY);
-            case PUTTING_AWAY -> reverse(State.TAKING_OUT);
+            case STORED, PUTTING_AWAY -> state = State.TAKING_OUT;
+            case HELD, TAKING_OUT -> state = State.PUTTING_AWAY;
             default -> { return false; } // open or animating open/close: close it first
         }
         openWhenHeld = false;
@@ -50,10 +57,9 @@ public final class PhoneHold {
     /** Opens the phone screen; from the pocket it is taken out first and put back after closing. */
     public boolean open() {
         switch (state) {
-            case HELD -> begin(State.OPENING);
-            case STORED -> { begin(State.TAKING_OUT); openWhenHeld = true; storeAfterClose = true; }
+            case HELD, CLOSING -> state = State.OPENING;
+            case STORED, PUTTING_AWAY -> { state = State.TAKING_OUT; openWhenHeld = true; storeAfterClose = true; }
             case TAKING_OUT -> openWhenHeld = true;
-            case PUTTING_AWAY -> { reverse(State.TAKING_OUT); openWhenHeld = true; storeAfterClose = true; }
             default -> { return false; }
         }
         return true;
@@ -62,52 +68,42 @@ public final class PhoneHold {
     /** The phone screen went away (closed by the player, Escape, or replaced): animate back into the hand. */
     public boolean screenClosed() {
         if (state != State.OPEN && state != State.OPENING) return false;
-        begin(State.CLOSING);
+        state = State.CLOSING;
         return true;
     }
 
     /** The phone screen appeared without going through {@link #open} (e.g. from a notification): just follow it. */
     public void screenShown() {
         state = State.OPEN;
-        progress = lastProgress = 1;
         openWhenHeld = false;
     }
 
     /** Death, disconnect, world change: no animation, nothing left on screen. */
     public void forceStore() {
         state = State.STORED;
-        progress = lastProgress = 1;
+        raise.snap(0);
+        open.snap(0);
         openWhenHeld = storeAfterClose = false;
     }
 
     public Event tick() {
-        lastProgress = progress;
-        int ticks = switch (state) {
-            case TAKING_OUT, PUTTING_AWAY -> TAKE_OUT_TICKS;
-            case OPENING -> OPEN_TICKS;
-            case CLOSING -> CLOSE_TICKS;
-            default -> 0;
-        };
-        if (ticks == 0) return Event.NONE;
-        if (progress < 1 && speed > 0) {
-            progress = Math.min(1, progress + speed / (ticks - 1));
-            return Event.NONE;
-        }
-        return switch (state) {
+        boolean up = state != State.STORED && state != State.PUTTING_AWAY && !(state == State.OPEN && flat);
+        raise.tick(up ? 1 : 0, speed);
+        open.tick(state == State.OPENING || state == State.OPEN ? 1 : 0, speed);
+        switch (state) {
             case TAKING_OUT -> {
-                settle(State.HELD);
-                if (openWhenHeld) { openWhenHeld = false; begin(State.OPENING); }
-                yield Event.NONE;
+                if (openWhenHeld && raise.now() > OVERLAP) { openWhenHeld = false; state = State.OPENING; }
+                else if (!openWhenHeld && raise.now() > 1 - DONE) state = State.HELD;
             }
-            case OPENING -> { settle(State.OPEN); yield Event.SHOW_SCREEN; }
+            case OPENING -> { if (open.now() > SHOW) { state = State.OPEN; return Event.SHOW_SCREEN; } }
             case CLOSING -> {
-                settle(State.HELD);
-                if (storeAfterClose) { storeAfterClose = false; begin(State.PUTTING_AWAY); }
-                yield Event.NONE;
+                if (storeAfterClose && open.now() < OVERLAP_BACK) { storeAfterClose = false; state = State.PUTTING_AWAY; }
+                else if (open.now() < DONE) state = State.HELD;
             }
-            case PUTTING_AWAY -> { settle(State.STORED); yield Event.NONE; }
-            default -> Event.NONE;
-        };
+            case PUTTING_AWAY -> { if (raise.now() < GONE) forceStore(); }
+            default -> {}
+        }
+        return Event.NONE;
     }
 
     /** The eight user-facing states, with OPEN split by the OS lock. */
@@ -122,8 +118,4 @@ public final class PhoneHold {
             case PUTTING_AWAY -> "Being put away";
         };
     }
-
-    private void begin(State s) { state = s; progress = lastProgress = 0; }
-    private void settle(State s) { state = s; progress = lastProgress = 1; }
-    private void reverse(State s) { state = s; progress = lastProgress = 1 - progress; }
 }

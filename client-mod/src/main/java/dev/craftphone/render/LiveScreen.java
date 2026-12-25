@@ -125,10 +125,14 @@ public final class LiveScreen {
 
     /** True when the open phone is used through the 3D phone: first person, hand visible, screen quad seen just now. */
     public static boolean physical() {
+        return possible() && HeldPhoneController.get().hold().visible() && quad != null && frame - quadFrame <= 2;
+    }
+
+    /** Whether the 3D phone can be seen in this view at all (first person, hand drawn). */
+    public static boolean possible() {
         MinecraftClient c = MinecraftClient.getInstance();
         if (!settings().liveScreen || c.world == null || c.player == null || c.options.hudHidden || !c.options.getPerspective().isFirstPerson()) return false;
-        if (c.interactionManager != null && c.interactionManager.getCurrentGameMode() == GameMode.SPECTATOR) return false;
-        return HeldPhoneController.get().hold().visible() && quad != null && frame - quadFrame <= 2;
+        return c.interactionManager == null || c.interactionManager.getCurrentGameMode() != GameMode.SPECTATOR;
     }
 
     /** Something was pressed, scrolled or typed: show it at once, and what it sets in motion smoothly. */
