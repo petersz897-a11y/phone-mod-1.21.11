@@ -12,7 +12,6 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.RandomAccessFile;
 import java.io.Writer;
-import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
@@ -31,9 +30,11 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
- * Runs Chromium in a separate helper JVM (see browserHost source set) and keeps Minecraft's view of its tabs.
- * Minecraft never loads Chromium's native code: if the helper or a renderer crashes, Minecraft keeps running and the
- * browser shows a reload state. Everything here runs on the client thread except the two stream readers.
+ * Runs the browser behind the phone's pages and keeps Minecraft's view of its tabs. Normally that is the computer's
+ * own Edge or Chrome, invisible and with a profile of its own ({@link EdgeHost}); without one, a Chromium downloaded
+ * with the player's consent, in a separate helper JVM (see browserHost source set). Either way Minecraft never loads
+ * browser code: if it crashes, Minecraft keeps running and the phone shows a reload state. Everything here runs on the
+ * client thread except starting, stopping and the event readers.
  */
 public final class BrowserEngine {
     public enum State { OFF, STARTING, READY, FAILED, CRASHED }
@@ -52,6 +53,8 @@ public final class BrowserEngine {
 
     /** Close the helper after this long with no open tab; suspend tabs not drawn for this long (phone put away). */
     public static long idleStopMillis = 60_000, suspendMillis = 120_000;
+    /** Use the downloaded Chromium although the computer has a browser (the player's choice, or a game test). */
+    public static boolean ownChromium;
     private static Path installOverride;
     private static String downloadOverride;
 
@@ -73,7 +76,24 @@ public final class BrowserEngine {
     private boolean stopping;
     private long lastUse = System.currentTimeMillis(), lastDrawn, lastSnapshot;
 
+    private final Path pcBrowser = Cdp.find();
+    private static final int ON_SCREEN_MILLIS = 500;
+    private volatile EdgeHost edge;
+    private double density = 1;
+    private volatile Thread closer;
+
     private BrowserEngine() {}
+
+    /** Whether this computer has a browser that can show pages in the phone, without downloading anything. */
+    public boolean hasPcBrowser() { return pcBrowser != null; }
+    public boolean usesPcBrowser() { return pcBrowser != null && !ownChromium; }
+    boolean ownClipboard() { return edge != null; }
+
+    /** Page size for a rectangle on screen; see {@link WebPolicy#viewSize}. */
+    int[] viewSize(int w, int h, boolean fullScreen, double pixelsPerUnit) {
+        return usesPcBrowser() ? WebPolicy.viewSize(w, h, fullScreen, pixelsPerUnit, density, WebPolicy.MAX_PICTURE_W, WebPolicy.MAX_PICTURE_H)
+                : WebPolicy.viewSize(w, h, fullScreen, pixelsPerUnit, 1, WebPolicy.MAX_W, WebPolicy.MAX_H);
+    }
 
     // ---- paths ----
     /** Per-user folder shared by all game instances, kept short: Chromium's DLLs fail to load from very long paths. */
@@ -116,9 +136,10 @@ public final class BrowserEngine {
      * file and its log. One per game folder. This folder, and downloads, are the only ones given a Low label.
      */
     public static Path workDir() {
-        String key = Integer.toHexString(FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize().toString().hashCode());
-        return baseDir().resolve("run-" + key);
+        return baseDir().resolve("run-" + gameKey());
     }
+
+    private static String gameKey() { return Integer.toHexString(FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize().toString().hashCode()); }
 
     private static Path profileDir() { return workDir().resolve("profile"); }
     private static Path tempDir() { return workDir().resolve("tmp"); }
@@ -133,12 +154,13 @@ public final class BrowserEngine {
     public long hostPid() { Process p = process; return p == null ? -1 : p.pid(); }
 
     // ---- protection ----
-    public enum Protection { LOW_INTEGRITY, NONE_CHOSEN, NONE_UNSUPPORTED }
+    public enum Protection { BROWSER_SANDBOX, LOW_INTEGRITY, NONE_CHOSEN, NONE_UNSUPPORTED }
     private boolean allowUnprotected, protectionFailed;
     private String helperIntegrity;
 
     /** What protects the player while browsing; see reports/browser.md. */
     public Protection protection() {
+        if (usesPcBrowser()) return Protection.BROWSER_SANDBOX;
         if (!WinSecurity.windows()) return Protection.NONE_UNSUPPORTED;
         return allowUnprotected ? Protection.NONE_CHOSEN : Protection.LOW_INTEGRITY;
     }
@@ -169,7 +191,8 @@ public final class BrowserEngine {
     // ---- lifecycle ----
     public void start() {
         if (state == State.STARTING || state == State.READY) return;
-        LOG.info("[CraftPhone] Starting the browser helper");
+        LOG.info("[CraftPhone] Starting the browser ({})", usesPcBrowser() ? pcBrowser.getFileName() : "CraftPhone's Chromium");
+        if (usesPcBrowser()) density = WebPolicy.density(dev.craftphone.render.LiveScreenPolicy.scale(2, monitorHeight()));
         state = State.STARTING;
         stage = "Starting browser";
         error = null;
@@ -180,8 +203,18 @@ public final class BrowserEngine {
         t.start();
     }
 
+    /** Pages are drawn for the whole monitor, so they stay sharp when the window grows. */
+    private static int monitorHeight() {
+        var window = net.minecraft.client.MinecraftClient.getInstance().getWindow();
+        var mode = org.lwjgl.glfw.GLFW.glfwGetVideoMode(org.lwjgl.glfw.GLFW.glfwGetPrimaryMonitor());
+        return Math.max(window.getFramebufferHeight(), mode == null ? 0 : mode.height());
+    }
+
     private void launch() {
         try {
+            Thread c = closer;
+            if (c != null) c.join(); // the last run still holds the profile
+            if (usesPcBrowser()) { launchPcBrowser(); return; }
             Path hostDir = gameBrowserDir().resolve("host");
             copyHostJars(hostDir);
             if (!installed()) install(hostDir);
@@ -222,6 +255,18 @@ public final class BrowserEngine {
             fail.addProperty("msg", e.getClass().getSimpleName() + ": " + e.getMessage());
             inbox.add(fail);
         }
+    }
+
+    private void launchPcBrowser() throws IOException {
+        Path work = baseDir().resolve("pc-" + gameKey());
+        Files.createDirectories(downloadsDir());
+        EdgeHost host = new EdgeHost(pcBrowser, work, downloadsDir(), density, inbox::add);
+        process = host.process();
+        edge = host;
+        JsonObject ready = new JsonObject();
+        ready.addProperty("ev", "ready");
+        ready.addProperty("version", pcBrowser.getFileName().toString());
+        inbox.add(ready);
     }
 
     private void failProtection(String why) {
@@ -341,6 +386,16 @@ public final class BrowserEngine {
         suspendAll();
         if (p == null) { state = State.OFF; return; }
         stopping = true;
+        EdgeHost host = edge;
+        if (host != null) { // saving cookies takes a moment: not on the game's own thread
+            edge = null;
+            process = null;
+            state = State.OFF;
+            stage = "";
+            closer = new Thread(host::close, "CraftPhone-Browser-Close");
+            closer.start();
+            return;
+        }
         List<ProcessHandle> children = p.descendants().toList();
         send("shutdown", null);
         try { if (!p.waitFor(3, TimeUnit.SECONDS)) p.destroyForcibly().waitFor(2, TimeUnit.SECONDS); }
@@ -352,6 +407,13 @@ public final class BrowserEngine {
         stage = "";
     }
 
+    /** The game is closing: stop and wait, so sign-ins are saved. */
+    public void shutDown() {
+        stop();
+        Thread c = closer;
+        try { if (c != null) c.join(4000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
     /** Called every client tick: applies helper events, releases idle resources, notices crashes. */
     public void tick() {
         JsonObject e;
@@ -361,7 +423,8 @@ public final class BrowserEngine {
         }
         long now = System.currentTimeMillis();
         boolean anyLive = tabs.values().stream().anyMatch(t -> t.live);
-        if (state == State.READY && anyLive && lastDrawn > 0 && now - lastDrawn > suspendMillis) suspendAll();
+        if (state == State.READY && anyLive && lastDrawn > 0 && now - lastDrawn > suspendMillis
+                && tabs.values().stream().noneMatch(t -> t.live && t.microphone != null)) suspendAll(); // a voice call goes on in the pocket
         if (state == State.READY && !anyLive && now - lastUse > idleStopMillis) stop();
         if (process != null && now - lastSnapshot > 500) { // remember Chromium's processes, to clean up after a helper crash
             lastSnapshot = now;
@@ -397,6 +460,7 @@ public final class BrowserEngine {
                 if (tab.loading) { tab.error = null; tab.crashed = null; }
             }
             case "error" -> tab.error = e.get("code").getAsString();
+            case "closed" -> { closeTab(tab); return; }
             case "crashed" -> { tab.crashed = e.get("status").getAsString(); tab.loading = false; }
             case "js" -> { Consumer<String> cb = js.remove(e.get("id").getAsInt()); if (cb != null) cb.accept(e.get("result").getAsString()); }
             default -> {}
@@ -408,6 +472,7 @@ public final class BrowserEngine {
     private void onReady(JsonObject e) {
         version = e.get("version").getAsString().replace('\n', ' ');
         stage = "";
+        if (edge != null) { state = State.READY; LOG.info("[CraftPhone] Browser ready: {}", version); return; }
         helperIntegrity = WinSecurity.windows() ? WinSecurity.integrityOf(hostPid()) : null;
         if (protection() == Protection.LOW_INTEGRITY && !WinSecurity.LOW.equals(helperIntegrity)) {
             stop();
@@ -436,6 +501,9 @@ public final class BrowserEngine {
         if (p != null && p.pid() != pid) return; // an older helper we already replaced
         process = null;
         stdin = null;
+        EdgeHost dead = edge;
+        edge = null;
+        if (dead != null) dead.close();
         for (WebTab t : tabs.values()) t.live = false;
         helpers.forEach(h -> { if (h.isAlive()) h.destroyForcibly(); }); // Chromium children normally exit by themselves
         helpers.clear();
@@ -500,8 +568,11 @@ public final class BrowserEngine {
         touch();
     }
 
+    /** Whether a page is being shown right now, so new pictures of it are worth a new drawing of the phone. */
+    boolean onScreen() { return visible() != null && System.currentTimeMillis() - lastDrawn < ON_SCREEN_MILLIS; }
+
     /** Makes sure the tab exists in the helper at this page size; called while drawing. */
-    void ensure(WebTab t, int w, int h) {
+    void ensure(WebTab t, int w, int h, boolean touch) {
         lastDrawn = System.currentTimeMillis();
         touch();
         if (state == State.OFF && playerIsUsingPhone()) start(); // not from the held phone's screen alone (e.g. while a world closes)
@@ -512,23 +583,58 @@ public final class BrowserEngine {
             o.addProperty("w", w);
             o.addProperty("h", h);
             o.addProperty("private", t.privateTab);
+            o.addProperty("desktop", t.desktop);
+            o.addProperty("touch", touch);
+            if (t.adopt != null) o.addProperty("target", t.adopt);
+            t.adopt = null;
             write(o);
             PageView.resetUpload(); // a new helper starts counting frames again
             t.live = true;
             t.viewW = w;
             t.viewH = h;
+            t.touch = touch;
             t.crashed = null;
             if (t.zoom != 0) zoom(t, t.zoom);
             if (visible != null && visible != t && visible.live) send("show", visible);
-        } else if (t.viewW != w || t.viewH != h) {
+        } else if (t.viewW != w || t.viewH != h || t.touch != touch) {
             t.viewW = w;
             t.viewH = h;
+            t.touch = touch;
             JsonObject o = cmd("resize", t);
             o.addProperty("w", w);
             o.addProperty("h", h);
+            o.addProperty("touch", touch);
             write(o);
         }
     }
+
+    /** Takes over a window that a page opened (sign-in pop-ups need to stay connected to their page), or drops it. */
+    void adopt(WebTab tab, String target) {
+        if (tab != null) { tab.adopt = target; return; }
+        JsonObject o = cmd("drop", null);
+        o.addProperty("target", target);
+        write(o);
+    }
+
+    void desktop(WebTab t, boolean on) {
+        t.desktop = on;
+        JsonObject o = cmd("desktop", t);
+        o.addProperty("on", on);
+        write(o);
+        reload(t);
+    }
+
+    /** Lets one site use the microphone until the browser stops, or takes that back (null). */
+    void microphone(WebTab t, String origin) {
+        JsonObject o = cmd("mic", t);
+        o.addProperty("origin", origin == null ? t.microphone : origin);
+        o.addProperty("on", origin != null);
+        t.microphone = origin;
+        write(o);
+    }
+
+    /** The page's own full screen (a video) ends when the player leaves ours. */
+    void leaveFullScreen(WebTab t) { send("window", t); }
 
     private static boolean playerIsUsingPhone() {
         var screen = net.minecraft.client.MinecraftClient.getInstance().currentScreen;
@@ -615,6 +721,12 @@ public final class BrowserEngine {
         touch();
     }
 
+    void text(WebTab t, String text) {
+        JsonObject o = cmd("text", t);
+        o.addProperty("text", text);
+        write(o);
+    }
+
     void focus(WebTab t, boolean on) {
         JsonObject o = cmd("focus", t);
         o.addProperty("on", on);
@@ -622,12 +734,18 @@ public final class BrowserEngine {
     }
 
     // ---- frames ----
-    /** Sequence number of the newest frame in the shared file (changes on every paint). */
-    int frameSeq() { return frame == null ? 0 : frame.getInt(0); }
-    int frameTab() { return frame.getInt(4); }
-    int frameW() { return frame.getInt(8); }
-    int frameH() { return frame.getInt(12); }
-    ByteBuffer framePixels(int w, int h) { return frame.slice(HEADER, w * h * 4); }
+    /** Number of the newest picture (changes on every paint). */
+    public int frameSeq() { EdgeHost e = edge; return e != null ? e.newest() : frame == null || usesPcBrowser() ? 0 : frame.getInt(0); }
+
+    /** The newest picture, to be closed after use, or null. */
+    PageFrame takeFrame() {
+        EdgeHost e = edge;
+        if (e != null) return e.take();
+        if (frame == null || usesPcBrowser()) return null;
+        int w = frame.getInt(8), h = frame.getInt(12);
+        if (w <= 0 || h <= 0 || w > WebPolicy.MAX_W || h > WebPolicy.MAX_H) return null; // the helper is not trusted
+        return new PageFrame(frame.getInt(4), frame.getInt(0), w, h, frame.slice(HEADER, w * h * 4), () -> {});
+    }
 
     // ---- protocol ----
     private static JsonObject cmd(String op, WebTab t) {
@@ -643,6 +761,8 @@ public final class BrowserEngine {
     }
 
     private void write(JsonObject o) {
+        EdgeHost host = edge;
+        if (host != null) { host.command(o); return; }
         Writer w = stdin;
         if (w == null) return;
         try {

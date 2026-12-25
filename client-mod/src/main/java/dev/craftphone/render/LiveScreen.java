@@ -194,7 +194,7 @@ public final class LiveScreen {
         Settings s = settings();
         long interval = LiveScreenPolicy.intervalNanos(s.liveScreenFps, s.liveScreenAdaptive, frameMsEma,
                 PhoneOS.get().calls().active() || now < busyUntil || PhoneDisplay.live().moving());
-        if (!dirty && v == shown && now - lastRefresh < interval && LiveScreenPolicy.scale(s.liveScreenQuality) == scale) return;
+        if (!dirty && !dev.craftphone.browser.PageView.frameWaiting() && v == shown && now - lastRefresh < interval && wantedScale() == scale) return;
         refresh(v, fog);
         lastRefresh = now;
         statRefreshes++;
@@ -243,8 +243,13 @@ public final class LiveScreen {
         }
     }
 
+    private static int wantedScale() { return LiveScreenPolicy.scale(settings().liveScreenQuality, MinecraftClient.getInstance().getWindow().getFramebufferHeight()); }
+
+    /** Real pixels per GUI unit where the interface is being drawn right now: the phone's own screen or the window. */
+    public static double pixelsPerUnit() { return rendering ? scale : MinecraftClient.getInstance().getWindow().getScaleFactor(); }
+
     private static void ensure(MinecraftClient c) {
-        int k = LiveScreenPolicy.scale(settings().liveScreenQuality);
+        int k = wantedScale();
         if (target != null && k == scale) return;
         release();
         scale = k;

@@ -11,17 +11,22 @@ import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
-/** The visible tab on (almost) the whole window, at one page pixel per window pixel. Esc returns to the phone. */
+/** The visible tab on the window, at one picture pixel per window pixel; a video fills it completely. Esc returns to the phone. */
 public final class BrowserFullScreen extends Screen {
     private final Screen parent;
     private final BrowserEngine engine = BrowserEngine.get();
     private final PageView page = new PageView(true);
     private final Ui ui = new Ui(true);
+    private static final long HINT_MILLIS = 3000;
+    private final boolean video;
+    private final long openedAt = System.currentTimeMillis();
     private Rect pageRect;
 
-    public BrowserFullScreen(Screen parent) {
+    /** @param video the page itself asked for full screen: no bar above it */
+    public BrowserFullScreen(Screen parent, boolean video) {
         super(Text.literal("Browser"));
         this.parent = parent;
+        this.video = video;
     }
 
     @Override public boolean shouldPause() { return false; }
@@ -33,6 +38,18 @@ public final class BrowserFullScreen extends Screen {
         ctx.fill(0, 0, width, height, 0xE0000000);
         ui.begin(ctx, PhoneOS.get().theme(), mouseX, mouseY, new Rect(0, 0, width, height));
         WebTab t = engine.visible();
+        if (video) {
+            pageRect = new Rect(0, 0, width, height);
+            page.draw(ctx, null, pageRect);
+            page.hover(mouseX, mouseY);
+            if (System.currentTimeMillis() - openedAt < HINT_MILLIS) {
+                String hint = "Press Esc to leave full screen";
+                ctx.fill(width / 2 - textRenderer.getWidth(hint) / 2 - 6, 8, width / 2 + textRenderer.getWidth(hint) / 2 + 6, 24, 0xB0000000);
+                ui.centered(hint, width / 2, 12, 0xFFFFFFFF);
+            }
+            ui.end();
+            return;
+        }
         ui.button(new Rect(4, 3, 44, 14), "Exit full", this::close);
         ui.button(new Rect(52, 3, 16, 14), "<", () -> { if (t != null) engine.back(t); });
         ui.button(new Rect(70, 3, 16, 14), ">", () -> { if (t != null) engine.forward(t); });
@@ -65,6 +82,7 @@ public final class BrowserFullScreen extends Screen {
 
     @Override public void close() {
         page.blur();
+        if (engine.visible() != null) engine.leaveFullScreen(engine.visible());
         if (client != null) client.setScreen(parent);
     }
 }

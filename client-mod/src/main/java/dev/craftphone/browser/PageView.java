@@ -16,6 +16,7 @@ import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.texture.AbstractTexture;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.util.Identifier;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -47,43 +48,45 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
         this.rect = r;
         WebTab t = engine.visible();
         if (t == null) return false;
-        double scale = MinecraftClient.getInstance().getWindow().getScaleFactor();
-        int[] view = WebPolicy.viewSize(r.w(), r.h(), fullScreen, scale);
-        engine.ensure(t, view[0], view[1]);
+        double scale = LiveScreen.pixelsPerUnit();
+        int[] view = engine.viewSize(r.w(), r.h(), fullScreen, scale);
+        engine.ensure(t, view[0], view[1], !fullScreen);
         if (ui != null) {
             ui.onPointer(r, this);
             if (focused && ui.focused() != this) { focused = false; engine.focus(t, false); }
             hover(ui.mouseX, ui.mouseY);
         }
         if (!t.live || !upload(t)) return false;
+        int[] part = WebPolicy.shownPart(texture.w, texture.h, r.w(), r.h(), fullScreen, scale);
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, TEXTURE, r.x(), r.y(), 0, 0, r.w(), r.h(),
-                texture.w, texture.h, texture.w, texture.h);
+                part[0], part[1], texture.w, texture.h);
         return true;
     }
 
-    /** Copies a new frame from the shared file into the GPU texture. True when the texture holds this tab's page. */
+    /** Copies a new picture into the GPU texture. True when the texture holds this tab's page. */
     private boolean upload(WebTab t) {
-        int seq = engine.frameSeq();
-        if (seq == 0) return false;
-        if (seq != uploadedSeq && engine.frameTab() == t.id) {
-            int w = engine.frameW(), h = engine.frameH();
-            if (w <= 0 || h <= 0 || w > WebPolicy.MAX_W || h > WebPolicy.MAX_H) return false;
-            if (texture == null || texture.w != w || texture.h != h) {
+        PageFrame f = engine.frameSeq() == uploadedSeq ? null : engine.takeFrame();
+        if (f != null) try (f) {
+            uploadedSeq = f.seq();
+            int w = f.w(), h = f.h();
+            if (f.tab() == t.id && w > 0 && h > 0) {
                 if (texture == null) { texture = new PageTexture(); MinecraftClient.getInstance().getTextureManager().registerTexture(TEXTURE, texture); }
-                texture.resize(w, h);
+                if (texture.w != w || texture.h != h) texture.resize(w, h);
+                RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.gpu(), f.pixels(), NativeImage.Format.RGBA, 0, 0, 0, 0, w, h);
+                texture.tab = t.id;
+                LiveScreen.markDirty();
             }
-            RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.gpu(), engine.framePixels(w, h), NativeImage.Format.RGBA, 0, 0, 0, 0, w, h);
-            uploadedSeq = seq;
-            texture.tab = t.id;
-            LiveScreen.markDirty();
         }
         return texture != null && texture.tab == t.id;
     }
 
+    /** Whether the visible tab's picture is there (else the phone says "Loading"). */
+    public boolean drawn() { WebTab t = engine.visible(); return t != null && texture != null && texture.tab == t.id; }
+
     static void resetUpload() { uploadedSeq = -1; }
 
     /** Whether a newer frame than the one on screen is waiting (used to refresh the held phone's screen). */
-    public static boolean frameWaiting() { return BrowserEngine.get().frameSeq() != uploadedSeq && BrowserEngine.get().visible() != null; }
+    public static boolean frameWaiting() { return BrowserEngine.get().frameSeq() != uploadedSeq && BrowserEngine.get().onScreen(); }
 
     private int[] page(double x, double y) {
         WebTab t = engine.visible();
@@ -140,8 +143,23 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
     // ---- keyboard ----
     @Override public boolean keyPressed(KeyInput input, Supplier<String> clipboardGet, Consumer<String> clipboardSet) {
         WebTab t = engine.visible();
-        if (t != null) engine.key(t, input.key(), input.scancode(), input.modifiers());
+        if (t != null && !(engine.ownClipboard() && clipboard(t, input))) engine.key(t, input.key(), input.scancode(), input.modifiers());
         return true; // everything goes to the page while it has focus
+    }
+
+    /** Copy, cut and paste: the invisible browser has a clipboard of its own, so the game hands texts over. */
+    private boolean clipboard(WebTab t, KeyInput input) {
+        if ((input.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT)) != GLFW.GLFW_MOD_CONTROL) return false;
+        var keyboard = MinecraftClient.getInstance().keyboard;
+        if (input.key() == GLFW.GLFW_KEY_V) { engine.text(t, keyboard.getClipboard()); return true; }
+        if (input.key() != GLFW.GLFW_KEY_C && input.key() != GLFW.GLFW_KEY_X) return false;
+        engine.eval(t, "getSelection().toString()", r -> {
+            var ok = com.google.gson.JsonParser.parseString(r).getAsJsonObject().get("ok");
+            if (ok == null || ok.getAsString().isEmpty()) return;
+            keyboard.setClipboard(ok.getAsString());
+            if (input.key() == GLFW.GLFW_KEY_X) engine.key(t, GLFW.GLFW_KEY_DELETE, 0, 0);
+        });
+        return true;
     }
 
     @Override public boolean charTyped(CharInput input) {

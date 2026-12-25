@@ -1,4 +1,4 @@
-# Feature status (0.5.0, 2026-12-24)
+# Feature status (0.6.0, 2026-12-25)
 
 Labels: **Tested** = complete and tested; **Implemented** = built, not fully tested; **Partial**; **Blocked** (external requirement); **Planned**; **Unsupported**.
 
@@ -45,8 +45,8 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | To-do, Calendar | Implemented | local files |
 | Clock (world clock, stopwatch, timer with notification) | Implemented | |
 | Weather (Open-Meteo, real data) | Implemented | needs internet |
-| Browser | Tested | see below; the system browser is the fallback |
-| YouTube, Twitch, TikTok, Google, Discord | Implemented | official sites in the phone's browser; no account connection |
+| Browser | Tested | see below; everything stays in the phone |
+| YouTube, Twitch, TikTok, Google, Discord | Tested without an account | the official sites, in the phone; you sign in there yourself |
 | Servers (reads servers.dat), Waypoints (user-saved coordinates), Gallery (screenshots) | Implemented | local only |
 | Account (register, sign in, profile, status) | Tested | game test against live backend |
 | Friends (requests, search, profile, remove, block, report) | Tested (request + accept) | game + backend tests |
@@ -96,13 +96,16 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Pause, crash recovery, library with thumbnails, storage limits | Tested | unit + game tests |
 | Consent before a call is recorded, withdrawal at any time | Tested with two clients in a voice call; not in a video call or with three people | live test |
 
-## In-phone browser (0.5.0)
+## In-phone browser (0.6.0)
 | Feature | Status | Evidence |
 |---|---|---|
-| Pages, tabs, bookmarks, history, private mode, downloads, full screen, sound | Tested on Windows x64 | game test `-PbrowserTest` |
-| Separate process with low Windows rights, recovery after a crash | Tested | game test |
-| YouTube | Tested (a video played) | game test |
-| Twitch, TikTok | Not opened in a test; H.264 is missing | |
+| Pages, tabs, taps, swipes, typing, copy and paste, full screen, downloads, private mode, sound | Tested on Windows x64 with Edge 159 | game test `-PgametestOnly=online` |
+| Browser's own sandbox, recovery after a crash, nothing left running | Tested | game test |
+| YouTube: 1080p in the phone, 4K in full screen | Tested | game test |
+| TikTok feed (576x1024, what the site sends), Twitch live stream (1080p) | Tested | game test |
+| Discord and Google: the page opens | Tested up to the sign-in page | game test |
+| Signed-in use, Discord voice, paid streaming (DRM) | Not tested | needs your accounts |
+| Fallback without Edge or Chrome: downloaded Chromium | Tested | game test `-PgametestOnly=browser` |
 
 ## Not built yet
 | Feature | Status | Why / what it needs |

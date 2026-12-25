@@ -10,24 +10,54 @@ import java.util.Set;
 public final class WebPolicy {
     private WebPolicy() {}
 
-    /** CSS width of the page on the phone: a typical phone, so sites send their mobile layout. */
-    public static final int PHONE_CSS_WIDTH = 360;
-    /** Largest page bitmap the shared frame holds (matches the helper's FrameSink). */
+    /**
+     * CSS width of the page on the phone: a typical phone, so sites send their mobile layout. The phone's screen is
+     * 144 units of whole pixels wide, so 384 makes the page's pixel density an exact number (see {@link #density}).
+     */
+    public static final int PHONE_CSS_WIDTH = 384;
+    /** Largest picture taken from the computer's own browser: a 4K window. */
+    public static final int MAX_PICTURE_W = 3840, MAX_PICTURE_H = 2400;
+    /** Largest page bitmap the downloaded Chromium's shared frame holds (matches the helper's FrameSink). */
     public static final int MAX_W = 1920, MAX_H = 1200;
-    public static final int MAX_TABS = 4;
+    public static final int MAX_TABS = 6;
 
     /**
      * Page size in CSS pixels for a rectangle on screen, keeping its aspect. On the phone the width is fixed at
-     * {@link #PHONE_CSS_WIDTH}; full screen uses one page pixel per window pixel.
+     * {@link #PHONE_CSS_WIDTH}; full screen makes one picture pixel per window pixel. Rounded up: {@link #shownPart}
+     * leaves out what is too much.
+     * @param density picture pixels per CSS pixel; 1 with the downloaded Chromium
      */
-    public static int[] viewSize(int rectW, int rectH, boolean fullScreen, double guiScale) {
+    public static int[] viewSize(int rectW, int rectH, boolean fullScreen, double guiScale, double density, int maxW, int maxH) {
         rectW = Math.max(1, rectW);
         rectH = Math.max(1, rectH);
-        double w = fullScreen ? rectW * guiScale : PHONE_CSS_WIDTH;
-        double h = w * rectH / rectW;
-        double fit = Math.min(1, Math.min(MAX_W / w, MAX_H / h));
-        return new int[]{Math.max(1, (int) Math.round(w * fit)), Math.max(1, (int) Math.round(h * fit))};
+        double w = fullScreen ? rectW * guiScale / density : PHONE_CSS_WIDTH, h = w * rectH / rectW;
+        double fit = Math.min(1, Math.min(maxW / density / w, maxH / density / h));
+        return new int[]{Math.max(1, up(w * fit)), Math.max(1, up(h * fit))};
     }
+
+    private static int up(double v) { return (int) Math.ceil(v - 1e-6); }
+
+    /** The part of a page picture that fills the rectangle, so that picture and window pixels match one to one. */
+    public static int[] shownPart(int pictureW, int pictureH, int rectW, int rectH, boolean fullScreen, double guiScale) {
+        int w = fullScreen ? Math.min(pictureW, (int) Math.round(rectW * guiScale)) : pictureW;
+        return new int[]{w, Math.min(pictureH, (int) Math.round((double) w * rectH / rectW))};
+    }
+
+    /** Picture pixels per CSS pixel for a phone screen drawn at this many pixels per unit: exactly one for one. */
+    public static double density(int pixelsPerUnit) { return (double) dev.craftphone.render.LiveScreenPolicy.W * pixelsPerUnit / PHONE_CSS_WIDTH; }
+
+    /** "https://discord.com" of an https address, else null: the microphone is only for encrypted sites. */
+    public static String origin(String url) {
+        try { URI u = new URI(url); return "https".equalsIgnoreCase(u.getScheme()) && u.getHost() != null ? "https://" + u.getHost() + (u.getPort() < 0 ? "" : ":" + u.getPort()) : null; }
+        catch (Exception e) { return null; }
+    }
+
+    /** Same site, so an open tab can be used again: "m.youtube.com" and "www.youtube.com". */
+    public static boolean sameSite(String a, String b) {
+        try { return site(a).equals(site(b)); } catch (Exception e) { return false; }
+    }
+
+    private static String site(String url) throws Exception { return new URI(url).getHost().toLowerCase(Locale.ROOT).replaceFirst("^(www|m)\\.", ""); }
 
     /** A point inside the drawn rectangle to page pixels; clamped to the page. */
     public static int[] toPage(double x, double y, int rx, int ry, int rw, int rh, int pageW, int pageH) {
@@ -46,21 +76,11 @@ public final class WebPolicy {
         } catch (Exception e) { return false; }
     }
 
-    /** Google blocks sign-in inside embedded browsers; offer the system browser there instead of a dead end. */
-    public static boolean refusesEmbedded(String url) {
+    /** Google may refuse to sign in inside a browser that a program controls; the player should know why. */
+    public static boolean mayRefuseSignIn(String url) {
         try {
             String host = new URI(url).getHost();
             return host != null && host.toLowerCase(Locale.ROOT).equals("accounts.google.com");
-        } catch (Exception e) { return false; }
-    }
-
-    /** Addresses that look like sign-in pages (the page check for a password field covers the rest). */
-    public static boolean looksLikeSignIn(String url) {
-        try {
-            URI u = new URI(url);
-            String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT), path = u.getPath() == null ? "" : u.getPath().toLowerCase(Locale.ROOT);
-            return host.startsWith("login.") || host.startsWith("accounts.") || host.startsWith("signin.") || host.startsWith("auth.")
-                    || path.matches(".*/(login|signin|sign-in|logon|oauth2?|authorize)(/.*|$)");
         } catch (Exception e) { return false; }
     }
 

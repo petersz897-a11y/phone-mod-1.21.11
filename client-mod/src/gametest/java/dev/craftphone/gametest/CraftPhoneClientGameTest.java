@@ -55,6 +55,11 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (motion checks only)");
                 return;
             }
+            if (System.getProperty("craftphone.gametestOnly", "").startsWith("online")) { // online apps in the computer's own browser
+                new OnlineCheck(ctx, this::check, this::log).run();
+                log("RESULT: ALL CHECKS PASSED (online checks only)");
+                return;
+            }
             if ("browser".equals(System.getProperty("craftphone.gametestOnly"))) { // quick iteration on the in-phone browser
                 new BrowserCheck(ctx, this::check, this::log).run();
                 log("RESULT: ALL CHECKS PASSED (browser checks only)");
@@ -116,6 +121,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         pinLock(ctx);
         themes(ctx);
         inWorld(ctx);
+        if (Boolean.getBoolean("craftphone.browserTest")) new OnlineCheck(ctx, this::check, this::log).run();
         if (Boolean.getBoolean("craftphone.browserTest")) new BrowserCheck(ctx, this::check, this::log).run();
         else log("SKIP in-phone browser checks (run with -PbrowserTest)");
     }
@@ -237,6 +243,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             new LiveScreenCheck(ctx, this::check, this::log).run();
             new PhoneModelCheck(ctx, this::check, this::log).run();
             new PhoneViewCheck(ctx, this::check, this::log).run();
+            new PhoneMotionCheck(ctx, this::check, this::log).run();
             recording(ctx);
         }
     }

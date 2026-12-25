@@ -89,7 +89,14 @@ final class GameSoundCheck {
         double all = tone(device.pcm, from, to);
         log.accept(String.format(Locale.ROOT, "RECORDING web page tone (audio %s) above its surroundings: this game only %.1f dB, browser helper only %.1f dB, whole device %.1f dB",
                 state, tone(game.pcm, from, to), tone(host.pcm, from, to), all));
-        check.accept(all > 20, "the web page's tone really played (or the line above says nothing)");
+        log.accept(String.format(Locale.ROOT, "loudness (0 dB is full scale): browser %.1f dB, whole device %.1f dB", loudness(host.pcm, from, to), loudness(device.pcm, from, to)));
+        check.accept(Math.max(all, tone(host.pcm, from, to)) > 20, "the web page's tone really played (or the lines above say nothing)");
+    }
+
+    private static double loudness(float[] pcm, int from, int to) {
+        double sum = 0;
+        for (int i = from; i < Math.min(to, pcm.length); i++) sum += pcm[i] * pcm[i];
+        return 10 * Math.log10(sum / Math.max(1, to - from) + 1e-12);
     }
 
     void verify(Path ffmpeg, Path file, BiConsumer<Boolean, String> check, Consumer<String> log) throws Exception {

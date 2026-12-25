@@ -8,7 +8,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - **Docker Compose** has never been started (Docker isn't installed on the build PC). Redis mode was tested against a Redis stand-in in Java, not a real Redis server.
 - **Two separate computers**, networks that lose packets, and TURN relays. All two-player tests ran two Minecraft games on one PC.
 - **Minecraft account linking** with real Microsoft accounts, and seeing each other's phones that way.
-- **macOS and Linux.** Only Windows 11 x64 was run. The in-phone browser exists for Windows x64 only.
+- **macOS and Linux.** Only Windows 11 x64 was run.
 - **Other mods**: only Simple Voice Chat was tested alongside. Sodium, Iris, shader packs and mods that change the first-person hands were not.
 
 ## Calls
@@ -35,10 +35,14 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - A third person joining during a recording is handled by the server (it stops) but was tested only there, not in the game.
 
 ## In-phone browser
-- No H.264, AAC or DRM: YouTube plays, but many Twitch and TikTok videos and paid streaming services won't. The system browser is one tap away.
-- Pages can't ask for the microphone, camera, location or notifications. No file uploads and no right-click menu.
-- Chromium's own sandbox is off (the library doesn't support it). Instead it runs in a separate process with low Windows rights.
+- You sign in yourself, on the site's own page in the phone. Google refuses sign-ins in some embedded browsers, and sites can show a puzzle, because CraftPhone doesn't hide that a program controls the browser. Signed-in use was not tested.
+- Discord voice and video in the phone, and paid streaming services with copy protection (DRM), were not tested.
+- TikTok and Twitch show their own "open the app" and "log in" windows over the video; close them with the X. TikTok's website sends 576x1024 at most.
+- 4K in full screen reaches the game with 30 to 40 pictures a second, smaller windows with 60 or more. On a slow connection YouTube steps down by itself.
+- No file uploads, camera, location or notifications, and no right-click menu. The microphone works only on sites where you turn it on in the menu.
 - Minecraft's volume sliders don't affect web pages.
+- Without Edge and Chrome, the downloaded Chromium has no H.264, AAC or DRM and no sandbox of its own (it runs with low Windows rights instead): YouTube plays, most of TikTok and Twitch doesn't.
+- macOS and Linux: the code for their Chrome or Edge exists but was never run.
 
 ## Phone and home screen
 - On the flat phone in a very small window (854x480) some long hints and names end in dots.

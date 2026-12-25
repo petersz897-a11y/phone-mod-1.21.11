@@ -29,3 +29,6 @@
 | 2026-12-23 | End-to-end encryption with MLS (RFC 9420) from Bouncy Castle and SFrame (RFC 9605) | Published standards for groups and media instead of something home-made. Cost: a young library, pinned to one version because its state is read by reflection. |
 | 2026-12-24 | Echo cancellation through WebRTC's audio processing, with everything the PC plays (WASAPI loopback) as reference | webrtc-java is already bundled for video. Game sound can only be removed if the canceller hears it. |
 | 2026-12-24 | With Simple Voice Chat installed, the default keys are K, U and Y instead of M, H and N | Minecraft triggers every action on a shared key; N would have switched voice chat off while muting a call. |
+| 2026-12-25 | Online apps: the PC's own Edge or Chrome, run invisibly and drawn in the phone. JCEF only as fallback | It brings H.264 and AAC, the browser's real sandbox and its updates; JCEF has none of them. Nothing is bundled or downloaded. |
+| 2026-12-25 | The connection to that browser is a private pipe, not a network port | Any program on the PC could control a browser that listens on a port. The browser also ends by itself when the game does. |
+| 2026-12-25 | The page says honestly what it is (`navigator.webdriver` stays visible) | Hiding it would be a way around the sites' bot checks. The price: some sites may show a puzzle or refuse a sign-in. |

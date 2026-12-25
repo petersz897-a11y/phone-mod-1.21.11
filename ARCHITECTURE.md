@@ -11,7 +11,7 @@
  └─────────────────────────────┘                        └──────────────────────────────┘         └──────────┘
     │ │ │ └─ DTLS-SRTP video, directly ──▶ the other players' clients (STUN, optional TURN)
     │ │ └─── stdin / loopback TCP ───────▶ FFmpeg process (Recording Studio)
-    │ └───── socket + memory-mapped file ▶ browser helper process (Chromium, low Windows rights) ── https ──▶ web pages
+    │ └───── private pipe ───────────────▶ the PC's own Edge or Chrome, invisible ── https ──▶ web pages
     └─────── https ──────────────────────▶ Open-Meteo (weather)
 ```
 
@@ -31,8 +31,8 @@
 - `video/`: `VideoCalls` (glue), `VideoCall`, `MeshTransport` (one WebRTC link per participant), `QualityController`, `VideoCallView`, `VideoHud`. `AudioRoute` says who carries the sound: nobody, CraftPhone or a voice chat group.
 - `svc/`: optional Simple Voice Chat integration. The server side moves a call's players into a private group; only two classes touch the voice chat API, and they load only when it is installed.
 - `record/`: Recording Studio. `FrameGrabber` copies frames without blocking the game, `Recorder` feeds FFmpeg, `CallConsent` asks everybody in a call.
-- `browser/` and the source set `browserHost`: the in-phone browser. Chromium runs in its own Java process, so a crash there can't take Minecraft down.
-- `integrations/`: one adapter per external service. `ExternalLinks` only opens http(s) and a short allow-list of app schemes. `WeatherService` (Open-Meteo, no key). A failure in one adapter only affects its own app.
+- `browser/`: the in-phone browser. `EdgeHost` runs the PC's own Edge or Chrome without a window and speaks the DevTools protocol with it (`Cdp`, `WinPipes`); `SiteQuality` picks YouTube's resolution. The source set `browserHost` is the fallback: Chromium through JCEF in its own Java process. Both take the same commands from `BrowserEngine`, and a crash in either can't take Minecraft down.
+- `integrations/`: one adapter per external service. `ExternalLinks` turns typed text into web addresses. `WeatherService` (Open-Meteo, no key). A failure in one adapter only affects its own app.
 
 ## Backend (`backend/`, package `dev.craftphone.backend`)
 - Plain Spring MVC + `JdbcClient` (explicit SQL, no ORM), Flyway migrations, Jackson 3.

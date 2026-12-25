@@ -54,10 +54,12 @@ class LiveScreenTest {
     }
 
     @Test void qualityPresetsScaleTheTexture() {
-        assertEquals(2, LiveScreenPolicy.scale(0));
-        assertEquals(3, LiveScreenPolicy.scale(1));
-        assertEquals(4, LiveScreenPolicy.scale(2));
-        assertEquals(4, LiveScreenPolicy.scale(9), "clamped");
+        assertEquals(2, LiveScreenPolicy.scale(0, 2160));
+        assertEquals(3, LiveScreenPolicy.scale(1, 2160));
+        assertEquals(4, LiveScreenPolicy.scale(2, 1080), "High on a Full HD window");
+        assertEquals(7, LiveScreenPolicy.scale(2, 2160), "High on a 4K window");
+        assertEquals(4, LiveScreenPolicy.scale(2, 480), "never under 4");
+        assertEquals(8, LiveScreenPolicy.scale(9, 9000), "clamped");
     }
 
     @Test void thirdPersonShowsOnlyWhatPrivacyAllows() {

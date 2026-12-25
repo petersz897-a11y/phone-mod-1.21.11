@@ -31,7 +31,8 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * The in-phone browser in the real game: Chromium in its helper process, a deterministic local page (served here on
+ * The in-phone browser on a computer without Edge or Chrome, in the real game (the usual way is {@link OnlineCheck}):
+ * the downloaded Chromium in its helper process, a deterministic local page (served here on
  * 127.0.0.1:18107) clicked, typed into, dragged and scrolled through mapped phone coordinates, JavaScript, HTTPS,
  * audio, HTML5 video, downloads, private tabs, permissions, full screen, a killed renderer, a killed helper, cleanup on
  * close / world exit, FPS with and without a page, and the start-failure fallback.
@@ -54,7 +55,7 @@ final class BrowserCheck {
     private final ClientGameTestContext ctx;
     private final BiConsumer<Boolean, String> check;
     private final Consumer<String> log;
-    private HttpServer server;
+    HttpServer server;
 
     BrowserCheck(ClientGameTestContext ctx, BiConsumer<Boolean, String> check, Consumer<String> log) {
         this.ctx = ctx; this.check = check; this.log = log;
@@ -63,17 +64,18 @@ final class BrowserCheck {
     void run() {
         try {
             startServer();
+            ctx.runOnClient(c -> { engine().stop(); BrowserApp.store(); BrowserEngine.ownChromium = true; });
             runChecked();
         } catch (Exception e) {
             throw new RuntimeException(e);
         } finally {
             if (server != null) server.stop(0);
-            ctx.runOnClient(c -> { BrowserEngine.overrideInstallDir(null); BrowserEngine.get().stop(); });
+            ctx.runOnClient(c -> { BrowserEngine.overrideInstallDir(null); BrowserEngine.get().stop(); BrowserEngine.ownChromium = false; });
             ctx.setScreen(() -> null); // client game tests must end on the title screen
         }
     }
 
-    private void startServer() throws Exception {
+    void startServer() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", PORT), 0);
         server.createContext("/", ex -> {
             byte[] body = PAGE.getBytes(StandardCharsets.UTF_8);
@@ -98,13 +100,6 @@ final class BrowserCheck {
             ex.getResponseBody().write(body);
             ex.close();
         });
-        server.createContext("/login", ex -> {
-            byte[] body = "<!doctype html><title>Sign in</title><form><input name=u><input type=password name=p></form>".getBytes(StandardCharsets.UTF_8);
-            ex.getResponseHeaders().add("Content-Type", "text/html; charset=utf-8");
-            ex.sendResponseHeaders(200, body.length);
-            ex.getResponseBody().write(body);
-            ex.close();
-        });
         server.createContext("/tampered.jar", ex -> { // stands in for a Chromium package that was changed on the way
             byte[] body = "PK not the real Chromium package".repeat(1000).getBytes(StandardCharsets.UTF_8);
             ex.sendResponseHeaders(200, body.length);
@@ -115,9 +110,9 @@ final class BrowserCheck {
     }
 
     // ---- helpers ----
-    private BrowserEngine engine() { return BrowserEngine.get(); }
+    BrowserEngine engine() { return BrowserEngine.get(); }
 
-    private boolean waitFor(Supplier<Boolean> cond, int ticks) {
+    boolean waitFor(Supplier<Boolean> cond, int ticks) {
         for (int i = 0; i < ticks; i++) {
             if (ctx.computeOnClient(c -> cond.get())) return true;
             ctx.waitTick();
@@ -125,10 +120,10 @@ final class BrowserCheck {
         return false;
     }
 
-    private WebTab tab() { return ctx.computeOnClient(c -> engine().visible()); }
-    private String title() { return ctx.computeOnClient(c -> engine().visible() == null ? "" : engine().visible().title); }
+    WebTab tab() { return ctx.computeOnClient(c -> engine().visible()); }
+    String title() { return ctx.computeOnClient(c -> engine().visible() == null ? "" : engine().visible().title); }
 
-    private String eval(String code) {
+    String eval(String code) {
         AtomicReference<String> out = new AtomicReference<>();
         ctx.runOnClient(c -> engine().eval(engine().visible(), code, out::set));
         waitFor(() -> out.get() != null, 200);
@@ -136,17 +131,20 @@ final class BrowserCheck {
     }
 
     /** Window pixel position of a page pixel of the visible tab, as drawn on the phone. */
-    private double[] pageToWindow(int px, int py) {
+    double[] pageToWindow(int px, int py) {
         return ctx.computeOnClient(c -> {
             BrowserApp app = (BrowserApp) PhoneOS.get().currentApp();
             Rect r = app.web().page().rect();
             WebTab t = engine().visible();
             double s = c.getWindow().getScaleFactor();
-            return new double[]{(r.x() + (px + 0.5) * r.w() / (double) t.viewW()) * s, (r.y() + (py + 0.5) * r.h() / (double) t.viewH()) * s};
+            double x = r.x() + (px + 0.5) * r.w() / (double) t.viewW(), y = r.y() + (py + 0.5) * r.h() / (double) t.viewH();
+            if (!dev.craftphone.render.LiveScreen.physical()) return new double[]{x * s, y * s};
+            Rect unit = dev.craftphone.render.LiveScreen.toWindow(new Rect((int) x, (int) y, 1, 1)); // the 3D phone in a world
+            return new double[]{(unit.x() + unit.w() / 2.0) * s, (unit.y() + unit.h() / 2.0) * s};
         });
     }
 
-    private void clickPage(int px, int py) {
+    void clickPage(int px, int py) {
         double[] p = pageToWindow(px, py);
         ctx.getInput().setCursorPos(p[0], p[1]);
         ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
@@ -185,7 +183,7 @@ final class BrowserCheck {
         } catch (Exception e) { throw new RuntimeException(e); }
     }
 
-    private void openBrowser(String url) {
+    void openBrowser(String url) {
         if (!ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen)) ctx.setScreen(PhoneScreen::new);
         ctx.runOnClient(c -> {
             if (PhoneOS.get().locked()) PhoneOS.get().unlock("");
@@ -194,7 +192,7 @@ final class BrowserCheck {
         });
     }
 
-    private void loaded(String expectTitle, int ticks, String what) {
+    void loaded(String expectTitle, int ticks, String what) {
         check.accept(waitFor(() -> { WebTab t = engine().visible(); return t != null && !t.loading && expectTitle.equals(t.title); }, ticks),
                 what + " (title '" + title() + "', state " + ctx.computeOnClient(c -> engine().state() + " " + engine().error()) + ")");
     }
@@ -317,7 +315,6 @@ final class BrowserCheck {
         check.accept(waitFor(() -> { String z = WinSecurity.zoneIdentifier(saved); return z != null && z.contains("ZoneId=3"); }, 100),
                 "downloaded file carries the Mark of the Web (" + String.valueOf(WinSecurity.zoneIdentifier(saved)).replace("\r\n", " ") + ")");
         downloadIntoMods();
-        signInHint();
 
         // HTTPS + a real site
         ctx.runOnClient(c -> engine().navigate(engine().visible(), "https://example.com/"));
@@ -339,40 +336,6 @@ final class BrowserCheck {
         check.accept(ctx.computeOnClient(c -> BrowserApp.store().get().history.stream().anyMatch(l -> l.url.contains("example.com"))), "normal browsing is in history");
         ctx.takeScreenshot("browser-06-private-tab");
         ctx.runOnClient(c -> engine().closeTab(engine().visible()));
-
-        // a real media site, mobile layout
-        ctx.runOnClient(c -> PhoneOS.get().open("youtube"));
-        ctx.waitTicks(3);
-        check.accept(TwoClients.click(ctx, "Home"), "YouTube launcher's Home shortcut clicked");
-        ctx.waitTicks(5);
-        check.accept(ctx.computeOnClient(c -> "browser".equals(PhoneOS.get().currentId()) && engine().visible() != null
-                && engine().visible().url.contains("youtube.com")), "YouTube launcher opens inside the phone");
-        waitFor(() -> engine().visible() != null && !engine().visible().loading && engine().visible().title.contains("YouTube"), 900);
-        ctx.waitTicks(60);
-        log.accept("YouTube: " + title() + " at " + ctx.computeOnClient(c -> engine().visible().url));
-        ctx.takeScreenshot("browser-07-youtube");
-        // a real video on the mobile site (the first YouTube upload, 19 s); YouTube decides formats, so this is logged, not asserted
-        ctx.runOnClient(c -> engine().navigate(engine().visible(), "https://m.youtube.com/watch?v=jNQXAC9IVRw"));
-        waitFor(() -> engine().visible() != null && !engine().visible().loading, 600);
-        ctx.waitTicks(200);
-        String yt = eval("""
-                (async()=>{const v=document.querySelector('video');if(!v)return 'no <video> element';
-                  if(v.paused){v.muted=true;try{await v.play()}catch(e){return 'play() refused: '+e.name}}
-                  await new Promise(r=>setTimeout(r,3000));
-                  return {time:v.currentTime,paused:v.paused,w:v.videoWidth,h:v.videoHeight,muted:v.muted,
-                    q:(v.getVideoPlaybackQuality&&v.getVideoPlaybackQuality().totalVideoFrames)}})()""");
-        log.accept("YouTube video element: " + yt);
-        ctx.takeScreenshot("browser-07b-youtube-video");
-
-        // FPS with a page open vs the home screen
-        ctx.waitTicks(60);
-        int fpsPage = ctx.computeOnClient(c -> c.getCurrentFps());
-        ctx.runOnClient(c -> PhoneOS.get().goHome());
-        ctx.waitTicks(80);
-        int fpsHome = ctx.computeOnClient(c -> c.getCurrentFps());
-        log.accept("FPS with YouTube open in the phone: " + fpsPage + "; phone home screen (tabs still alive): " + fpsHome);
-        ctx.runOnClient(c -> PhoneOS.get().open("browser"));
-        ctx.waitTicks(5);
 
         // full screen
         check.accept(TwoClients.click(ctx, "\u21F2"), "full-screen button clicked");
@@ -442,7 +405,7 @@ final class BrowserCheck {
         openBrowser(BASE + "/");
         check.accept(waitFor(() -> engine().state() == BrowserEngine.State.FAILED, 400), "tampered Chromium package rejected: " + ctx.computeOnClient(c -> engine().error()));
         check.accept(ctx.computeOnClient(c -> engine().error()).contains("SHA-256"), "the error names the SHA-256 check");
-        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("System browser") != null, 40), "and the system browser is offered");
+        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("Retry") != null, 40), "and another try is offered");
         check.accept(!Files.exists(partial) && !Files.exists(dir.resolve("install.lock")), "the tampered file was deleted and nothing was unpacked");
         ctx.waitTicks(3);
         ctx.takeScreenshot("browser-00-tampered-package");
@@ -455,14 +418,12 @@ final class BrowserCheck {
         if (!ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen)) ctx.setScreen(PhoneScreen::new);
         ctx.runOnClient(c -> { if (PhoneOS.get().locked()) PhoneOS.get().unlock(""); BrowserApp.store().get().embedded = false; PhoneOS.get().open("browser"); });
         ctx.waitTicks(3);
-        check.accept(TwoClients.click(ctx, "Browse inside the phone"), "fallback browser offers the in-phone browser");
-        ctx.waitTicks(3);
         ctx.takeScreenshot("browser-00b-first-use-safety-notice");
         check.accept(ctx.computeOnClient(c -> dev.craftphone.ui.Ui.lastButton("Not now") != null
                 && (dev.craftphone.ui.Ui.lastButton("Enable") != null || dev.craftphone.ui.Ui.lastButton("Download and enable") != null)),
                 "first-use screen asks before downloading, buttons in view");
         String shown = ctx.computeOnClient(c -> dev.craftphone.apps.BrowserApp.protectionTextForTests());
-        check.accept(shown.contains("Low integrity") && shown.contains("system browser"), "first-use screen states the active protection: " + shown);
+        check.accept(shown.contains("Low integrity"), "first-use screen states the active protection: " + shown);
         ctx.runOnClient(c -> PhoneOS.get().closeApp("browser"));
     }
 
@@ -536,21 +497,13 @@ final class BrowserCheck {
         check.accept(TwoClients.click(ctx, "Cancel"), "download card dismissed");
     }
 
-    private boolean waitForValue(String want, String[] got) {
+    boolean waitForValue(String want, String[] got) {
         for (int i = 0; i < 20; i++) {
             got[0] = com.google.gson.JsonParser.parseString(eval("document.getElementById('inp').value")).getAsJsonObject().get("ok").getAsString();
             if (want.equals(got[0])) return true;
             ctx.waitTicks(5);
         }
         return false;
-    }
-
-    /** Sign-in pages keep an "Open in system browser" button in view. */
-    private void signInHint() {
-        ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/login"));
-        loaded("Sign in", 300, "sign-in test page loaded");
-        check.accept(waitFor(() -> dev.craftphone.ui.Ui.lastButton("System browser") != null, 100), "sign-in page shows the system-browser button");
-        ctx.takeScreenshot("browser-04b-sign-in-hint");
     }
 
     /** Low integrity can't be applied: the player is asked, and only an explicit choice runs unprotected. */
@@ -597,8 +550,7 @@ final class BrowserCheck {
         check.accept(waitFor(() -> engine().state() == BrowserEngine.State.FAILED, 600), "broken Chromium install fails cleanly: " + ctx.computeOnClient(c -> engine().error()));
         ctx.waitTicks(5);
         ctx.takeScreenshot("browser-12-start-failure");
-        check.accept(ctx.computeOnClient(c -> dev.craftphone.ui.Ui.lastButton("System browser") != null), "failure screen offers the system browser");
-        check.accept(ctx.computeOnClient(c -> !BrowserApp.embeddedEnabled()), "other apps fall back to the system browser while Chromium can't start");
+        check.accept(ctx.computeOnClient(c -> dev.craftphone.ui.Ui.lastButton("Retry") != null), "failure screen offers another try");
         ctx.runOnClient(c -> { BrowserEngine.overrideInstallDir(null); engine().stop(); PhoneOS.get().closeApp("browser"); BrowserApp.store().get().embedded = false; });
         try (var files = Files.list(broken)) { for (Path f : files.toList()) Files.deleteIfExists(f); }
         Files.deleteIfExists(broken);

@@ -51,8 +51,12 @@ public final class LiveScreenPolicy {
         };
     }
 
-    /** Texture pixels per GUI unit for a quality preset (0 low, 1 medium, 2 high). */
-    public static int scale(int quality) { return Math.max(2, Math.min(4, quality + 2)); }
+    private static final int MAX_SCALE = 8, WINDOW_PIXELS_PER_STEP = 310; // the raised screen is 82% of the window high, plus a fifth to spare
+
+    /** Texture pixels per GUI unit for a quality preset (0 low, 1 medium, 2 high). High is as sharp as the window can show. */
+    public static int scale(int quality, int windowHeight) {
+        return quality >= 2 ? Math.max(4, Math.min(MAX_SCALE, Math.ceilDiv(windowHeight, WINDOW_PIXELS_PER_STEP))) : Math.max(2, quality + 2);
+    }
 
     /**
      * Raised phone: {height, centre} as fractions of the view, measured from the bottom. As tall as fits between the

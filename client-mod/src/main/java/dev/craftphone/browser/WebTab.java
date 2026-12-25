@@ -11,11 +11,16 @@ public final class WebTab {
     /** Last main-frame load error, e.g. "ERR_NAME_NOT_RESOLVED"; cleared when a new load starts. */
     public String error;
     public double zoom;
-    /** The page asks for a password (or is a known sign-in page): the app keeps a system-browser button visible. */
-    public boolean signIn;
+    /** Show the desktop version of sites. */
+    public boolean desktop;
+    /** The site ("https://discord.com") the player allowed to use the microphone in this session, or null. */
+    public String microphone;
+    /** A window the page opened itself, waiting to be taken over as this tab. */
+    String adopt;
     /** Whether the tab exists in the helper right now; suspended tabs are recreated from {@link #url} when shown. */
     boolean live;
     int viewW, viewH;
+    boolean touch;
 
     WebTab(int id, String url, boolean privateTab) { this.id = id; this.url = url; this.privateTab = privateTab; }
 
