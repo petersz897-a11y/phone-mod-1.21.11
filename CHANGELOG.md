@@ -15,6 +15,7 @@
 - Links that want to start another program (`discord://`) are stopped before they start.
 - While the phone's browser was running, the whole game jerked for about 35 ms twice a second.
 - Up to 12 browser tabs instead of 6: with every online app open there was no room left for sign-in windows.
+- Calls: on a shaky connection, sound packets that arrived in two pieces were lost.
 
 ## 0.5.0 - 2026-12-24
 **New**

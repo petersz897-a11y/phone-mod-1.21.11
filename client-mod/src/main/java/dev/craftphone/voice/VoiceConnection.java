@@ -47,13 +47,21 @@ final class VoiceConnection {
     void connect() {
         if (closed) return;
         HTTP.newWebSocketBuilder().buildAsync(URI.create(url), new WebSocket.Listener() {
+            private final MessageParts packets = new MessageParts();
+            private String text = "";
+
             @Override public CompletionStage<?> onText(WebSocket w, CharSequence data, boolean last) {
-                if (data.toString().contains("\"ready\"")) { ready = true; attempts = 0; }
+                if (text.length() < MessageParts.MAX) text += data;
+                if (last) {
+                    if (text.contains("\"ready\"")) { ready = true; attempts = 0; }
+                    text = "";
+                }
                 w.request(1);
                 return null;
             }
-            @Override public CompletionStage<?> onBinary(WebSocket w, ByteBuffer data, boolean last) {
-                if (data.remaining() > 10) {
+            @Override public CompletionStage<?> onBinary(WebSocket w, ByteBuffer part, boolean last) {
+                ByteBuffer data = packets.add(part, last);
+                if (data != null && data.remaining() > 10) {
                     long sender = data.getLong();
                     int seq = data.getShort() & 0xFFFF;
                     byte[] opus = new byte[data.remaining()];
