@@ -57,6 +57,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - 4K in full screen reaches the game with 30 to 40 pictures a second, smaller windows with 60 or more. On a slow connection YouTube steps down by itself. The first video after installing starts blurry and is at 1080p after some seconds.
 - No file uploads, camera, location or notifications, and no right-click menu. The microphone works only on sites where you turn it on in the menu.
 - Minecraft's volume sliders don't affect web pages.
+- A Twitch stream can stop for a second or two shortly after it starts, then goes on by itself (watched for 45 seconds, three times, on 1.21.11).
 - Without Edge and Chrome, the downloaded Chromium has no H.264, AAC or DRM and no sandbox of its own (it runs with low Windows rights instead): YouTube plays, most of TikTok and Twitch doesn't.
 - macOS and Linux: the code for their Chrome or Edge exists but was never run.
 
