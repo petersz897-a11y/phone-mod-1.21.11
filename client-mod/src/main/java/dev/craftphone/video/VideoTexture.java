@@ -58,6 +58,9 @@ public final class VideoTexture {
             }
             MemoryUtil.memCopy(MemoryUtil.memAddress(f.rgba(), 0), texture.getImage().imageId(), (long) width * height * 4);
             texture.upload();
+            //? if <1.21.4
+            //- dev.craftphone.compat.GlDevice.smooth(texture, false); // the upload switched it to hard pixels
+            //? end
             feed.recycle(f);
         }
         return texture != null;

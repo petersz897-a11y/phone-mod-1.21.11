@@ -4,6 +4,7 @@ package dev.craftphone.compat;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.craftphone.mixin.old.NativeImageAccessor;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayDeque;
@@ -48,8 +49,13 @@ public final class GlDevice {
     }
 
     public void writeToTexture(GpuTexture t, NativeImage image, int level, int x, int y, int w, int h, int skipX, int skipY) {
+        // Not image.upload: before 1.21.4 that also switches the texture to hard pixels.
         GlStateManager._bindTexture(t.id());
-        image.upload(level, x, y, skipX, skipY, w, h, false);
+        GlStateManager._pixelStore(GL11.GL_UNPACK_ROW_LENGTH, image.getWidth());
+        GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_PIXELS, skipX);
+        GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_ROWS, skipY);
+        GlStateManager._pixelStore(GL11.GL_UNPACK_ALIGNMENT, 4);
+        GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, level, x, y, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, ((NativeImageAccessor) (Object) image).craftphone$pointer());
     }
 
     public void writeToTexture(GpuTexture t, IntBuffer rgba, NativeImage.Format format, int level, int x, int y, int w, int h) {

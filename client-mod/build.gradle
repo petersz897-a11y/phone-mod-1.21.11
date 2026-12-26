@@ -10,12 +10,16 @@ else sourceSets.main.java.exclude 'dev/craftphone/compat/**', 'dev/craftphone/mi
 
 version = "${project.mod_version}+${project.minecraft_version}"
 
+// Fabric's in-game test tool exists from 1.21.4 on; the versions before that use dev/craftphone/gametest/compat.
+def fabricGametest = project.findProperty('fabric_gametest') != 'false'
+def javaVersion = (project.findProperty('java_version') ?: '21').toString().toInteger()
+
 fabricApi {
     configureTests {
         createSourceSet = true
         modId = 'craftphone-gametest'
         enableGameTests = false
-        enableClientGameTests = true
+        enableClientGameTests = fabricGametest
         eula = true
     }
 }
@@ -74,15 +78,15 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    it.options.release = 21
+    it.options.release = javaVersion
     it.options.compilerArgs += ['-Xlint:deprecation', '-Xlint:unchecked']
 }
 
 test { useJUnitPlatform() }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.toVersion(javaVersion)
+    targetCompatibility = JavaVersion.toVersion(javaVersion)
 }
 
 // ./gradlew runClientGameTest -PtestBackend=http://localhost:18080 also runs the live backend checks.
@@ -142,7 +146,7 @@ def remapGametestJar = tasks.register('remapGametestJar', net.fabricmc.loom.task
 }
 dependencies {
     productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-    productionRuntimeMods fabricApi.module('fabric-client-gametest-api-v1', project.fabric_api_version)
+    if (fabricGametest) productionRuntimeMods fabricApi.module('fabric-client-gametest-api-v1', project.fabric_api_version)
 }
 tasks.register('prodClientGameTest', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
     mods.from remapGametestJar

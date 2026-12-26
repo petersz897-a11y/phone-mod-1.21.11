@@ -103,6 +103,9 @@ public final class FrameGrabber {
         //? else
         //- s.view = RenderSystem.getDevice().createCommandEncoder().readBuffer(s.buffer);
         //? end
+        //? if =1.21.5
+        //- bind(null);
+        //? end
         s.state = MAPPED;
         r.submit(new Recorder.Frame(s.view.data(), src.w(), src.h(), t, src.masks(), () -> s.state = RELEASED));
     }
@@ -110,12 +113,24 @@ public final class FrameGrabber {
     private static void reclaim() {
         for (Slot s : slots) {
             if (s.state == RELEASED) {
+                //? if =1.21.5
+                //- bind(s.buffer);
+                //- if (s.view != null) s.view.close();
+                //- bind(null);
+                //? else
                 if (s.view != null) s.view.close();
+                //? end
                 s.view = null;
                 s.state = FREE;
             }
         }
     }
+
+    //? if =1.21.5
+    //- private static void bind(GpuBuffer b) {
+    //- com.mojang.blaze3d.opengl.GlStateManager._glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, b == null ? 0 : ((dev.craftphone.mixin.old.GlGpuBufferAccessor) b).craftphone$id());
+    //- }
+    //? end
 
     private static void freeWhenIdle() {
         long now = System.currentTimeMillis();

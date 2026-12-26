@@ -20,6 +20,8 @@
     "old.AbstractTextureMixin",
     "old.DrawContextMixin",
     "old.DrawTargetMixin",
+    "old.GlGpuBufferAccessor",
+    "old.HeldItemFeatureMixin",
     "old.InGameHudMixin",
     "old.KeyBindingMixin",
     "old.NativeImageAccessor",
