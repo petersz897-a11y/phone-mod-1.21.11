@@ -75,7 +75,7 @@ final class EncryptionPanel {
     /** The line at the top of a chat: what protects new messages, in a few words. */
     static String status(E2ee.Info i, long me, JsonObject server) {
         String s = status(i, me);
-        return server != null && s.startsWith("End-to-end") ? "Encrypted. " + AccountApp.str(server, "displayName") + "'s owner can read this" : s;
+        return server != null && s.startsWith("End-to-end") ? "Its owner can read this" : s;
     }
 
     private static String status(E2ee.Info i, long me) {

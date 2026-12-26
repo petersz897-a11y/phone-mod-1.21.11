@@ -7,6 +7,7 @@
 - **Authorisation**: every rule is checked server-side: friendship for direct chats and gifts, membership for reading/sending, blocks in both directions, admin role for group management, sender ownership for edits/deletes, inventory count for gifts.
 - **Integrity**: message order from a locked per-conversation sequence; idempotency keys on messages and gift transfers; inventory can't go negative (`count > 0` guard + CHECK constraint).
 - **Abuse limits**: per-IP and per-username login limits, per-user message, gift, friend-request, report, call-signal and key limits. Shared between backends through Redis; while Redis is unreachable each backend counts for itself.
+- **Minecraft servers** sign in with a secret of at least 24 random characters from the relay's config file, sent only over HTTPS. A changed or removed secret ends the connection. They can write only to people who accepted them, take no calls and join no groups. An invite code keeps strangers from registering. Messages to and from them are logged without their text.
 - **Errors**: one JSON envelope; internal exceptions are logged and returned as a generic message.
 - **Sign-in token**: in the Windows Credential Manager (macOS Keychain and Linux Secret Service are written, tested only with a stand-in). Without a store the token is kept only until the game closes.
 - **Local data**: settings, notes, waypoints, bookmarks in `config/craftphone/`. PIN stored as PBKDF2-SHA256 (120k iterations, random salt). Encryption keys and message history in `config/craftphone/e2ee/` are AES-256-GCM encrypted; the key is only in the operating system's credential store.
@@ -24,7 +25,9 @@
 
 ## Known gaps (fix before a public launch)
 - Messages from before the encryption and the metadata of all messages (who, when, how long) are stored in plain text on the server; database backups must be encrypted. New messages and calls are end-to-end encrypted, with the limits in `reports/e2ee.md` (trust on first use, metadata, young MLS library without an audit).
-- The server's log of encryption key changes is never trimmed. An account can cause up to 600 changes an hour, so add a cleanup before a public launch.
+- The log of encryption key changes is emptied only 90 days after every device has read it. An account can cause up to 600 changes an hour, so watch the size of the database.
+- **Minecraft servers with the plugin** are one more reader: messages are encrypted up to the plugin, which decrypts them for the players. Its key and secret are plain files in the plugin's folder. The phone says so in the chat.
+- The relay believes the `X-Forwarded-For` header of whoever connects to it, so its port must only be reachable by the web server in front (`server.address: 127.0.0.1`).
 - Encrypted history and keys stay on the PC after signing out, and there is no button to remove them.
 - The encryption was reviewed in four rounds by a second AI agent, not by a professional auditor.
 - The bundled WebRTC library contains FFmpeg code (LGPL) and H.264. Get a licence review before distributing publicly.

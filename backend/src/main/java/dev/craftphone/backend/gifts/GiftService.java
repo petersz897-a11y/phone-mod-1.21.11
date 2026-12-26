@@ -69,6 +69,7 @@ public class GiftService {
         Optional<Map<String, Object>> done = byKey(from, key);
         if (done.isPresent()) return done.get();
         if (from == to) throw ApiException.badRequest("invalid_request", "You cannot gift yourself");
+        users.requirePerson(to);
         if (!users.areFriends(from, to) || users.blockedEitherWay(from, to)) throw ApiException.forbidden("not_friends", "You can only send gifts to friends");
         if (db.sql("SELECT COUNT(*) FROM gifts WHERE id = ?").param(giftId).query(Long.class).single() == 0) throw ApiException.notFound("Gift");
         int taken = db.sql("UPDATE gift_inventory SET count = count - 1 WHERE user_id = ? AND gift_id = ? AND count > 0").params(from, giftId).update();

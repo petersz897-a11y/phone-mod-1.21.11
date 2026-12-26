@@ -5,13 +5,14 @@ Needs a person or hardware that wasn't there:
 2. Start the Docker Compose setup once, with real PostgreSQL and Redis (needs Docker Desktop).
 3. Link two real Microsoft accounts and check that both see each other's phones.
 4. Call between two separate PCs, over a slow network and through a TURN server.
+5. Run the server plugin on a real Paper server and go through the test plan in `deployment/relay/README.md`.
 
 Next to build:
-5. Cleanup for the encryption key-change log. It must not simply delete rows: a phone whose place in the log is gone treats the server as reset (see `reports/e2ee.md`).
-6. A button that removes the encrypted history from this PC.
-7. Moderator endpoints (suspend, ban, appeals) and password reset by email.
-8. Attachments (images) with type checks, size limits and expiring links, encrypted like messages.
-9. Compatibility pass with Sodium, Iris and Mod Menu.
-10. More widgets (friends online, weather).
-11. Sign-in with Discord, Google or Twitch, once app registrations exist.
-12. A media server for video calls with more than 4 people.
+6. Voice for players of a Minecraft server without the mod (Simple Voice Chat to CraftPhone calls), see the end of `deployment/relay/README.md`.
+7. A button that removes the encrypted history from this PC.
+8. Moderator endpoints (suspend, ban, appeals) and password reset by email.
+9. Attachments (images) with type checks, size limits and expiring links, encrypted like messages.
+10. Compatibility pass with Sodium, Iris and Mod Menu.
+11. More widgets (friends online, weather).
+12. Sign-in with Discord, Google or Twitch, once app registrations exist.
+13. A media server for video calls with more than 4 people.

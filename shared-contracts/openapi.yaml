@@ -26,6 +26,7 @@ components:
         username: { type: string }
         displayName: { type: string }
         createdAt: { type: integer, format: int64 }
+        bridge: { type: boolean, description: 'Present and true for a Minecraft server connected with the plugin' }
         bio: { type: string, description: Present when the profile is visible to the viewer }
         online: { type: boolean, description: Only true for friends who are connected and not invisible }
         status: { type: string, enum: [online, away, busy, invisible, offline] }
@@ -82,7 +83,7 @@ paths:
       security: []
       summary: Create an account (rate limited per IP)
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [username, password],
-        properties: { username: { type: string, pattern: '^[A-Za-z0-9_]{3,20}$' }, displayName: { type: string, maxLength: 32 }, password: { type: string, minLength: 8, maxLength: 64 } } } } } }
+        properties: { username: { type: string, pattern: '^[A-Za-z0-9_]{3,20}$' }, displayName: { type: string, maxLength: 32 }, password: { type: string, minLength: 8, maxLength: 64 }, inviteCode: { type: string, maxLength: 100, description: 'Needed when the server sets one (403 invite_required)' } } } } } }
       responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '400': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' } }
   /api/v1/auth/login:
     post:
@@ -141,6 +142,7 @@ paths:
       parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ]
       responses: { '200': { description: Stored message, content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } } }, '403': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' } }
   /api/v1/conversations/{id}/read: { post: { summary: 'Mark read up to seq ({seq})', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } } }
+  /api/v1/conversations/{id}/delivered: { post: { summary: 'This device has everything up to seq ({seq}). Only kept in chats with a Minecraft server, whose members carry deliveredSeq; reading implies it', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '204': { description: Done } } } }
   /api/v1/messages/{id}:
     patch: { summary: 'Edit your message ({clientId, e2ee}, or {body} while the conversation has no encryption)', parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }
     delete: { summary: Delete for everyone (sender or group admin); text is erased, a tombstone remains, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { '200': { description: OK } } }

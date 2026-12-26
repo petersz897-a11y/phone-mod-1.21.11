@@ -12,6 +12,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -36,6 +38,7 @@ public class AuthController {
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
     public record RefreshRequest(@NotBlank String refreshToken) {}
 
+    private static final Logger LOG = LoggerFactory.getLogger(AuthController.class);
     static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder(11);
     // Compared against when the username does not exist, so both paths cost one bcrypt check.
     private static final String DUMMY_HASH = ENCODER.encode("not-a-real-password-for-timing");
@@ -98,11 +101,14 @@ public class AuthController {
     @PostMapping("/login")
     public Map<String, Object> login(@Valid @RequestBody LoginRequest r, HttpServletRequest req) {
         limiter.check("auth:" + req.getRemoteAddr(), props.authAttemptsPerMinute(), 60_000);
-        limiter.check("login:" + r.username().toLowerCase(), props.authAttemptsPerMinute(), 60_000);
-        Optional<Map<String, Object>> row = db.sql("SELECT id, password_hash, suspended_until FROM users WHERE username_lower = ?")
+        Optional<Map<String, Object>> row = db.sql("SELECT id, username, bridge, password_hash, suspended_until FROM users WHERE username_lower = ?")
                 .param(r.username().toLowerCase()).query().listOfRows().stream().findFirst();
+        boolean server = row.isPresent() && Boolean.TRUE.equals(row.get().get("bridge"));
+        // A server's long random secret can't be guessed; this limit would only let strangers lock the server out by its name.
+        if (!server) limiter.check("login:" + r.username().toLowerCase(), props.authAttemptsPerMinute(), 60_000);
         boolean ok = ENCODER.matches(r.password(), row.map(x -> (String) x.get("password_hash")).orElse(DUMMY_HASH)) && row.isPresent();
         if (!ok) {
+            if (server) LOG.warn("Refused a sign-in as the server {} with a wrong secret, from {}", row.get().get("username"), req.getRemoteAddr());
             tokens.audit(row.map(x -> ((Number) x.get("id")).longValue()).orElse(null), "login_failed");
             throw ApiException.unauthorized("Wrong username or password");
         }

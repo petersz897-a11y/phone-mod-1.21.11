@@ -1,5 +1,6 @@
 package dev.craftphone.backend;
 
+import dev.craftphone.backend.common.Props;
 import dev.craftphone.backend.maintenance.CleanupJob;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The relay's side of connected Minecraft servers: accounts from the config file, the invite code, receipts, the delivery log and the trimmed key log. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:peers;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1",
-        "craftphone.invite-code=let-me-in", "craftphone.peers[0].name=TestSMP", "craftphone.peers[0].secret=" + PeerFlowTest.SECRET})
+        "craftphone.invite-code=let-me-in", "craftphone.auth-attempts-per-minute=20", "craftphone.peers[0].name=TestSMP", "craftphone.peers[0].secret=" + PeerFlowTest.SECRET})
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
 class PeerFlowTest {
@@ -38,6 +39,7 @@ class PeerFlowTest {
     @LocalServerPort int port;
     @Autowired JdbcClient db;
     @Autowired CleanupJob cleanup;
+    @Autowired Props props;
     private final HttpClient http = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
 
@@ -84,6 +86,17 @@ class PeerFlowTest {
         assertEquals("username_taken", call("POST", "/auth/register", null, "{\"username\":\"testsmp\",\"password\":\"correct horse battery\",\"inviteCode\":\"let-me-in\"}").code());
     }
 
+    @Test void strangersCannotLockAServerOut(CapturedOutput log) throws Exception {
+        for (int i = 0; i <= props.authAttemptsPerMinute(); i++) { // each from another address, as many as a name may have
+            HttpRequest wrong = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/login")).header("Content-Type", "application/json")
+                    .header("X-Forwarded-For", "203.0.113." + i % 250).POST(HttpRequest.BodyPublishers.ofString(login("TestSMP", "wrong"))).build();
+            assertEquals(401, http.send(wrong, HttpResponse.BodyHandlers.ofString()).statusCode());
+        }
+        assertEquals(200, call("POST", "/auth/login", null, login("TestSMP", SECRET)).status());
+        assertTrue(log.getOut().contains("Refused a sign-in as the server TestSMP with a wrong secret, from 203.0.113.1"));
+        assertFalse(log.getOut().contains(SECRET));
+    }
+
     @Test void receiptsAndTheDeliveryLog(CapturedOutput log) throws Exception {
         JsonNode smp = call("POST", "/auth/login", null, login("TestSMP", SECRET)).body(), alex = phone("alex");
         long conv = connect(smp, alex);
@@ -122,6 +135,7 @@ class PeerFlowTest {
         connect(kim, lee);
         assertEquals("server_account", call("POST", "/calls", token(kim), "{\"conversationId\":" + conv + "}").code());
         assertEquals("server_account", call("POST", "/conversations/group", token(kim), "{\"name\":\"x\",\"memberIds\":[" + id(smp) + "]}").code());
+        assertEquals("server_account", call("POST", "/gifts/send", token(kim), "{\"toUserId\":" + id(smp) + ",\"giftId\":\"rose\",\"idempotencyKey\":\"k1\"}").code());
         long group = call("POST", "/conversations/group", token(kim), "{\"name\":\"x\",\"memberIds\":[" + id(lee) + "]}").body().path("id").asLong();
         assertEquals("server_account", call("POST", "/conversations/" + group + "/members", token(kim), "{\"userId\":" + id(smp) + "}").code());
     }
@@ -181,6 +195,7 @@ class PeerFlowTest {
             app.getBean(JdbcClient.class).sql("INSERT INTO users (username, username_lower, display_name, password_hash, created_at) VALUES ('OneSMP', 'onesmp', 'A player', 'x', 1)").update();
         }
         assertStartFails("peerbad3", SECRET, "OneSMP");
+        assertThrows(Exception.class, () -> start("peerbad4", "--craftphone.invite-code=CHANGE_ME").close());
     }
 
     private static void assertStartFails(String database, String secret, String name) {

@@ -1,0 +1,32 @@
+# The relay's settings. Copy this file to application.yml, put it in the folder you start the relay from, and change
+# what is in capitals. The relay does not start while a placeholder is still in it.
+server:
+  # Only programs on this PC reach the relay directly. Caddy passes on what comes from the internet, encrypted.
+  # Don't change this to 0.0.0.0: the relay trusts what Caddy says about where a request came from.
+  address: 127.0.0.1
+  port: 8080
+
+craftphone:
+  # People need this code once, to create an account. Give it only to people you know. Change it whenever you like.
+  invite-code: "CHANGE_ME"
+
+  # The Minecraft servers that may connect. The name is what players see: [Steve@SoKunSMP].
+  # The secret is a password of 24 to 64 random characters. Make one in PowerShell:
+  #   "{0:N}{1:N}" -f [guid]::NewGuid(), [guid]::NewGuid()
+  # A new secret, or a server taken off this list, ends that server's connection at the next start.
+  peers:
+    - name: SoKunSMP
+      secret: "CHANGE_ME"
+    # - name: AnotherServer
+    #   secret: "ITS_OWN_SECRET"
+
+  # Limits. Per account: messages in 10 seconds. Per address: tries to sign in or register in a minute.
+  messages-per-ten-seconds: 30
+  auth-attempts-per-minute: 10
+
+logging:
+  file.name: logs/relay.log
+  logback.rollingpolicy:
+    max-file-size: 10MB
+    max-history: 30
+    total-size-cap: 100MB

@@ -21,3 +21,6 @@ Each part has a report in `reports/` with design, tests, measurements and limits
 
 ## 2026-12-25 (0.6.0)
 - Online apps play in the phone with the PC's own Edge or Chrome (`browser.md`, first part); smoother opening and closing.
+
+## 2026-12-26 (0.7.0)
+- Text between a Paper server's players and phones on any server: plugin, relay settings, receipts, runbook (`deployment/relay/README.md`). Not run on a real Paper server yet.

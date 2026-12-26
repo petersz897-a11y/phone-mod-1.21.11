@@ -44,6 +44,9 @@ jar {
 
 test {
     useJUnitPlatform()
+    // Against the packaged jar, exactly what gets installed.
+    dependsOn jar
+    classpath = files(jar) + sourceSets.test.output + (configurations.testRuntimeClasspath - configurations.runtimeClasspath)
     // The tests run the real relay: ../backend/gradlew bootJar first.
     systemProperty 'relay.jar', file('../backend/build/libs/craftphone-backend.jar').path
     inputs.file('../backend/build/libs/craftphone-backend.jar')

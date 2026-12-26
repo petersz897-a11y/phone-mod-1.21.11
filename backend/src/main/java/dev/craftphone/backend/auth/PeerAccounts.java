@@ -29,6 +29,7 @@ class PeerAccounts {
 
     @PostConstruct
     void sync() {
+        if (props.inviteCode() != null && props.inviteCode().startsWith("CHANGE_ME")) throw new IllegalStateException("craftphone.invite-code: choose a code of your own");
         Set<String> listed = new HashSet<>();
         for (Props.Peer p : props.peers()) {
             check(p);

@@ -367,9 +367,10 @@ public final class MessagesApp extends PhoneApp {
                 for (OrderedText l : lines) { ui.ctx.drawText(ui.font, l, bx + 5, ty, deleted ? Theme.alpha(fg, 0x90) : fg, false); ty += 10; }
                 boolean plain = !deleted && !(d.has("encrypted") && d.get("encrypted").getAsBoolean());
                 String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (plain ? "Not encrypted, " : !deleted && d.has("unknownKey") ? "New safety number, " : "") + (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong())
-                        + (server == null || !mine || deleted ? "" : m.seq() <= reached ? ", reached the server" : ", not on the server yet");
+                        + (server == null || !mine || deleted ? "" : m.seq() <= reached ? ", delivered" : ", waiting");
                 meta = ui.trim(meta, body.w() - 16);
                 if (mine) ui.right(meta, bubble.right(), bubble.bottom() + 1, t.muted()); else ui.muted(meta, bubble.x(), bubble.bottom() + 1);
+                ui.mark("message:" + m.seq(), bubble);
                 ui.onClick(bubble, () -> {
                     if (m.failed) { post(m); return; }
                     if (!m.pending && !deleted) menu = menu == d ? null : d;
@@ -410,7 +411,8 @@ public final class MessagesApp extends PhoneApp {
         JsonObject d = menu;
         boolean mine = d.getAsJsonObject("sender").get("id").getAsLong() == myId;
         String player = mine ? null : ServerChat.author(d);
-        int n = mine ? 5 : player != null ? 4 : 3;
+        boolean editable = mine && ServerChat.server(open) == null; // a Minecraft server has already shown the first version
+        int n = editable ? 5 : mine || player != null ? 4 : 3;
         Rect p = new Rect(a.x() + 20, a.cy() - n * 9 - 6, a.w() - 40, n * 18 + 10);
         Gfx.shadow(ui.ctx, p, 8, 0x50);
         Gfx.round(ui.ctx, p, 8, ui.theme.surface());
@@ -420,12 +422,12 @@ public final class MessagesApp extends PhoneApp {
         ui.button(b, "Reply", () -> { replyTo = d; menu = null; ui.focus(compose); });
         ui.button(b.offset(0, 18), "Copy text", () -> { MinecraftClient.getInstance().keyboard.setClipboard(text); menu = null; });
         if (mine) {
-            ui.button(b.offset(0, 36), "Edit", () -> { editing = d; replyTo = null; compose.set(text); menu = null; ui.focus(compose); });
-            ui.button(b.offset(0, 54), "Delete for everyone", () -> {
+            if (editable) ui.button(b.offset(0, 36), "Edit", () -> { editing = d; replyTo = null; compose.set(text); menu = null; ui.focus(compose); });
+            ui.button(b.offset(0, editable ? 54 : 36), "Delete for everyone", () -> {
                 os.backend().delete("/api/v1/messages/" + id).whenComplete((r, e) -> { if (e != null) error = BackendClient.message(e); else add(r.getAsJsonObject(), null); });
                 menu = null;
             });
-            ui.button(b.offset(0, 72), "Cancel", () -> menu = null);
+            ui.button(b.offset(0, editable ? 72 : 54), "Cancel", () -> menu = null);
         } else {
             ui.button(b.offset(0, 36), "Report", () -> {
                 JsonObject r = new JsonObject();
@@ -437,7 +439,8 @@ public final class MessagesApp extends PhoneApp {
             if (player != null) {
                 List<String> muted = os.settings().mutedServerPlayers;
                 boolean off = muted.contains(ServerChat.key(player));
-                ui.button(b.offset(0, 54), ui.trim((off ? "Unmute " : "Mute ") + player, b.w() - 6), () -> {
+                ui.mark("Mute player", b.offset(0, 54));
+                ui.button(b.offset(0, 54), ui.trim((off ? "Unmute " : "Mute ") + player.substring(0, player.indexOf('@')), b.w() - 6), () -> {
                     if (off) muted.remove(ServerChat.key(player)); else muted.add(ServerChat.key(player));
                     os.saveSettings();
                     menu = null;

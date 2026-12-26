@@ -1,4 +1,4 @@
-# Feature status (0.6.0, 2026-12-25)
+# Feature status (0.7.0, 2026-12-26)
 
 Labels: **Tested** = complete and tested; **Implemented** = built, not fully tested; **Partial**; **Blocked** (external requirement); **Planned**; **Unsupported**.
 
@@ -116,3 +116,12 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Voice messages, attachments/images, translation | Planned | |
 | Moderator tools (suspensions, appeals, audit UI), password reset by email | Planned | |
 | Two separate physical PCs test | Not done | Two real Minecraft clients were tested on one PC. |
+
+## Messages with Minecraft servers (0.7.0)
+| Feature | Status | Evidence |
+|---|---|---|
+| Relay: servers with a secret, invite code, messages kept while somebody is off, receipts, limits, log without text | Tested | backend test |
+| Plugin core: both directions, phone, player, server and relay off in turn, wrong secret, limits, blocking, two servers | Tested | `server-plugin` tests with the real relay program |
+| Plugin commands and chat lines in Minecraft | Implemented | compiled against Paper 1.21.11, not run on a server yet |
+| Phone: receipts, "Its owner can read this", muting one player, no calls to servers | Tested | game test |
+| Voice for players without the mod | Planned | `deployment/relay/README.md` |
