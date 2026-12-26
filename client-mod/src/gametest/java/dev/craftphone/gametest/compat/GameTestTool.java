@@ -76,6 +76,11 @@ public final class GameTestTool implements ClientModInitializer {
         done.acquireUninterruptibly();
     }
 
+    /** Selects a hotbar slot; players have a method for it from 1.21.2 on. */
+    //? if <1.21.2
+    //- public static void select(net.minecraft.entity.player.PlayerEntity player, int slot) { player.getInventory().selectedSlot = slot; }
+    //? end
+
     private static void put(Runnable task) {
         try { TASKS.put(task); } catch (InterruptedException e) { throw new IllegalStateException(e); }
     }

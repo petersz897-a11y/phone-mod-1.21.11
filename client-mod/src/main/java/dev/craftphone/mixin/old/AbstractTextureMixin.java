@@ -3,7 +3,9 @@ package dev.craftphone.mixin.old;
 
 import dev.craftphone.ui.PhoneFont;
 import net.minecraft.client.texture.AbstractTexture;
+//? if >=1.21.4
 import net.minecraft.util.TriState;
+//? end
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

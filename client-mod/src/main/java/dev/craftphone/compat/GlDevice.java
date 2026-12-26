@@ -29,6 +29,9 @@ public final class GlDevice {
 
     private GlDevice() {}
 
+    /** The colour as an image keeps it: red and blue the other way round. */
+    public static int abgr(int argb) { return argb & 0xFF00FF00 | argb << 16 & 0xFF0000 | argb >> 16 & 0xFF; }
+
     public static GlDevice getDevice() { return INSTANCE; }
     public GlDevice createCommandEncoder() { return this; }
 

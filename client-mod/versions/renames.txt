@@ -92,3 +92,27 @@
 <1.21.4 | public void setFilter(net.minecraft.util.TriState blur, boolean mipmap) | public void setFilter(boolean blur, boolean mipmap)
 <1.21.4 | net.fabricmc.fabric.api.client.gametest.v1.context. | dev.craftphone.gametest.compat.
 <1.21.4 | net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest | dev.craftphone.gametest.compat.FabricClientGameTest
+<1.21.2 | ui.ctx.drawTexture(net.minecraft.client.render.RenderLayer::getGuiTextured, | dev.craftphone.compat.Blit.draw(ui.ctx,
+<1.21.2 | ctx.drawTexture(net.minecraft.client.render.RenderLayer::getGuiTextured, | dev.craftphone.compat.Blit.draw(ctx,
+<1.21.2 | new Item.Settings().registryKey(PHONE_KEY). | new Item.Settings().
+<1.21.2 | p.isGliding() | p.isFallFlying()
+<1.21.2 | mc.getInactivityFpsLimiter().onInput(); | { } // no such limiter yet
+<1.21.2 | RenderSystem.getProjectionType() | RenderSystem.getVertexSorting()
+<1.21.2 | ProjectionType.ORTHOGRAPHIC | VertexSorter.BY_Z
+<1.21.2 | ProjectionType.PERSPECTIVE | VertexSorter.BY_DISTANCE
+<1.21.2 | import com.mojang.blaze3d.systems.ProjectionType; | import com.mojang.blaze3d.systems.VertexSorter;
+<1.21.2 | ProjectionType oldType | VertexSorter oldType
+<1.21.2 | H * k, false); | H * k, false, false);
+<1.21.2 | nw, nh, true); | nw, nh, true, false);
+<1.21.2 | img.setColorArgb(x, y, level[y * size + x]); | img.setColor(x, y, dev.craftphone.compat.GlDevice.abgr(level[y * size + x]));
+<1.21.2 | import net.minecraft.client.gl.ShaderProgramKeys; | import net.minecraft.client.render.GameRenderer;
+<1.21.2 | RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR); | RenderSystem.setShader(GameRenderer::getPositionTexColorProgram);
+<1.21.2 | if (state.invisible) return; | if (state.isInvisible()) return;
+<1.21.2 | c.player.getInventory().setSelectedSlot( | dev.craftphone.gametest.compat.GameTestTool.select(c.player, 
+<1.21.2 | new GameRules(DataConfiguration.SAFE_MODE.enabledFeatures()) | new GameRules()
+<1.21.2 | r.getOrThrow(RegistryKeys.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).value(). | r.get(RegistryKeys.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).
+<1.21.2 | java.util.Set.of(), 0, 0, false); | java.util.Set.of(), 0, 0);
+<1.21.2 | a.getColorArgb(x, y) | dev.craftphone.compat.GlDevice.abgr(a.getColor(x, y))
+<1.21.2 | b.getColorArgb(x, y) | dev.craftphone.compat.GlDevice.abgr(b.getColor(x, y))
+<1.21.2 | p.kill((net.minecraft.server.world.ServerWorld) p.getWorld()); | p.kill();
+<1.21.2 | java.util.Set.of(), 180, 0, false); | java.util.Set.of(), 180, 0);

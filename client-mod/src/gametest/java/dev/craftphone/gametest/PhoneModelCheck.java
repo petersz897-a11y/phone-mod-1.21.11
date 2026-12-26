@@ -131,11 +131,7 @@ final class PhoneModelCheck {
             c.options.hudHidden = true;
             c.options.setPerspective(Perspective.THIRD_PERSON_FRONT);
         });
-        check.accept(ctx.computeOnClient(c -> {
-            var st = new net.minecraft.client.render.entity.state.PlayerEntityRenderState();
-            st.id = c.player.getId();
-            return PhoneFeatureRenderer.holding(st) != null;
-        }), "third person: the player is seen holding the phone (state " + state() + ")");
+        check.accept(ctx.computeOnClient(c -> PhoneFeatureRenderer.holding(c.player) != null), "third person: the player is seen holding the phone (state " + state() + ")");
         for (String[] l : looks) {
             style(l[0], Integer.parseInt(l[1]), l[2]);
             ctx.waitTicks(4);
