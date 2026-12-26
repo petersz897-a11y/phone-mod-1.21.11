@@ -90,6 +90,9 @@ sourceSets.configureEach { set ->
         }
     }
 }
+if (project.findProperty('fabric_api_id')) { // Fabric API's name before Minecraft 1.19.2
+    processResources { filesMatching('fabric.mod.json') { filter { String line -> line.replace('"fabric-api"', "\"${project.fabric_api_id}\"") } } }
+}
 if (project.findProperty('java_version')) { // Minecraft before 1.20.5 comes with Java 17
     tasks.withType(ProcessResources).configureEach {
         filesMatching(['*.mixins.json', 'fabric.mod.json']) { filter { String line -> line.replace('JAVA_21', "JAVA_${project.java_version}").replace('">=21"', "\">=${project.java_version}\"") } }
