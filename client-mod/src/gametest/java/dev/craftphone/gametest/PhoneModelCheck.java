@@ -172,15 +172,20 @@ final class PhoneModelCheck {
     /** Frame cost of the held phone (mesh, plus the live screen when on) against the phone in the pocket. */
     private void measure() {
         style("rugged", 7, "carbon"); // the largest mesh
-        double[] stored = sample(false, false), heldOff = sample(true, false), heldOn = sample(true, true);
+        // In turns, and the fastest round of each: other work on the computer only ever makes a frame slower, by tenths of a millisecond.
+        double[][][] rounds = new double[3][5][];
+        for (int i = 0; i < 5; i++) { rounds[0][i] = sample(false, false); rounds[1][i] = sample(true, false); rounds[2][i] = sample(true, true); }
+        for (double[][] kind : rounds) java.util.Arrays.sort(kind, java.util.Comparator.comparingDouble(s -> s[1]));
+        double[] stored = rounds[0][0], heldOff = rounds[1][0], heldOn = rounds[2][0];
         style("classic", 0, "none");
+        log.accept("PERF all rounds, ms/frame (stored, held, held live): " + java.util.Arrays.stream(rounds).map(k -> java.util.Arrays.stream(k).map(s -> String.format("%.3f", s[1])).toList()).toList());
         log.accept(String.format("PERF phone stored          : %.0f frames, %.3f ms/frame render CPU, %.1f FPS wall", stored[0], stored[1], stored[2]));
         log.accept(String.format("PERF held, live screen off : %.0f frames, %.3f ms/frame render CPU, %.1f FPS wall", heldOff[0], heldOff[1], heldOff[2]));
         log.accept(String.format("PERF held, live screen on  : %.0f frames, %.3f ms/frame render CPU, %.1f FPS wall", heldOn[0], heldOn[1], heldOn[2]));
         check.accept(heldOff[1] < stored[1] + 0.5, String.format("the phone mesh costs little: %.3f ms vs %.3f ms per frame", heldOff[1], stored[1]));
     }
 
-    /** {frames, avg render CPU ms (refreshes excluded), wall FPS} over 200 ticks. */
+    /** {frames, avg render CPU ms (refreshes excluded), wall FPS} over 60 ticks. */
     private double[] sample(boolean held, boolean live) {
         ctx.runOnClient(c -> { PhoneOS.get().settings().liveScreen = live; PhoneOS.get().touch(); });
         boolean isHeld = state() != PhoneHold.State.STORED;
@@ -189,7 +194,7 @@ final class PhoneModelCheck {
         ctx.waitTicks(20);
         ctx.runOnClient(c -> LiveScreen.resetStats());
         long t0 = System.nanoTime();
-        for (int i = 0; i < 10; i++) { ctx.runOnClient(c -> PhoneOS.get().touch()); ctx.waitTicks(20); }
+        for (int i = 0; i < 3; i++) { ctx.runOnClient(c -> PhoneOS.get().touch()); ctx.waitTicks(20); }
         double seconds = (System.nanoTime() - t0) / 1e9;
         double[] s = ctx.computeOnClient(c -> LiveScreen.stats());
         ctx.runOnClient(c -> PhoneOS.get().settings().liveScreen = true);
