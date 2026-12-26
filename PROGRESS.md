@@ -24,3 +24,6 @@ Each part has a report in `reports/` with design, tests, measurements and limits
 
 ## 2026-12-26 (0.7.0)
 - Text between a Paper server's players and phones on any server: plugin, relay settings, receipts, runbook (`deployment/relay/README.md`). Tested on a real Paper 1.21.11 server on one PC (`client-mod/paper-test.sh`); not yet over the internet.
+
+## 2026-12-26 (0.7.1)
+- The phone stays still while the player turns and walks; walking and looking around while it is open.

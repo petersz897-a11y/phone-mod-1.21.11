@@ -46,6 +46,15 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (model checks only)");
                 return;
             }
+            if ("steady".equals(System.getProperty("craftphone.gametestOnly"))) { // standing still in the hand, walking while it is used
+                try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+                    sp.getClientWorld().waitForChunksRender();
+                    ctx.waitTicks(20);
+                    new SteadyPhoneCheck(ctx, this::check).run();
+                }
+                log("RESULT: ALL CHECKS PASSED (steady checks only)");
+                return;
+            }
             if ("motion".equals(System.getProperty("craftphone.gametestOnly"))) { // opening and closing, frame by frame
                 try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
                     sp.getClientWorld().waitForChunksRender();
@@ -250,6 +259,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             new LiveScreenCheck(ctx, this::check, this::log).run();
             new PhoneModelCheck(ctx, this::check, this::log).run();
             new PhoneViewCheck(ctx, this::check, this::log).run();
+            new SteadyPhoneCheck(ctx, this::check).run();
             new PhoneMotionCheck(ctx, this::check, this::log).run();
             recording(ctx);
         }

@@ -1,5 +1,16 @@
 # Testing
 
+## 0.7.1 (2026-12-26): steady phone, walking while it is open
+
+| Suite | Command | Result |
+|---|---|---|
+| Steady phone, walking, looking around, typing (every frame measured) | `.\gradlew.bat runClientGameTest -PgametestOnly=steady` | passed; before the fix the phone moved 21 px when turning, now 0 |
+| Mod unit tests | `.\gradlew.bat test` | 0 failed |
+| Full game test with two clients | `./e2ee-test.sh <empty dir> -PskipVideo` | passed: 522 checks in the first client |
+| The packaged mod jar | `.\gradlew.bat prodClientGameTest` | passed: 351 checks |
+
+Not run again for 0.7.1: video calls, online apps, Simple Voice Chat, the relay and the server plugin (both unchanged).
+
 ## 0.7.0 (2026-12-26): messages with Minecraft servers
 
 | Suite | Command | Result |

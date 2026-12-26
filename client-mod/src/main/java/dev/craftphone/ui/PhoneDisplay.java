@@ -4,6 +4,7 @@ import dev.craftphone.CraftPhoneClient;
 import dev.craftphone.app.AppInfo;
 import dev.craftphone.app.AppRegistry;
 import dev.craftphone.app.PhoneApp;
+import dev.craftphone.hold.Walking;
 import dev.craftphone.net.BackendClient;
 import dev.craftphone.os.Notification;
 import dev.craftphone.os.PhoneOS;
@@ -301,7 +302,7 @@ public final class PhoneDisplay {
         if (os.calls().state() == CallManager.State.INCOMING && !callHidden) {
             if (input.key() == GLFW.GLFW_KEY_ENTER) { os.calls().accept(); return true; }
         }
-        if (os.locked()) return lock.keyPressed(input) || closeOnToggle(input, close);
+        if (os.locked()) return Walking.active() && MinecraftClient.getInstance().options.jumpKey.matchesKey(input) || lock.keyPressed(input) || closeOnToggle(input, close);
         Ui.Focusable in = ui.focused();
         if (in != null) {
             MinecraftClient client = MinecraftClient.getInstance();
@@ -327,7 +328,7 @@ public final class PhoneDisplay {
         Ui.Focusable in = ui.focused();
         if (in != null) return in.charTyped(input);
         PhoneApp app = os.currentApp();
-        if (app == null && !recentsOpen) return home.charTyped(input, ui);
+        if (app == null && !recentsOpen) return Walking.active() || home.charTyped(input, ui); // in a world, letters walk
         String typed = input.asString();
         if (app != null && typed.length() == 1) app.charTyped(typed.charAt(0));
         return true;

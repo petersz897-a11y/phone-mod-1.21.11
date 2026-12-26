@@ -1,5 +1,6 @@
 package dev.craftphone.mixin;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.craftphone.hold.HeldPhoneController;
 import dev.craftphone.render.HeldPhoneRenderer;
 import net.minecraft.client.MinecraftClient;
@@ -10,6 +11,7 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -30,7 +32,12 @@ public abstract class HeldItemRendererMixin {
         Hand phoneHand = ctl.inOffHand(player) ? Hand.OFF_HAND : Hand.MAIN_HAND;
         if (hand != phoneHand) return;
         Arm arm = hand == Hand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
+        // Without the sway of turning, walking and being hurt, which vanilla has already put into the pose: the phone is there to be read.
+        matrices.push();
+        matrices.peek().loadIdentity();
+        matrices.multiplyPositionMatrix(new Matrix4f(RenderSystem.getModelViewMatrix()).invert()); // straight in front of the camera
         HeldPhoneRenderer.firstPerson(matrices, queue, light, arm, tickProgress, swingProgress, !player.isInvisible(), this::renderArmHoldingItem);
+        matrices.pop();
         ci.cancel();
     }
 }

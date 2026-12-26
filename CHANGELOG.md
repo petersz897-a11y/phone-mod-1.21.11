@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.1 - 2026-12-26
+**New**
+- Walk, jump, sneak and sprint while the phone is open. Drag with the mouse beside the phone to look around. While you type on the phone, letters are only letters.
+
+**Better**
+- The phone stays still in the hand and in front of the camera: it no longer drags behind when you turn or bobs when you walk.
+
+**Changed**
+- In a world, typing on the phone's home screen no longer starts a search (W, A, S and D walk). Click Search first.
+- In a world, Space on the lock screen jumps. Unlock with a click or Enter.
+
+**Fixed**
+- Escape leaves an empty new note instead of putting the cursor straight back.
+
 ## 0.7.0 - 2026-12-26
 **New**
 - Text messages between the players of a Minecraft server and people on any other server: a Paper plugin (`server-plugin/`, `/phone msg`, `/phone r`), carried by your own CraftPhone backend as the relay. The other server installs nothing. Setup, rules and test plan: `deployment/relay/README.md`.

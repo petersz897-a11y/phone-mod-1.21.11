@@ -1,5 +1,6 @@
 package dev.craftphone.ui;
 
+import dev.craftphone.hold.Walking;
 import dev.craftphone.render.LiveScreen;
 import dev.craftphone.os.PhoneOS;
 import net.minecraft.client.gui.Click;
@@ -26,6 +27,7 @@ public final class PhoneScreen extends Screen {
     private long slideStart, closingAt; // 0 = not yet
     private float shown, closingFrom;   // how far the flat phone has slid in, 0..1
     private Rect phone, screen;
+    private boolean looking; // the mouse went down beside the phone: dragging turns the camera
 
     public PhoneScreen() {
         super(Text.literal("CraftPhone"));
@@ -112,13 +114,15 @@ public final class PhoneScreen extends Screen {
     // ---- input: forwarded to the one display ----
     @Override public boolean mouseClicked(Click click, boolean doubled) {
         double[] p = toDisplay(click.x(), click.y());
-        if (p == null) return false;
+        looking = p == null;
+        if (looking) return false;
         display.click(p[0], p[1], click.button(), doubled, this::close);
         LiveScreen.markDirty();
         return true;
     }
 
     @Override public boolean mouseDragged(Click click, double offsetX, double offsetY) {
+        if (looking) { Walking.look(offsetX, offsetY); return true; }
         double[] p = toDisplay(click.x(), click.y());
         if (p == null || !display.drag(p[0], p[1])) return false;
         LiveScreen.markDirty();
@@ -126,6 +130,7 @@ public final class PhoneScreen extends Screen {
     }
 
     @Override public boolean mouseReleased(Click click) {
+        looking = false;
         double[] p = toDisplay(click.x(), click.y());
         display.release(p == null ? -1 : p[0], p == null ? -1 : p[1]); // always ends a press, even off the screen
         LiveScreen.markDirty();
@@ -142,6 +147,7 @@ public final class PhoneScreen extends Screen {
 
     @Override public boolean keyPressed(KeyInput input) {
         if (closingAt != 0) return true;
+        Walking.keyPressed(input);
         boolean used = display.keyPressed(input, this::close);
         LiveScreen.markDirty();
         return used;
