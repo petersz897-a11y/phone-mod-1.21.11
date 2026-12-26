@@ -122,6 +122,6 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 |---|---|---|
 | Relay: servers with a secret, invite code, messages kept while somebody is off, receipts, limits, log without text | Tested | backend test |
 | Plugin core: both directions, phone, player, server and relay off in turn, wrong secret, limits, blocking, two servers | Tested | `server-plugin` tests with the real relay program |
-| Plugin commands and chat lines in Minecraft | Implemented | compiled against Paper 1.21.11, not run on a server yet |
+| Plugin commands and chat lines in Minecraft | Tested | `paper-test.sh`: real Paper 1.21.11 server, real relay, real client |
 | Phone: receipts, "Its owner can read this", muting one player, no calls to servers | Tested | game test |
 | Voice for players without the mod | Planned | `deployment/relay/README.md` |

@@ -65,7 +65,7 @@ public final class CraftPhonePlugin extends JavaPlugin implements Listener, Brid
             if (there) switch (kind) {
                 case FROM_PHONE -> p.sendMessage(message(contact, text, at));
                 case FAILED -> p.sendMessage(line(text, NamedTextColor.RED));
-                case DELIVERED -> p.sendActionBar(Component.text("Delivered to " + contact, NamedTextColor.GREEN));
+                case DELIVERED -> p.sendMessage(line("Delivered to " + contact, NamedTextColor.GREEN)); // above the hotbar, chat lines would cover it
             }
             done.complete(there);
         });

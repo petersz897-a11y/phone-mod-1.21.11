@@ -6,13 +6,15 @@
 |---|---|---|
 | Relay (backend) tests | `cd backend; .\gradlew.bat test` | 58 run, 0 failed |
 | Server plugin: the packaged jar, the real relay program and the mod's own encryption, without a Minecraft server | `cd backend; .\gradlew.bat bootJar; cd ..\server-plugin; .\gradlew.bat test` | 8 run, 0 failed |
+| The packaged plugin on a real Paper server (1.21.11, build 133) with the real relay and a real client: commands, Tab, chat lines, rights, leaving and joining | `./paper-test.sh <paper.jar> <empty dir>` | passed: 31 checks |
 | Mod unit tests | `cd client-mod; .\gradlew.bat test` | 231 run, 0 failed, 4 skipped |
 | Full game test with two clients, a chat with a server account and the search for readable texts | `./e2ee-test.sh <empty dir> -PskipVideo` | passed: 503 checks in the first client |
 | Two clients, relay killed during a call | `./restart-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed: 155 checks in the first client |
 | The packaged mod jar, loaded as a normal launcher does | `.\gradlew.bat prodClientGameTest` | passed: 332 checks |
 
-Not run again for 0.7.0: video calls, online apps, Simple Voice Chat. Never run: the plugin on a real Paper server; the steps for that are
-the test plan in `deployment/relay/README.md`. Don't rebuild the backend while a test runs from its jar.
+Not run again for 0.7.0: video calls, online apps, Simple Voice Chat. Not covered by the Paper test: the internet, a router and HTTPS, other
+plugins, two players on two PCs, a server in online mode; for that there is the test plan in `deployment/relay/README.md`. The Paper test
+needs a jar from papermc.io and accepts the Minecraft EULA for the test server. Don't rebuild the backend while a test runs from its jar.
 
 ## 0.6.0
 

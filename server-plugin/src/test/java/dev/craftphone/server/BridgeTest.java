@@ -185,10 +185,14 @@ class BridgeTest {
                     if (x.getAsJsonObject().get("id").getAsLong() != alex.id && x.getAsJsonObject().get("deliveredSeq").getAsLong() == 2) return true;
                 return false;
             });
+            get(b.send(steve, "Steve", null, "and one more"));
+            alex.confirm(alex.gets("[Steve@BothSMP] and one more")); // both messages at once
+            until("the receipt", () -> game.seen.stream().filter(x -> x.contains("DELIVERED")).count() > 1);
 
             game.quit(b, steve);
             alex.send("for later");
             alex.gets("Steve is not on BothSMP right now");
+            assertEquals(2, game.seen.stream().filter(s -> s.contains("DELIVERED")).count(), "one line for messages that arrive together: " + game.seen);
             game.join(b, "Steve");
             game.sees("Steve FROM_PHONE " + alex.name + ": for later");
         }

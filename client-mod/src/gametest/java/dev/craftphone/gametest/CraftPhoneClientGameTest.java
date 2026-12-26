@@ -74,6 +74,11 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (recording checks only)");
                 return;
             }
+            if ("paper".equals(System.getProperty("craftphone.gametestOnly"))) { // the server plugin on a real Paper server, see paper-test.sh
+                new PaperCheck(ctx, System.getProperty("craftphone.testBackend"), this::check).run();
+                log("RESULT: ALL CHECKS PASSED (Paper checks only)");
+                return;
+            }
             defaultKeysAreFree(ctx);
             if ("live".equals(System.getProperty("craftphone.gametestOnly"))) log("SKIP the checks without a backend (-PgametestOnly=live)");
             else offline(ctx);

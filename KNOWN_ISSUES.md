@@ -28,7 +28,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - Phones in a chat with a Minecraft server need version 0.7.0: older ones don't confirm messages and don't say that the server's owner can read them.
 
 ## Messages with Minecraft servers (plugin)
-- Not tried on a real Minecraft server: the plugin's core ran against the real relay, its commands and chat lines have only been compiled. The test plan is in `deployment/relay/README.md`.
+- Tried on a real Paper 1.21.11 server on one PC only: not over the internet, not beside other plugins (chat, permissions). The test plan for that is in `deployment/relay/README.md`.
 - The server decrypts messages for its players, so whoever runs it can read them, and its key lies in the plugin's folder.
 - The names in `[Steve@Server]` are what that server says. The relay can't check them.
 - Deleting a message helps only until the player has seen it, and it can't be edited.

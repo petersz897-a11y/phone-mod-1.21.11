@@ -84,7 +84,7 @@ could be meant for two players is never delivered on a guess.
 | SoKunSMP, or the player there | kept on the relay, then in the plugin until the player joins; the sender is told |
 | the relay or the internet | the plugin keeps messages in its folder and tries again for 72 hours, then tells the player it failed |
 
-`Delivered to Alex` appears when the message is on Alex's PC, not when it was read. On the phone, "delivered" means the plugin has
+`Delivered to Alex` appears in the chat when the message is on Alex's PC, not when it was read. On the phone, "delivered" means the plugin has
 it. After a crash at the wrong moment a player may see one message twice; it isn't lost.
 
 `logs/relay.log` has a line for each message: `stored`, `delivered` or `refused`, with names and numbers, never the text.
@@ -129,8 +129,9 @@ Do these in order; write down what you see. A is a player on SoKunSMP, B has the
 | 12 | Put a wrong secret in `config.yml` | log: `Wrong username or password`; nothing is sent |
 | 13 | Search `logs/relay.log` for a word from a message | not found |
 
-The same cases run automatically, with the real relay and the mod's own encryption but without a Minecraft server:
-`cd backend; .\gradlew.bat bootJar`, then `cd ..\server-plugin; .\gradlew.bat test`.
+Automatic tests cover the same cases on one PC, but not your domain, router or other plugins:
+- without a Minecraft server: `cd backend; .\gradlew.bat bootJar`, then `cd ..\server-plugin; .\gradlew.bat test`
+- steps 2 to 5, 7 and 9 on a real Paper server with a real client: `client-mod/paper-test.sh` (Git Bash)
 
 ## Voice, later
 Not built, and text doesn't wait for it. Two separate jobs:

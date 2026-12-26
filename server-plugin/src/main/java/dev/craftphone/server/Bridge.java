@@ -372,7 +372,8 @@ final class Bridge implements AutoCloseable {
         if (arrived.isEmpty()) return;
         saved.outbox.removeAll(arrived);
         save();
-        for (Saved.Out o : arrived) if (o.from != null && here.contains(o.from)) game.show(o.from, Kind.DELIVERED, o.toName, "", o.at);
+        Set<UUID> told = new HashSet<>(); // one line, however many of a player's messages arrived together
+        for (Saved.Out o : arrived) if (o.from != null && here.contains(o.from) && told.add(o.from)) game.show(o.from, Kind.DELIVERED, o.toName, "", o.at);
     }
 
     private long chatWith(long phone) {
