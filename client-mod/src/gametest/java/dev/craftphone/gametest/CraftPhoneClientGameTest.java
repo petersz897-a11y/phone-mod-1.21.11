@@ -150,6 +150,8 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(10);
         ctx.takeScreenshot("craftphone-01-lock");
         check(ctx.computeOnClient(c -> PhoneOS.get().locked()), "phone starts locked");
+        check(ctx.computeOnClient(c -> dev.craftphone.ui.PhoneFont.get().getWidth("iiii") * 2 < dev.craftphone.ui.PhoneFont.get().getWidth("WWWW")
+                && dev.craftphone.ui.PhoneFont.big().getWidth("iiii") * 2 < dev.craftphone.ui.PhoneFont.big().getWidth("WWWW")), "the phone's own fonts are loaded"); // a missing font has boxes, all of one width
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
         ctx.waitTicks(15);
         check(ctx.computeOnClient(c -> !PhoneOS.get().locked()), "Enter unlocks (no PIN) after the animation");

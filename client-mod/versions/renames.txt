@@ -210,6 +210,7 @@
 <1.19.3 | mul(RenderSystem.getModelViewMatrix()) | mul(dev.craftphone.compat.Joml.of(RenderSystem.getModelViewMatrix()))
 <1.19.3 | LiveScreen.recordQuad(m.peek().getPositionMatrix() | LiveScreen.recordQuad(dev.craftphone.compat.Joml.of(m.peek().getPositionMatrix())
 <1.19.3 | locate(m.peek().getPositionMatrix()) | locate(dev.craftphone.compat.Joml.of(m.peek().getPositionMatrix()))
+<1.19.3 | new org.joml.Matrix4f(e.getPositionMatrix()) | dev.craftphone.compat.Joml.of(e.getPositionMatrix())
 <1.19.3 | new Matrix4f(m.peek().getPositionMatrix()) | dev.craftphone.compat.Joml.of(m.peek().getPositionMatrix())
 <1.19.3 | var m = stack.peek().getPositionMatrix(); | var m = dev.craftphone.compat.Joml.of(stack.peek().getPositionMatrix());
 <1.19.3 | Matrix4f oldProjection = | var oldProjection =
@@ -217,6 +218,7 @@
 <1.19.3 | setProjectionMatrix(crop(regionX, regionY, rw, rh).mul(handProjection())) | setProjectionMatrix(dev.craftphone.compat.Joml.mc(crop(regionX, regionY, rw, rh).mul(handProjection())))
 <1.19.3 | ChatHud;render(Lnet/minecraft/client/util/math/MatrixStack;III)V | ChatHud;render(Lnet/minecraft/client/util/math/MatrixStack;I)V
 <1.19.3 | MatrixStack m, int tick, int mx, int my, Operation | MatrixStack m, int tick, Operation
+<1.19.3 | HudElementRegistry.render(VanillaHudElements.CHAT, | HudElementRegistry.renderChat(
 <1.19.3 | original.call(hud, c.getMatrices(), tick, mx, my) | original.call(hud, c.getMatrices(), tick)
 <1.19.3 | import net.minecraft.resource.DataConfiguration; | import net.minecraft.resource.DataPackSettings;
 <1.19.3 | c.options.getSoundVolumeOption( | new dev.craftphone.gametest.compat.SoundVolume(c.options, 

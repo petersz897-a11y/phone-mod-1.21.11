@@ -36,4 +36,21 @@ public final class HudElementRegistry {
             m.pop();
         }
     }
+
+    //? if <1.19.3
+    //- /** The chat: these versions have already moved the drawing down to its lowest line, only the chat itself expects that. */
+    //- public static void renderChat(HudElement original, DrawContext ctx, RenderTickCounter counter) {
+    //-     int down = ctx.getScaledWindowHeight() - 48;
+    //-     var m = ctx.getMatrices();
+    //-     m.push();
+    //-     m.translate(0, -down, 0);
+    //-     render(VanillaHudElements.CHAT, (c, t) -> {
+    //-         m.push();
+    //-         m.translate(0, down, 0);
+    //-         original.render(c, t);
+    //-         m.pop();
+    //-     }, ctx, counter);
+    //-     m.pop();
+    //- }
+    //? end
 }

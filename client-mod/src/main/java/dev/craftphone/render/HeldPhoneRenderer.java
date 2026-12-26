@@ -145,10 +145,24 @@ public final class HeldPhoneRenderer {
         if (v.length == 0) return;
         int[] colours = mesh.colours(mat);
         q.submitCustom(m, RenderLayers.entitySolid(texture), (e, vc) -> {
+            //? if >=1.21
             for (int i = 0, k = 0; k < colours.length; i += PhoneMesh.STRIDE, k++) {
                 vc.vertex(e, v[i], v[i + 1], v[i + 2]).color(tint == -1 ? colours[k] : multiply(colours[k], tint)).texture(v[i + 3], v[i + 4])
                         .overlay(OverlayTexture.DEFAULT_UV).light(light).normal(e, v[i + 5], v[i + 6], v[i + 7]);
             }
+            //? else
+            //- // One value at a time, thousands of points a frame are slow in these versions; this is the call Minecraft's own models use.
+            //- org.joml.Matrix4f p = new org.joml.Matrix4f(e.getPositionMatrix());
+            //- float unit = 1 / (float) Math.cbrt(Math.abs(p.determinant3x3())); // the phone is only ever scaled evenly
+            //- org.joml.Vector3f at = new org.joml.Vector3f(), n = new org.joml.Vector3f();
+            //- for (int i = 0, k = 0; k < colours.length; i += PhoneMesh.STRIDE, k++) {
+            //-     int c = tint == -1 ? colours[k] : multiply(colours[k], tint);
+            //-     p.transformPosition(v[i], v[i + 1], v[i + 2], at);
+            //-     p.transformDirection(v[i + 5], v[i + 6], v[i + 7], n).mul(unit);
+            //-     vc.vertex(at.x, at.y, at.z, (c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, (c >>> 24) / 255f,
+            //-             v[i + 3], v[i + 4], OverlayTexture.DEFAULT_UV, light, n.x, n.y, n.z);
+            //- }
+            //? end
         });
     }
 

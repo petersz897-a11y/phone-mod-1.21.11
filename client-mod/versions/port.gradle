@@ -90,6 +90,27 @@ sourceSets.configureEach { set ->
         }
     }
 }
+if (holds('<1.20.5')) { // Minecraft places a font's letters differently here: with these measures they come out as in newer versions
+    processResources {
+        inputs.property 'fontMeasures', 1
+        doLast {
+            fileTree(new File(destinationDir, 'assets/craftphone/font')).matching { include '*.ttf' }.each { file ->
+                def b = java.nio.ByteBuffer.wrap(file.bytes)
+                def table = { String name -> (0..<b.getShort(4)).collect { 12 + 16 * it }.find { new String(b.array(), it, 4, 'US-ASCII') == name }.with { b.getInt(it + 8) } }
+                int hhea = table('hhea'), hmtx = table('hmtx'), em = b.getShort(table('head') + 18), glyphs = b.getShort(table('maxp') + 4) & 0xFFFF, wide = b.getShort(hhea + 34) & 0xFFFF
+                int ascent = Math.round(em * 10 / 9.5f) // the baseline 7 below the line's top; 9.5 is the size in our font files
+                b.putShort(hhea + 4, (short) ascent)
+                b.putShort(hhea + 6, (short) (ascent - em)) // the size is the letters' em, not the line's height
+                for (int g = 0; g < glyphs; g++) b.putShort(g < wide ? hmtx + 4 * g + 2 : hmtx + 4 * wide + 2 * (g - wide), (short) 0) // the left margin counts twice otherwise
+                file.bytes = b.array()
+            }
+        }
+    }
+}
+if (holds('<1.20')) { // no "reference" in font files yet: Minecraft's own Unicode font directly, for characters ours don't have
+    processResources { filesMatching('assets/craftphone/font/*.json') { filter { String line -> line.replace('{ "type": "reference", "id": "minecraft:default" }',
+            '{ "type": "legacy_unicode", "sizes": "minecraft:font/glyph_sizes.bin", "template": "minecraft:font/unicode_page_%s.png" }') } } }
+}
 if (project.findProperty('fabric_api_id')) { // Fabric API's name before Minecraft 1.19.2
     processResources { filesMatching('fabric.mod.json') { filter { String line -> line.replace('"fabric-api"', "\"${project.fabric_api_id}\"") } } }
 }

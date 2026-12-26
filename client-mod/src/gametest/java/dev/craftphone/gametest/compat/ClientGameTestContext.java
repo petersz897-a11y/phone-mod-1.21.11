@@ -45,7 +45,14 @@ public final class ClientGameTestContext {
         Path file = MinecraftClient.getInstance().runDirectory.toPath().resolve("screenshots").resolve(String.format("%04d_%s.png", screenshots++, name));
         runOnClient(c -> {
             c.getFramebuffer().beginWrite(true);
+            //? if <1.19.4
+            //- com.mojang.blaze3d.systems.RenderSystem.getModelViewStack().push(); // as the game does around a frame, which leaves it changed
+            //? end
             c.gameRenderer.render(RenderTickCounter.ONE, true);
+            //? if <1.19.4
+            //- com.mojang.blaze3d.systems.RenderSystem.getModelViewStack().pop();
+            //- com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix();
+            //? end
             try (NativeImage image = ScreenshotRecorder.takeScreenshot(c.getFramebuffer())) {
                 Files.createDirectories(file.getParent());
                 image.writeTo(file);

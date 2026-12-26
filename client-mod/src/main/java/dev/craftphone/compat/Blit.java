@@ -28,7 +28,7 @@ public final class Blit {
         ctx.draw(); // what was drawn before stays below
         RenderSystem.setShaderTexture(0, texture);
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        RenderSystem.blendFuncSeparate(770, 771, 1, 771); // as usual, but what is drawn on stays opaque: the live screen is a texture itself
         quad(ctx.getMatrices().peek().getPositionMatrix(), x, y, w, h, u / textureW, v / textureH, (u + regionW) / textureW, (v + regionH) / textureH, color);
         RenderSystem.disableBlend();
     }

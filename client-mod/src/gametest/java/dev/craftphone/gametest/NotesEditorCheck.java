@@ -120,7 +120,7 @@ final class NotesEditorCheck {
         key(GLFW.GLFW_KEY_ENTER);
         ctrl(GLFW.GLFW_KEY_V);
         String expected = p1 + "\n" + p2 + "\n" + p3 + "\n" + sentence;
-        check.accept(text().equals(expected), "Ctrl+End, Enter, Ctrl+V pasted it on its own line");
+        check.accept(text().equals(expected), "Ctrl+End, Enter, Ctrl+V pasted it on its own line" + (text().equals(expected) ? "" : ": " + text()));
 
         // Keyboard navigation: Ctrl+Home, Down, End, Ctrl+Left, Shift+Ctrl+Right selects a word.
         int p2Start = p1.length() + 1;

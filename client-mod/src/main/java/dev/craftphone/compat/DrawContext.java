@@ -55,7 +55,7 @@ public final class DrawContext {
         float left = Math.min(x1, x2), right = Math.max(x1, x2), upper = Math.min(y1, y2), lower = Math.max(y1, y2);
         Matrix4f pose = matrices.peek().getPositionMatrix();
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        RenderSystem.blendFuncSeparate(770, 771, 1, 771); // as usual, but what is drawn on stays opaque: the live screen is a texture itself
         RenderSystem.enableDepthTest();
         RenderSystem.setShader(GameRenderer::getPositionColorProgram);
         BufferBuilder b = Tessellator.getInstance().getBuffer();

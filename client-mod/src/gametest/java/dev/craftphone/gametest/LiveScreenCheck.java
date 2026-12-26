@@ -103,6 +103,17 @@ final class LiveScreenCheck {
         ctx.takeScreenshot("craftphone-30-live-home-held");
         NativeImage home = texture("craftphone-30-texture-home");
         check.accept(home != null && distinctColours(home) > 12, "texture read back: home screen has real content (" + (home == null ? 0 : distinctColours(home)) + " colours)");
+        //? if <1.21.2
+        //- check.accept(ctx.computeOnClient(c -> {
+        //-     java.nio.ByteBuffer pixels = org.lwjgl.BufferUtils.createByteBuffer(texW * texH * 4);
+        //-     LiveScreen.target().beginWrite(false);
+        //-     org.lwjgl.opengl.GL11.glReadPixels(0, 0, texW, texH, org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, pixels);
+        //-     c.getFramebuffer().beginWrite(true);
+        //-     int least = 255;
+        //-     for (int i = 3; i < pixels.capacity(); i += 4) least = Math.min(least, pixels.get(i) & 255);
+        //-     return least;
+        //- }) > 250, "the phone's body doesn't shine through its screen");
+        //? end
 
         // A real app with typed content.
         ctx.runOnClient(c -> {

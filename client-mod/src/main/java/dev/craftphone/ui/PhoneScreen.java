@@ -37,6 +37,7 @@ public final class PhoneScreen extends Screen {
     @Override public boolean shouldPause() { return os.settings().pauseInSingleplayer; }
 
     @Override protected void init() {
+        super.init();
         int[] heights = {250, 300, 350};
         int h = Math.min(height - 16, heights[Math.max(0, Math.min(2, os.settings().phoneSize))]);
         int w = Math.round(h * 0.52f);
@@ -159,5 +160,5 @@ public final class PhoneScreen extends Screen {
         return used;
     }
 
-    @Override public void removed() { display.blur(); dev.craftphone.record.RecordingRegions.phone2d(null); }
+    @Override public void removed() { super.removed(); display.blur(); dev.craftphone.record.RecordingRegions.phone2d(null); }
 }

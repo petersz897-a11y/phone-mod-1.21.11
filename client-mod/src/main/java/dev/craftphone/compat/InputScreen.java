@@ -20,6 +20,9 @@ public abstract class InputScreen extends net.minecraft.client.gui.screen.Screen
     //- public void renderBackground(net.minecraft.client.gui.DrawContext ctx, int mouseX, int mouseY, float delta) { renderBackground(ctx); }
     //? end
     //? if <1.19.3
+    //- /** A key held down repeats, as in newer versions. */
+    //- @Override protected void init() { client.keyboard.setRepeatEvents(true); }
+    //- @Override public void removed() { client.keyboard.setRepeatEvents(false); }
     //- @Override public final void render(net.minecraft.client.util.math.MatrixStack m, int mouseX, int mouseY, float delta) { DrawContext ctx = DrawContext.of(m); renderBackground(ctx, mouseX, mouseY, delta); render(ctx, mouseX, mouseY, delta); }
     //? elif <1.20
     //- @Override public final void render(net.minecraft.client.util.math.MatrixStack m, int mouseX, int mouseY, float delta) { render(DrawContext.of(m), mouseX, mouseY, delta); }
