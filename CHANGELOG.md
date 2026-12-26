@@ -2,7 +2,7 @@
 
 ## 0.7.2 - 2026-12-26
 **New**
-- Also for Minecraft 1.21.10 and 1.21.9, from the same source (`-Pmc=<version>`, see `client-mod/versions`).
+- Also for older Minecraft versions, 1.21.10 down to 1.19, from the same source (`-Pmc=<version>`, see `client-mod/versions`). A version gets its release when it has passed its tests in the game.
 - `deployment/start-server.bat` starts the server for your own computer with a double click.
 
 **Fixed**

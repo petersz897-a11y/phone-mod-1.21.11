@@ -1,6 +1,8 @@
-# CraftPhone OS
+# phoneOS (CraftPhone OS)
 
-A smartphone operating system inside Minecraft Java Edition **1.21.11** (Fabric, Java 21), with its own account backend for friends, encrypted messages, voice and video calls, and gifts.
+A smartphone operating system inside Minecraft Java Edition (Fabric), with its own account backend for friends, encrypted messages, voice and video calls, and gifts.
+
+**Download:** the [releases](https://github.com/petersz897-a11y/phoneOS/releases) have one file per Minecraft version. Take the one for exactly your version; a version without a release has not passed its tests yet.
 
 In game: **H** takes the phone out (or puts it away), **right-click** or **G** opens it, **M** opens it straight from your pocket, **Esc** closes. You can walk while it is open; drag the mouse beside the phone to look around. The pause menu also has a **Phone** button. In a call **N** mutes, **B** switches the camera and holding **J** hangs up. **F9** starts and stops a recording. Rebind under Options > Controls > CraftPhone. With Simple Voice Chat installed the defaults are **K** (open), **U** (take out) and **Y** (mute), because it uses M, H and N itself.
 
@@ -16,10 +18,12 @@ Friends work across servers: open **Discover** to find people by CraftPhone name
 | `reports/` | One report per feature: design, tests, measurements, limits. Start with `final-report.md` |
 | `dist/` | Built jars (not in git) |
 
+To build for another Minecraft version: `cd client-mod; .\gradlew.bat remapJar "-Pmc=1.20.1"`, with any version in `client-mod/versions`. Without `-Pmc` it is 1.21.11.
+
 Start with [DEPLOYMENT.md](DEPLOYMENT.md) to install, [FEATURE_STATUS.md](FEATURE_STATUS.md) for what works today, and [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for limits.
 
 ## Quick start
-1. Copy `dist/CraftPhone-0.7.1-1.21.11.jar` and [Fabric API](https://modrinth.com/mod/fabric-api) for 1.21.11 into `.minecraft/mods`, launch with Fabric Loader 0.17+.
+1. Copy the [release](https://github.com/petersz897-a11y/phoneOS/releases) for your Minecraft version and [Fabric API](https://modrinth.com/mod/fabric-api) for the same version into `.minecraft/mods`, launch with Fabric Loader 0.17+.
 2. Local apps (notes, calculator, clock, calendar, to-do, weather, browser, waypoints, servers, gallery, settings) work with no server.
 3. Optional: FFmpeg for the Recording Studio, Simple Voice Chat for calls inside its groups. See [DEPLOYMENT.md](DEPLOYMENT.md).
 4. For friends, chat and calls, run a backend (`java -jar dist/craftphone-backend.jar`, port 8080) and set its address in Settings > Account server.
