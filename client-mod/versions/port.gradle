@@ -11,6 +11,7 @@ def overrides = new Properties()
 file("versions/${mc}.properties").withInputStream { overrides.load(it) }
 overrides.each { k, v -> project.ext.set(k.toString(), v.toString()) }
 project.ext.minecraft_version = mc
+if (!overrides.containsKey('minecraft_range')) project.ext.minecraft_range = mc // only this version: the next one may already differ
 layout.buildDirectory = file("build/mc/${mc}")
 
 def compare = { String a, String b ->
