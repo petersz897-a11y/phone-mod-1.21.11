@@ -19,11 +19,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ArmedEntityRenderState.class)
 public abstract class ArmedEntityRenderStateMixin {
     @Inject(method = "updateRenderState", at = @At("TAIL"))
+    //? if >=1.21.11
     private static void craftphone$hidePhoneHandItem(LivingEntity entity, ArmedEntityRenderState state, ItemModelManager models, float tickProgress, CallbackInfo ci) {
+    //? else
+    //- private static void craftphone$hidePhoneHandItem(LivingEntity entity, ArmedEntityRenderState state, ItemModelManager models, CallbackInfo ci) {
+    //? end
         HeldPhoneController ctl = HeldPhoneController.get();
         if (entity != MinecraftClient.getInstance().player || !ctl.hold().visible()) return;
         Arm phoneArm = ctl.inOffHand((net.minecraft.entity.player.PlayerEntity) entity) ? entity.getMainArm().getOpposite() : entity.getMainArm();
+        //? if >=1.21.11
         if (phoneArm == Arm.RIGHT) { state.rightHandItemState.clear(); state.rightHandItem = ItemStack.EMPTY; }
         else { state.leftHandItemState.clear(); state.leftHandItem = ItemStack.EMPTY; }
+        //? else
+        //- (phoneArm == Arm.RIGHT ? state.rightHandItemState : state.leftHandItemState).clear();
+        //? end
     }
 }

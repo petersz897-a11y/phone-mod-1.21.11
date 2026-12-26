@@ -181,7 +181,9 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
     private static final class PageTexture extends AbstractTexture {
         int w, h, tab = -1;
 
+        //? if >=1.21.11
         PageTexture() { sampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR); }
+        //? end
 
         void resize(int w, int h) {
             close();
@@ -190,6 +192,9 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
             glTexture = RenderSystem.getDevice().createTexture("CraftPhone browser", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
                     TextureFormat.RGBA8, w, h, 1, 1);
             glTextureView = RenderSystem.getDevice().createTextureView(glTexture);
+            //? if <1.21.11
+            //- setFilter(true, false);
+            //? end
         }
 
         GpuTexture gpu() { return glTexture; }

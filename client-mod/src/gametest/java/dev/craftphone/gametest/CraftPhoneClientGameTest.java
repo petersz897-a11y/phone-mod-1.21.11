@@ -115,7 +115,11 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             for (KeyBinding ours : c.options.allKeys) {
                 if (!ours.getId().startsWith("key.craftphone.") || ours.getDefaultKey().equals(InputUtil.UNKNOWN_KEY)) continue;
                 for (KeyBinding other : c.options.allKeys) {
+                    //? if >=1.21.11
                     boolean onlyWithF3 = other.getCategory() == KeyBinding.Category.DEBUG;
+                    //? else
+                    //- boolean onlyWithF3 = false; // F3 combinations are no key bindings there yet
+                    //? end
                     boolean onlyOnSomeServers = other.getId().equals("key.quickActions"); // G: does nothing unless the server offers a quick-actions dialog
                     if (other != ours && !onlyWithF3 && !onlyOnSomeServers && other.getDefaultKey().equals(ours.getDefaultKey())) found.add(ours.getId() + " = " + other.getId());
                 }

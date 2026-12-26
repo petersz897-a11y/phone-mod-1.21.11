@@ -2,9 +2,12 @@ plugins {
     id 'fabric-loom' version "${loom_version}"
 }
 
-version = "${project.mod_version}+${project.minecraft_version}"
 group = project.maven_group
 base { archivesName = project.archives_base_name }
+
+if (project.hasProperty('mc')) apply from: 'versions/port.gradle' // another Minecraft version than the one in gradle.properties
+
+version = "${project.mod_version}+${project.minecraft_version}"
 
 fabricApi {
     configureTests {
@@ -64,8 +67,9 @@ dependencies {
 }
 
 processResources {
-    inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') { expand 'version': project.version }
+    def values = [version: project.version, minecraft: project.findProperty('minecraft_range') ?: "~${project.minecraft_version}"]
+    inputs.properties values
+    filesMatching('fabric.mod.json') { expand values }
 }
 
 tasks.withType(JavaCompile).configureEach {

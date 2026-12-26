@@ -225,7 +225,11 @@ public final class LiveScreen {
         rendering = true;
         try {
             state.clear();
+            //? if >=1.21.11
             DrawContext ctx = new DrawContext(c, state, mx, my);
+            //? else
+            //- DrawContext ctx = new DrawContext(c, state);
+            //? end
             display.render(ctx, new Rect(0, 0, W, H), mx, my, v);
             RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorAttachment(), 0xFF000000);
             renderer.render(fog.getFogBuffer(FogRenderer.FogType.NONE));
@@ -314,7 +318,11 @@ public final class LiveScreen {
         LiveTexture(SimpleFramebuffer fb) {
             glTexture = fb.getColorAttachment();
             glTextureView = fb.getColorAttachmentView();
+            //? if >=1.21.11
             sampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR);
+            //? else
+            //- setFilter(true, false);
+            //? end
         }
 
         @Override public void close() { glTexture = null; glTextureView = null; } // the framebuffer frees them

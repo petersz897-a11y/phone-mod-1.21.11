@@ -181,7 +181,12 @@ public final class PhoneTextures {
             GpuDevice device = RenderSystem.getDevice();
             glTexture = device.createTexture(name, GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8, SIZE, SIZE, 1, levels);
             glTextureView = device.createTextureView(glTexture);
+            //? if >=1.21.11
             sampler = RenderSystem.getSamplerCache().getRepeated(FilterMode.LINEAR, true);
+            //? else
+            //- setFilter(true, true);
+            //- glTexture.setAddressMode(com.mojang.blaze3d.textures.AddressMode.REPEAT);
+            //? end
             int[] level = pixels;
             for (int l = 0, size = SIZE; l < levels; l++, size /= 2) {
                 try (NativeImage img = new NativeImage(size, size, false)) {

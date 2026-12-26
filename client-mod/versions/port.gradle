@@ -1,0 +1,84 @@
+// Builds the mod for another Minecraft version from the same source: ./gradlew build -Pmc=1.21.10
+// versions/<mc>.properties overrides gradle.properties; versions/renames.txt lists plain renames. Where code differs:
+//     //? if >=1.21.11      (also: //? elif <condition>, several conditions separated by spaces must all hold)
+//     newCall();
+//     //? else
+//     //- oldCall();
+//     //? end
+// A file whose first line is "//? file <condition>" only exists for those versions. Blocks can't be nested.
+def mc = project.property('mc').toString()
+def overrides = new Properties()
+file("versions/${mc}.properties").withInputStream { overrides.load(it) }
+overrides.each { k, v -> project.ext.set(k.toString(), v.toString()) }
+project.ext.minecraft_version = mc
+layout.buildDirectory = file("build/mc/${mc}")
+
+def compare = { String a, String b ->
+    def x = a.tokenize('.')*.toInteger(), y = b.tokenize('.')*.toInteger()
+    for (int i = 0; i < Math.max(x.size(), y.size()); i++) {
+        int c = (i < x.size() ? x[i] : 0) <=> (i < y.size() ? y[i] : 0)
+        if (c != 0) return c
+    }
+    return 0
+}
+def holds = { String condition ->
+    condition.trim().split(/\s+/).every { part ->
+        def m = part =~ /^(>=|<=|<|>|=)([0-9.]+)$/
+        if (!m.matches()) throw new GradleException("Bad version condition: ${part}")
+        int c = compare(mc, m.group(2))
+        switch (m.group(1)) { case '>=': return c >= 0; case '<=': return c <= 0; case '<': return c < 0; case '>': return c > 0; default: return c == 0 }
+    }
+}
+def renames = file('versions/renames.txt').readLines('UTF-8').findAll { it && !it.startsWith('#') }.collect { it.split(/ \| /) }
+        .findAll { holds(it[0]) }.collect { [it[1].trim(), it[2].trim()] }
+
+/** The source for this version, or null when the file doesn't exist there. Line numbers stay the same. */
+def port = { String name, String text ->
+    def lines = text.readLines()
+    if (lines && lines[0].startsWith('//? file ') && !holds(lines[0].substring(9))) return null
+    boolean inside = false, active = true, taken = false
+    def out = lines.withIndex().collect { line, i ->
+        def t = line.trim()
+        if (t.startsWith('//? file ')) return ''
+        if (t.startsWith('//? ')) {
+            def word = t.substring(4).split(/\s+/, 2)
+            if ((word[0] == 'if') == inside) throw new GradleException("${name}:${i + 1}: unexpected '${t}'")
+            switch (word[0]) {
+                case 'if': inside = true; active = taken = holds(word[1]); break
+                case 'elif': active = !taken && holds(word[1]); taken |= active; break
+                case 'else': active = !taken; break
+                case 'end': inside = false; active = true; break
+                default: throw new GradleException("${name}:${i + 1}: unknown '${t}'")
+            }
+            return ''
+        }
+        if (!active) return ''
+        inside ? line.replaceFirst('//- ?', '') : line
+    }
+    if (inside) throw new GradleException("${name}: missing //? end")
+    def result = out.join('\n') + '\n'
+    renames.each { result = result.replace(it[0], it[1]) }
+    return result
+}
+
+def skipped = [] as Set // simple names of the classes that don't exist for this version
+sourceSets.configureEach { set ->
+    def from = file("src/${set.name}/java"), to = layout.buildDirectory.dir("ported/${set.name}").get().asFile
+    if (!from.directory) return
+    // Only changed files are written, so Gradle still compiles incrementally.
+    def expected = [] as Set
+    fileTree(from).visit { d ->
+        if (d.directory) return
+        def text = port(d.path, d.file.getText('UTF-8'))
+        if (text == null) { skipped << d.name.replace('.java', ''); return }
+        def target = new File(to, d.path)
+        expected << target
+        if (!target.exists() || target.getText('UTF-8') != text) { target.parentFile.mkdirs(); target.setText(text, 'UTF-8') }
+    }
+    fileTree(to).each { if (!(it in expected)) it.delete() }
+    set.java.srcDirs = [to]
+}
+tasks.withType(ProcessResources).configureEach {
+    inputs.property 'skippedMixins', skipped.sort().join(',')
+    filesMatching('*.mixins.json') { filter { String line -> skipped.any { line.trim().replace(',', '') == "\"${it}\"" } ? '' : line } }
+}

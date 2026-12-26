@@ -1,0 +1,8 @@
+# <versions> | <text in the source, which is written for 1.21.11> | <text for those versions>
+<1.21.11 | PositionedSoundInstance.ui( | PositionedSoundInstance.master(
+<1.21.11 | .refreshSoundVolumes( | .updateSoundVolume(
+<1.21.11 | .hasCtrlOrCmd() | .hasCtrl()
+<1.21.11 | import net.minecraft.client.render.RenderLayers; | import net.minecraft.client.render.RenderLayer;
+<1.21.11 | RenderLayers.text( | RenderLayer.getText(
+<1.21.11 | RenderLayers.entitySolid( | RenderLayer.getEntitySolid(
+<1.21.11 | RenderLayers.entityCutout( | RenderLayer.getEntityCutout(

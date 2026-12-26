@@ -68,7 +68,12 @@ public final class FrameGrabber {
         long need = (long) tex.getWidth(0) * tex.getHeight(0) * tex.getFormat().pixelSize(); // the copy checks the full texture size
         if (slot.buffer == null || slot.buffer.isClosed() || slot.buffer.size() < need) {
             if (slot.buffer != null) slot.buffer.close();
-            slot.buffer = RenderSystem.getDevice().createBuffer(() -> "CraftPhone recording readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, need);
+            slot.buffer = RenderSystem.getDevice().createBuffer(() -> "CraftPhone recording readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE,
+                    //? if >=1.21.11
+                    need);
+                    //? else
+                    //- Math.toIntExact(need));
+                    //? end
         }
         Slot s = slot;
         s.state = COPYING;

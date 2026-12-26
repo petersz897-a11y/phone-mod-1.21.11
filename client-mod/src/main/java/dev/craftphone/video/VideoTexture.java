@@ -28,7 +28,11 @@ public final class VideoTexture {
 
     /** Linear filtering: video is shown scaled, nearest-neighbour would look blocky. */
     private static final class Linear extends NativeImageBackedTexture {
+        //? if >=1.21.11
         Linear(Identifier id, NativeImage img) { super(id::toString, img); sampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR); }
+        //? else
+        //- Linear(Identifier id, NativeImage img) { super(id::toString, img); setFilter(true, false); }
+        //? end
     }
 
     public static VideoTexture of(VideoFeed feed) { return TEXTURES.computeIfAbsent(feed, f -> new VideoTexture()); }
