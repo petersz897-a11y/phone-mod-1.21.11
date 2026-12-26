@@ -1,4 +1,4 @@
-//? file <1.21.6
+//? file >=1.20 <1.21.6
 package dev.craftphone.mixin.old;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;

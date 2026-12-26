@@ -51,6 +51,9 @@ dependencies {
     implementation 'io.github.jaredmdobson:concentus:1.0.2'
     include 'io.github.jaredmdobson:concentus:1.0.2'
 
+    // The maths library the phone draws with: part of Minecraft from 1.19.3 on (MIT licence).
+    if (project.hasProperty('joml_version')) include(implementation("org.joml:joml:${project.joml_version}"))
+
     // End-to-end encryption: MLS (RFC 9420) from Bouncy Castle (MIT-style licence). Its MLS code needs only bcprov at run
     // time. Exact version: e2ee/MlsState reads the library's private fields, so an upgrade needs MlsGroupTest to pass.
     for (String bc : ['bcprov', 'bcmls']) {

@@ -25,8 +25,14 @@ public final class TestWorldBuilder {
             rules.get(GameRules.DO_DAYLIGHT_CYCLE).set(false, null);
             rules.get(GameRules.DO_WEATHER_CYCLE).set(false, null);
             rules.get(GameRules.DO_MOB_SPAWNING).set(false, null);
+            //? if >=1.19.3
             c.createIntegratedServerLoader().createAndStart(name, new LevelInfo(name, GameMode.SURVIVAL, false, Difficulty.NORMAL, false, rules, DataConfiguration.SAFE_MODE),
                     new GeneratorOptions(1, false, false), r -> r.getOrThrow(RegistryKeys.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).value().createDimensionsRegistryHolder(), c.currentScreen);
+            //? else
+            //- var registries = net.minecraft.util.registry.DynamicRegistryManager.createAndLoad().toImmutable();
+            //- c.createIntegratedServerLoader().createAndStart(name, new LevelInfo(name, GameMode.SURVIVAL, false, Difficulty.NORMAL, false, rules, DataPackSettings.SAFE_MODE),
+            //-         registries, registries.get(net.minecraft.util.registry.Registry.WORLD_PRESET_KEY).get(WorldPresets.FLAT).createGeneratorOptions(1, false, false));
+            //? end
         });
         ctx.waitFor("the world to open", c -> c.world != null && c.player != null && c.currentScreen == null, 1200);
         return new TestSingleplayerContext(ctx);

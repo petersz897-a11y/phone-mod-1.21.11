@@ -6,7 +6,9 @@ import com.mojang.brigadier.suggestion.Suggestion;
 import dev.craftphone.net.BackendClient;
 import dev.craftphone.os.PhoneOS;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+//? if >=1.19.3
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+//? end
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.network.ServerAddress;
@@ -67,7 +69,9 @@ final class PaperCheck {
     }
 
     void run() {
+        //? if >=1.19.3
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> chat.add(message.getString()));
+        //? end
         ctx.runOnClient(c -> {
             if (PhoneOS.get().backend().signedIn()) PhoneOS.get().backend().logout();
             PhoneOS.get().settings().backendUrl = relay;

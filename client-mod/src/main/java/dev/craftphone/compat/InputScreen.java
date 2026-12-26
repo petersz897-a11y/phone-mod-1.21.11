@@ -13,8 +13,16 @@ public abstract class InputScreen extends net.minecraft.client.gui.screen.Screen
 
     protected InputScreen(Text title) { super(title); }
 
-    //? if <1.20.2
+    //? if <1.20
+    //- public void render(DrawContext ctx, int mouseX, int mouseY, float delta) { super.render(ctx.getMatrices(), mouseX, mouseY, delta); }
+    //- public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) { renderBackground(ctx.getMatrices()); }
+    //? elif <1.20.2
     //- public void renderBackground(net.minecraft.client.gui.DrawContext ctx, int mouseX, int mouseY, float delta) { renderBackground(ctx); }
+    //? end
+    //? if <1.19.3
+    //- @Override public final void render(net.minecraft.client.util.math.MatrixStack m, int mouseX, int mouseY, float delta) { DrawContext ctx = DrawContext.of(m); renderBackground(ctx, mouseX, mouseY, delta); render(ctx, mouseX, mouseY, delta); }
+    //? elif <1.20
+    //- @Override public final void render(net.minecraft.client.util.math.MatrixStack m, int mouseX, int mouseY, float delta) { render(DrawContext.of(m), mouseX, mouseY, delta); }
     //? end
 
     public boolean mouseClicked(Click click, boolean doubled) { return super.mouseClicked(click.x(), click.y(), click.button()); }

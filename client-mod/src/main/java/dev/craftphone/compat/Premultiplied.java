@@ -28,7 +28,11 @@ import org.joml.Matrix4f;
 //- import net.minecraft.client.render.Tessellator;
 //- import net.minecraft.client.render.VertexFormat;
 //- import net.minecraft.client.render.VertexFormats;
+//? end
+//? if >=1.19.3 <1.21.5
 //- import org.joml.Matrix4f;
+//? elif <1.19.3
+//- import net.minecraft.util.math.Matrix4f;
 //? end
 
 /** Lays a picture with premultiplied alpha over the game at once; newer versions have a pipeline for it. */

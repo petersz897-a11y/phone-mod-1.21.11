@@ -10,7 +10,11 @@ import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.util.Identifier;
+//? if >=1.19.3
 import org.joml.Matrix4f;
+//? else
+//- import net.minecraft.util.math.Matrix4f;
+//? end
 
 /** DrawContext.drawTexture as it is in newer versions: see-through parts blend, and it takes a colour. */
 public final class Blit {

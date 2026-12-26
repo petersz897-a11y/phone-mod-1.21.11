@@ -169,3 +169,62 @@
 <1.20.3 | net.minecraft.client.gui.screen.multiplayer.ConnectScreen | net.minecraft.client.gui.screen.ConnectScreen
 <1.20.3 | net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen | net.minecraft.client.gui.screen.DirectConnectScreen
 <1.20.3 | createDimensionsRegistryHolder(), c.currentScreen); | createDimensionsRegistryHolder());
+<1.20 | import net.minecraft.client.gui.DrawContext; | import dev.craftphone.compat.DrawContext;
+<1.20 | import com.mojang.blaze3d.systems.VertexSorter; | // no vertex sorting yet
+<1.20 | VertexSorter oldType = RenderSystem.getVertexSorting(); | { }
+<1.20 | var oldType = RenderSystem.getVertexSorting(); | { }
+<1.20 | (oldProjection, oldType) | (oldProjection)
+<1.20 | , com.mojang.blaze3d.systems.VertexSorter.BY_Z) | )
+<1.20 | , VertexSorter.BY_DISTANCE) | )
+<1.20 | PlayerSkinDrawer.draw(ctx, get(id), x, y, size); | com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, get(id)); PlayerSkinDrawer.draw(ctx.getMatrices(), x, y, size);
+<1.19.4 | import net.minecraft.client.render.model.json.ModelTransformationMode; | import net.minecraft.client.render.model.json.ModelTransformation;
+<1.19.4 | ModelTransformationMode mode | ModelTransformation.Mode mode
+<1.19.4 | Lnet/minecraft/client/render/model/json/ModelTransformationMode; | Lnet/minecraft/client/render/model/json/ModelTransformation$Mode;
+<1.20 | new ServerInfo("Server A", "localhost:" + port, true), false) | new ServerInfo("Server A", "localhost:" + port, true))
+<1.20 | new ServerInfo("Dedicated", "localhost:" + dport, false), false) | new ServerInfo("Dedicated", "localhost:" + dport, false))
+<1.20 | new ServerInfo("Paper", ADDRESS, false), false) | new ServerInfo("Paper", ADDRESS, false))
+<1.19.4 | TextRenderer.TextLayerType.NORMAL | false
+<1.19.4 | TextRenderer.TextLayerType layer | boolean layer
+<1.19.4 | java.util.Set.of(), 0, 0) | 0, 0)
+<1.19.4 | java.util.Set.of(), 180, 0) | 180, 0)
+<1.19.3 | import net.minecraft.registry.Registries; | import net.minecraft.util.registry.Registry;
+<1.19.3 | import net.minecraft.registry.RegistryKeys; | import net.minecraft.util.registry.Registry;
+<1.19.3 | import net.minecraft.registry. | import net.minecraft.util.registry.
+<1.19.3 | RegistryKeys.ITEM | Registry.ITEM_KEY
+<1.19.3 | Registries.ITEM | Registry.ITEM
+<1.19.3 | import net.minecraft.util.Uuids; | import net.minecraft.util.dynamic.DynamicSerializableUuid;
+<1.19.3 | import net.minecraft.util.math.RotationAxis; | import net.minecraft.util.math.Vec3f;
+<1.19.3 | RotationAxis.POSITIVE_X.rotationDegrees( | Vec3f.POSITIVE_X.getDegreesQuaternion(
+<1.19.3 | RotationAxis.POSITIVE_Y.rotationDegrees( | Vec3f.POSITIVE_Y.getDegreesQuaternion(
+<1.19.3 | RotationAxis.POSITIVE_Z.rotationDegrees( | Vec3f.POSITIVE_Z.getDegreesQuaternion(
+<1.19.3 | ColorProgram | ColorShader
+<1.19.3 | drawWithGlobalProgram | drawWithShader
+<1.19.3 | mc.getCurrentFps() | dev.craftphone.mixin.old.FpsAccessor.craftphone$fps()
+<1.19.3 | MinecraftClient.getInstance().getCurrentFps() | dev.craftphone.mixin.old.FpsAccessor.craftphone$fps()
+<1.19.3 | AbstractSignEditScreen | SignEditScreen
+<1.19.3 | SoundEvents.BLOCK_NOTE_BLOCK_HAT).value() | SoundEvents.BLOCK_NOTE_BLOCK_HAT)
+<1.19.3 | ButtonWidget.builder(Text.translatable("craftphone.menu.open") | new ButtonWidget(6, 6, 64, 20, Text.translatable("craftphone.menu.open")
+<1.19.3 | }).dimensions(6, 6, 64, 20).build()); | }));
+<1.19.3 | try (Memory memory = new Memory(len)) { | { Memory memory = new Memory(len);
+<1.19.3 | matrices.multiplyPositionMatrix(new Matrix4f(RenderSystem.getModelViewMatrix()).invert()) | matrices.multiplyPositionMatrix(dev.craftphone.compat.Joml.mc(dev.craftphone.compat.Joml.of(RenderSystem.getModelViewMatrix()).invert()))
+<1.19.3 | mul(RenderSystem.getModelViewMatrix()) | mul(dev.craftphone.compat.Joml.of(RenderSystem.getModelViewMatrix()))
+<1.19.3 | LiveScreen.recordQuad(m.peek().getPositionMatrix() | LiveScreen.recordQuad(dev.craftphone.compat.Joml.of(m.peek().getPositionMatrix())
+<1.19.3 | locate(m.peek().getPositionMatrix()) | locate(dev.craftphone.compat.Joml.of(m.peek().getPositionMatrix()))
+<1.19.3 | new Matrix4f(m.peek().getPositionMatrix()) | dev.craftphone.compat.Joml.of(m.peek().getPositionMatrix())
+<1.19.3 | var m = stack.peek().getPositionMatrix(); | var m = dev.craftphone.compat.Joml.of(stack.peek().getPositionMatrix());
+<1.19.3 | Matrix4f oldProjection = | var oldProjection =
+<1.19.3 | setProjectionMatrix(new Matrix4f().setOrtho(0, W, H, 0, 1000, 21000)) | setProjectionMatrix(dev.craftphone.compat.Joml.mc(new Matrix4f().setOrtho(0, W, H, 0, 1000, 21000)))
+<1.19.3 | setProjectionMatrix(crop(regionX, regionY, rw, rh).mul(handProjection())) | setProjectionMatrix(dev.craftphone.compat.Joml.mc(crop(regionX, regionY, rw, rh).mul(handProjection())))
+<1.19.3 | ChatHud;render(Lnet/minecraft/client/util/math/MatrixStack;III)V | ChatHud;render(Lnet/minecraft/client/util/math/MatrixStack;I)V
+<1.19.3 | MatrixStack m, int tick, int mx, int my, Operation | MatrixStack m, int tick, Operation
+<1.19.3 | original.call(hud, c.getMatrices(), tick, mx, my) | original.call(hud, c.getMatrices(), tick)
+<1.19.3 | import net.minecraft.resource.DataConfiguration; | import net.minecraft.resource.DataPackSettings;
+<1.19.3 | c.options.getSoundVolumeOption( | new dev.craftphone.gametest.compat.SoundVolume(c.options, 
+<1.19.3 | SoundEvents.BLOCK_NOTE_BLOCK_PLING.value() | SoundEvents.BLOCK_NOTE_BLOCK_PLING
+<1.19.3 | c.getCurrentFps() | dev.craftphone.mixin.old.FpsAccessor.craftphone$fps()
+<1.19.3 | c.player.networkHandler.sendChatCommand( | c.player.sendCommand(
+<1.19.1 | import net.minecraft.client.gui.PlayerSkinDrawer; | import dev.craftphone.compat.Blit;
+<1.19.1 | PlayerSkinDrawer.draw(ctx.getMatrices(), x, y, size); | Blit.draw(ctx, get(id), x, y, 8, 8, size, size, 8, 8, 64, 64); Blit.draw(ctx, get(id), x, y, 40, 8, size, size, 8, 8, 64, 64);
+<1.19.1 | EditBoxWidget | TextFieldWidget
+<1.19.1 | s.getUuidOrNull() | s.getProfile().getId()
+<1.19.1 | ? ours : id), false); | ? ours : id));
