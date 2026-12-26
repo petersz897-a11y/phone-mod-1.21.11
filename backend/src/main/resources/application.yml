@@ -6,7 +6,8 @@ server:
 spring:
   application.name: craftphone-backend
   datasource:
-    url: ${CRAFTPHONE_DB_URL:jdbc:h2:file:./data/craftphone;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
+    # WRITE_DELAY=0: a message is on disk before it is confirmed. H2 would otherwise lose the last half second in a crash.
+    url: ${CRAFTPHONE_DB_URL:jdbc:h2:file:./data/craftphone;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;WRITE_DELAY=0}
     username: ${CRAFTPHONE_DB_USER:sa}
     password: ${CRAFTPHONE_DB_PASSWORD:}
   flyway:

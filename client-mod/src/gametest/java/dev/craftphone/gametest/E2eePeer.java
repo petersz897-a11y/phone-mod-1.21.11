@@ -3,7 +3,7 @@ package dev.craftphone.gametest;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
 import dev.craftphone.e2ee.E2ee;
-import dev.craftphone.net.BackendClient.ApiException;
+import dev.craftphone.net.ApiException;
 import dev.craftphone.net.CredentialStore;
 
 import java.net.URI;

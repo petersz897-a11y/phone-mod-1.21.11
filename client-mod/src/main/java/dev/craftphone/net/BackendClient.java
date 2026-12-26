@@ -38,13 +38,6 @@ import java.util.function.Function;
 public final class BackendClient {
     public enum State { SIGNED_OUT, CONNECTING, ONLINE, OFFLINE }
 
-    /** Error returned by the server or by the network, in the shape of the API's error envelope. */
-    public static final class ApiException extends RuntimeException {
-        public final int status;
-        public final String code;
-        public ApiException(int status, String code, String message) { super(message); this.status = status; this.code = code; }
-    }
-
     public static final class Account {
         public String refreshToken; // legacy only: read for migration, always written as null
         public JsonObject user;
@@ -79,7 +72,7 @@ public final class BackendClient {
 
     private TokenVault vault() {
         // One saved session per game folder and server, like account.json was.
-        if (vault == null) vault = new TokenVault(CredentialStore.forThisSystem(),
+        if (vault == null) vault = new TokenVault(SystemCredentialStore.get(),
                 () -> "CraftPhone/" + base() + "/" + Integer.toHexString(os.dir().toAbsolutePath().normalize().toString().hashCode()));
         return vault;
     }
@@ -195,7 +188,7 @@ public final class BackendClient {
         // With the creation time, because a new server database gives the same ids to other accounts.
         String who = e2eeUser + "-" + (user.has("createdAt") ? user.get("createdAt").getAsLong() : 0), server = Integer.toHexString(base().hashCode());
         String game = Integer.toHexString(os.dir().toAbsolutePath().normalize().toString().hashCode());
-        e2ee = new E2ee(e2eeUser, os.dir().resolve("e2ee").resolve(server + "-" + who), CredentialStore.forThisSystem(), "CraftPhone-E2EE/" + base() + "/" + who + "/" + game,
+        e2ee = new E2ee(e2eeUser, os.dir().resolve("e2ee").resolve(server + "-" + who), SystemCredentialStore.get(), "CraftPhone-E2EE/" + base() + "/" + who + "/" + game,
                 (method, path, body) -> {
                     try { return request(method, path, body).get(30, TimeUnit.SECONDS); }
                     catch (ExecutionException e) { throw unwrap(e) instanceof RuntimeException r ? r : e; }

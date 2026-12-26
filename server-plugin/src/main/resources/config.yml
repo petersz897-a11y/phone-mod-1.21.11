@@ -1,0 +1,18 @@
+# CraftPhone for Minecraft servers. Restart the server after a change.
+
+relay:
+  # The relay's public address. It must start with https:// (http:// only works for a relay on this same machine).
+  url: https://relay.example.com
+  # This server's name and secret, exactly as in craftphone.peers in the relay's application.yml.
+  # The secret is a password: don't share this file. Use another name and secret for every Minecraft server.
+  name: YourServerName
+  secret: CHANGE_ME
+
+limits:
+  # What one player may send.
+  messages-per-minute: 10
+  max-length: 256
+  # What one phone may send to this server.
+  incoming-per-minute: 20
+  # How long to keep trying when the relay or the other person's encryption is not available.
+  keep-trying-hours: 72

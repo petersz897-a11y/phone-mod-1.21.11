@@ -7,7 +7,7 @@ import dev.craftphone.e2ee.DeviceData.Chat;
 import dev.craftphone.e2ee.DeviceData.Pin;
 import dev.craftphone.e2ee.DeviceData.State;
 import dev.craftphone.e2ee.DeviceData.Text;
-import dev.craftphone.net.BackendClient.ApiException;
+import dev.craftphone.net.ApiException;
 import dev.craftphone.net.CredentialStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
