@@ -57,6 +57,9 @@ public final class FrameGrabber {
 
     public static void onFrameRendered(MinecraftClient mc) {
         frames++;
+        //? if <1.21.5
+        //- dev.craftphone.compat.GlDevice.getDevice().poll();
+        //? end
         reclaim();
         Recorder r = Recorder.active();
         if (r == null) { freeWhenIdle(); return; }

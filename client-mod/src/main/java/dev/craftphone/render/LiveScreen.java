@@ -270,7 +270,7 @@ public final class LiveScreen {
             //- RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorAttachment(), 0xFF000000);
             //- RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, W, H, 0, 1000, 21000), com.mojang.blaze3d.systems.ProjectionType.ORTHOGRAPHIC); // as GameRenderer does for the window
             //- RenderSystem.getModelViewStack().translation(0, 0, -11000);
-            //- dev.craftphone.compat.DrawTarget.current = target;
+            //- dev.craftphone.compat.DrawTarget.set(target);
             //- DrawContext ctx = new DrawContext(c, immediate);
             //? end
             display.render(ctx, new Rect(0, 0, W, H), mx, my, v);
@@ -294,7 +294,7 @@ public final class LiveScreen {
         } finally {
             rendering = false;
             //? if <1.21.6
-            //- dev.craftphone.compat.DrawTarget.current = null;
+            //- dev.craftphone.compat.DrawTarget.set(null);
             //- RenderSystem.disableScissor();
             //- RenderSystem.getModelViewStack().popMatrix();
             //- RenderSystem.setProjectionMatrix(oldProjection, oldType);

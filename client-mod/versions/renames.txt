@@ -60,3 +60,30 @@
 <1.21.6 | c.world.disconnect(Text.literal("test")) | c.world.disconnect()
 <1.21.6 | p.kill(p.getWorld()); | p.kill((net.minecraft.server.world.ServerWorld) p.getWorld());
 <1.21.6 | float s = c.getWindow().getScaleFactor(); | float s = (float) c.getWindow().getScaleFactor();
+<1.21.5 | import net.minecraft.client.gl.RenderPipelines; | //
+<1.21.5 | import com.mojang.blaze3d.systems.CommandEncoder; | import dev.craftphone.compat.GlDevice;
+<1.21.5 | CommandEncoder enc = | GlDevice enc =
+<1.21.5 | import com.mojang.blaze3d.systems.GpuDevice; | import dev.craftphone.compat.GlDevice;
+<1.21.5 | GpuDevice device = | GlDevice device =
+<1.21.5 | com.mojang.blaze3d.textures. | dev.craftphone.compat.
+<1.21.5 | com.mojang.blaze3d.buffers. | dev.craftphone.compat.
+<1.21.5 | RenderSystem.getDevice() | dev.craftphone.compat.GlDevice.getDevice()
+<1.21.5 | mc.getFramebuffer().getColorAttachment() | dev.craftphone.compat.GlDevice.color(mc.getFramebuffer())
+<1.21.5 | LiveScreen.target().getColorAttachment() | dev.craftphone.compat.GlDevice.color(LiveScreen.target())
+<1.21.5 | target.getColorAttachment(), 0, target.getDepthAttachment(), 1 | target.getColorAttachment(), 0, null, 1
+<1.21.5 | target.getColorAttachment() | dev.craftphone.compat.GlDevice.color(target)
+<1.21.5 |  fb.getColorAttachment(); |  dev.craftphone.compat.GlDevice.color(fb);
+<1.21.5 | extends AbstractTexture { | extends dev.craftphone.compat.GlTexture {
+<1.21.5 | super(id::toString, img); setFilter(true, false); | super(img); dev.craftphone.compat.GlDevice.smooth(this, false);
+<1.21.5 |  setFilter(true, false); |  dev.craftphone.compat.GlDevice.smooth(this, false);
+<1.21.5 |  setFilter(true, true); |  dev.craftphone.compat.GlDevice.smooth(this, true);
+<1.21.5 | new SimpleFramebuffer("CraftPhone phone layer",  | new SimpleFramebuffer(
+<1.21.5 | new SimpleFramebuffer("CraftPhone live screen",  | new SimpleFramebuffer(
+<1.21.5 | new NativeImageBackedTexture(tid::toString, img) | new NativeImageBackedTexture(img)
+<1.21.5 | matrices.peek().loadIdentity(); | matrices.loadIdentity();
+<1.21.5 | c.mouse.getScaledX(c.getWindow()) | c.mouse.getX() * c.getWindow().getScaledWidth() / c.getWindow().getWidth()
+<1.21.5 | c.mouse.getScaledY(c.getWindow()) | c.mouse.getY() * c.getWindow().getScaledHeight() / c.getWindow().getHeight()
+<1.21.5 | texture.getImage().imageId() | ((dev.craftphone.mixin.old.NativeImageAccessor) (Object) texture.getImage()).craftphone$pointer()
+<1.21.5 | getInventory().getSelectedSlot() | getInventory().selectedSlot
+<1.21.5 | getPlayerList().get(0).getGameMode() | getPlayerList().get(0).interactionManager.getGameMode()
+<1.21.5 | ScreenshotRecorder.takeScreenshot(LiveScreen.target(), img::set) | img.set(ScreenshotRecorder.takeScreenshot(LiveScreen.target()))

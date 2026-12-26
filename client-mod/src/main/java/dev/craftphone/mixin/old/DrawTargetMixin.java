@@ -14,6 +14,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class DrawTargetMixin {
     @Inject(method = "getFramebuffer", at = @At("HEAD"), cancellable = true)
     private void craftphone$target(CallbackInfoReturnable<Framebuffer> cir) {
-        if (DrawTarget.current != null) cir.setReturnValue(DrawTarget.current);
+        if (DrawTarget.get() != null) cir.setReturnValue(DrawTarget.get());
     }
 }

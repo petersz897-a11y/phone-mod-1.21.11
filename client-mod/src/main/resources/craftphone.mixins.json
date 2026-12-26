@@ -22,7 +22,9 @@
     "old.DrawTargetMixin",
     "old.InGameHudMixin",
     "old.KeyBindingMixin",
+    "old.NativeImageAccessor",
     "old.ScreenMixin",
+    "old.TextureManagerMixin",
     "TextRendererAccessor"
   ],
   "injectors": { "defaultRequire": 1 }

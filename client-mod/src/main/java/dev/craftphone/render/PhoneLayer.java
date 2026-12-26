@@ -113,7 +113,7 @@ public final class PhoneLayer {
             RenderSystem.outputDepthTextureOverride = target.getDepthAttachmentView();
             //? else
             //- RenderSystem.setProjectionMatrix(crop(regionX, regionY, rw, rh).mul(handProjection()), ProjectionType.PERSPECTIVE);
-            //- dev.craftphone.compat.DrawTarget.current = target;
+            //- dev.craftphone.compat.DrawTarget.set(target);
             //? end
             HeldPhoneRenderer.drawOwnPhone(m, queue, light, true);
             //? if >=1.21.9
@@ -129,7 +129,7 @@ public final class PhoneLayer {
             RenderSystem.outputColorTextureOverride = null;
             RenderSystem.outputDepthTextureOverride = null;
             //? else
-            //- dev.craftphone.compat.DrawTarget.current = null;
+            //- dev.craftphone.compat.DrawTarget.set(null);
             //? end
             RenderSystem.setProjectionMatrix(oldProjection, oldType);
         }
