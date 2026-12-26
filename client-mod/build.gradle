@@ -6,7 +6,10 @@ group = project.maven_group
 base { archivesName = project.archives_base_name }
 
 if (project.hasProperty('mc')) apply from: 'versions/port.gradle' // another Minecraft version than the one in gradle.properties
-else sourceSets.main.java.exclude 'dev/craftphone/compat/**', 'dev/craftphone/mixin/old/**' // stand-ins for classes that older versions don't have
+else { // stand-ins for classes that older versions don't have
+    sourceSets.main.java.exclude 'dev/craftphone/compat/**', 'dev/craftphone/mixin/old/**'
+    processResources { filesMatching('craftphone.mixins.json') { filter { String line -> line.contains('"old.') ? '' : line } } }
+}
 
 version = "${project.mod_version}+${project.minecraft_version}"
 
@@ -22,6 +25,13 @@ fabricApi {
         enableClientGameTests = fabricGametest
         eula = true
     }
+}
+if (!project.hasProperty('mc')) sourceSets.gametest.java.exclude 'dev/craftphone/gametest/compat/**'
+if (!fabricGametest) loom.runs.register('clientGameTest') {
+    client()
+    source sourceSets.gametest
+    runDir 'build/run/clientGameTest'
+    property 'fabric.client.gametest'
 }
 
 repositories {

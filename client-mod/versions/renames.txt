@@ -90,3 +90,5 @@
 <1.21.4 | PacketCodecs.BOOLEAN | PacketCodecs.BOOL
 <1.21.4 | c.getSkinProvider().fetchSkinTextures(r.profile()) | c.getSkinProvider().fetchSkinTextures(r.profile()).thenApply(Optional::of)
 <1.21.4 | public void setFilter(net.minecraft.util.TriState blur, boolean mipmap) | public void setFilter(boolean blur, boolean mipmap)
+<1.21.4 | net.fabricmc.fabric.api.client.gametest.v1.context. | dev.craftphone.gametest.compat.
+<1.21.4 | net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest | dev.craftphone.gametest.compat.FabricClientGameTest

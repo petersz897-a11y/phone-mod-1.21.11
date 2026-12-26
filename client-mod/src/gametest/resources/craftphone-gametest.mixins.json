@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.craftphone.gametest.compat.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["InputUtilMixin", "KeyboardAccessor", "MinecraftClientMixin", "MouseAccessor", "WindowAccessor", "WindowMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
