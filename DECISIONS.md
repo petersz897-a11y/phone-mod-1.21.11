@@ -32,3 +32,6 @@
 | 2026-12-25 | Online apps: the PC's own Edge or Chrome, run invisibly and drawn in the phone. JCEF only as fallback | It brings H.264 and AAC, the browser's real sandbox and its updates; JCEF has none of them. Nothing is bundled or downloaded. |
 | 2026-12-25 | The connection to that browser is a private pipe, not a network port | Any program on the PC could control a browser that listens on a port. The browser also ends by itself when the game does. |
 | 2026-12-25 | The page says honestly what it is (`navigator.webdriver` stays visible) | Hiding it would be a way around the sites' bot checks. The price: some sites may show a puzzle or refuse a sign-in. |
+| 2026-12-26 | One source for every Minecraft version: written for 1.21.11, with `versions/renames.txt` and `//? if` blocks for the others | Fixes reach all versions at once; a branch per version would drift apart. |
+| 2026-12-26 | For 26.1 and newer the source is first translated to Minecraft's own names (`mojangSource`) | These versions come without the old names (Yarn), so the 1.21.11 source can't be built against them directly. |
+| 2026-12-26 | Gradle 9.9.4 for all versions; Loom 1.20.2 for 26.x, 1.16.1 for the rest | The older Loom can't read 26.4's libraries; the older versions stay on the one they were tested with. |

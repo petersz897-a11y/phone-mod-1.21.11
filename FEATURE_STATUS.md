@@ -1,6 +1,6 @@
-# Feature status (0.7.2, 2026-12-26)
+# Feature status (0.7.3, 2026-12-26)
 
-All of this is in the file for every Minecraft version from 1.19 to 1.21.11; how each one was tested is in [TESTING.md](TESTING.md).
+All of this is in the file for every Minecraft version from 1.19 to 26.4.1; how each one was tested is in [TESTING.md](TESTING.md).
 
 Labels: **Tested** = complete and tested; **Implemented** = built, not fully tested; **Partial**; **Blocked** (external requirement); **Planned**; **Unsupported**.
 
@@ -12,7 +12,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Open with M (rebindable; was P, which is vanilla's Social Interactions key), ESC back/close, no input leaks to the game while typing | Tested | game test |
 | Lock screen: clock, date, notification previews, unlock animation | Tested | game test |
 | PIN lock (PBKDF2, never stored in plain text), wrong-PIN delay after 5 tries | Tested (lockout delay not tested) | game test |
-| Sleep timeout auto-lock | Implemented | |
+| Sleep timeout auto-lock, not while a video plays | Tested | game test |
 | Home: clock widget, search, paged grid, dock, unread badges | Tested (render) | game test screenshots |
 | Drag-and-drop icons, folders, dock, clock widget; list of all apps | Tested | game test with a real mouse, 15 window sizes |
 | App switcher (recents, close, close all) | Tested | game test |

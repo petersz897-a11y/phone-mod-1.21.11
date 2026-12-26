@@ -272,7 +272,9 @@ final class OnlineCheck {
         if (state == null || !state.contains("playing")) { log.accept("VIDEO " + what + ": " + state + ", page text: " + b.eval("document.body.innerText.slice(0,200)")); return; }
         int seq = ctx.computeOnClient(c -> engine().frameSeq());
         long t0 = System.nanoTime();
+        int sleep = ctx.computeOnClient(c -> { int was = PhoneOS.get().settings().sleepTimeoutSec; PhoneOS.get().settings().sleepTimeoutSec = 2; return was; });
         ctx.waitTicks(5 * TICKS);
+        check.accept(ctx.computeOnClient(c -> { PhoneOS.get().settings().sleepTimeoutSec = sleep; return !PhoneOS.get().locked(); }), what + ": the phone does not lock itself while something plays");
         double s = (System.nanoTime() - t0) / 1e9;
         int pictures = ctx.computeOnClient(c -> engine().frameSeq()) - seq, fps = ctx.computeOnClient(c -> c.getCurrentFps());
         String q = b.eval("(()=>{const v=window.cpV,q=v.getVideoPlaybackQuality();return {seconds:v.currentTime-window.cpT,frames:q.totalVideoFrames-window.cpF,dropped:q.droppedVideoFrames-window.cpD,w:v.videoWidth,h:v.videoHeight,shownW:Math.round(v.clientWidth*devicePixelRatio),muted:v.muted,paused:v.paused}})()");

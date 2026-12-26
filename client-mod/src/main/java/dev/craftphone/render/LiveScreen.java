@@ -260,7 +260,13 @@ public final class LiveScreen {
         //- RenderSystem.getModelViewStack().pushMatrix();
         //? end
         try {
-            //? if >=1.21.11
+            //? if >=26.2
+            //- state.reset();
+            //- GuiGraphics ctx = new GuiGraphics(c, state, mx, my) { // it clips to this size: the phone's, not the window's
+            //-     @Override public int guiWidth() { return W; }
+            //-     @Override public int guiHeight() { return H; }
+            //- };
+            //? elif >=1.21.11
             state.clear();
             DrawContext ctx = new DrawContext(c, state, mx, my);
             //? elif >=1.21.6

@@ -17,6 +17,7 @@ ext.sourceStamp = { // changes with any Java file: tells whether the translated 
 if (project.hasProperty('mc')) apply from: 'versions/port.gradle' // another Minecraft version than the one in gradle.properties
 else { // stand-ins for classes that older versions don't have
     sourceSets.main.java.exclude 'dev/craftphone/compat/**', 'dev/craftphone/mixin/old/**'
+    sourceSets.test.java.exclude 'dev/craftphone/compat/**'
     processResources { filesMatching('craftphone.mixins.json') { filter { String line -> line.contains('"old.') ? '' : line } } }
 }
 
@@ -197,7 +198,17 @@ if (!project.hasProperty('mc')) {
     }
     tasks.register('mojangSource') {
         dependsOn translations
-        doLast { file('build/mojang/stamp').text = sourceStamp() }
+        doLast {
+            // Files for 26.x alone are written in those names already; translating them would only garble classes 1.21.11 doesn't have.
+            ['main', 'gametest', 'test'].each { set ->
+                fileTree("src/${set}/java").findAll { it.name.endsWith('.java') && it.withReader('UTF-8') { r -> r.readLine() }?.startsWith('//? file >=26') }.each {
+                    file("build/mojang/${set}/${file("src/${set}/java").relativePath(it)}").text = it.getText('UTF-8')
+                }
+            }
+            // The translator adds "import Name;" for a class of the test's own package, which doesn't compile.
+            fileTree('build/mojang/test').each { it.setText(it.getText('UTF-8').replaceAll(/(?m)^import [A-Z]\w*;$/, ''), 'UTF-8') }
+            file('build/mojang/stamp').text = sourceStamp()
+        }
     }
 }
 

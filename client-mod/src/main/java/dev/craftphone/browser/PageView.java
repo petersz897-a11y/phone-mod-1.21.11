@@ -5,6 +5,7 @@ import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.textures.TextureFormat;
 import dev.craftphone.CraftPhoneClient;
+import dev.craftphone.os.PhoneOS;
 import dev.craftphone.render.LiveScreen;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.Ui;
@@ -30,6 +31,7 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
     private static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/browser_page");
     private static PageTexture texture;
     private static int uploadedSeq = -1;
+    private static final Motion MOTION = new Motion();
 
     private final BrowserEngine engine = BrowserEngine.get();
     private Rect rect = new Rect(0, 0, 1, 1);
@@ -83,6 +85,7 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
                 //- RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.gpu(), pixels, NativeImage.Format.RGBA, 0, 0, 0, w, h);
                 //? end
                 texture.tab = t.id;
+                if (MOTION.picture(System.currentTimeMillis())) PhoneOS.get().touch(); // watching counts as use: the phone must not lock during a video
                 LiveScreen.markDirty();
             }
         }

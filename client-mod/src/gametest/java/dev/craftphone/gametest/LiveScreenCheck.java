@@ -76,9 +76,11 @@ final class LiveScreenCheck {
         return total == 0 ? 0 : changed / (double) total;
     }
 
-    private static int distinctColours(NativeImage a) {
+    private static int distinctColours(NativeImage a) { return distinctColours(a, 0); }
+
+    private static int distinctColours(NativeImage a, int fromY) {
         java.util.Set<Integer> set = new java.util.HashSet<>();
-        for (int y = 0; y < a.getHeight(); y += 3) for (int x = 0; x < a.getWidth(); x += 3) set.add(a.getColorArgb(x, y) & 0xFFF0F0F0);
+        for (int y = fromY; y < a.getHeight(); y += 3) for (int x = 0; x < a.getWidth(); x += 3) set.add(a.getColorArgb(x, y) & 0xFFF0F0F0);
         return set.size();
     }
 
@@ -102,6 +104,7 @@ final class LiveScreenCheck {
         check.accept(texW == 576 && texH == 1216, "default resolution High 576x1216 (" + texW + "x" + texH + ")");
         ctx.takeScreenshot("craftphone-30-live-home-held");
         NativeImage home = texture("craftphone-30-texture-home");
+        check.accept(home != null && distinctColours(home, home.getHeight() * 7 / 8) > 12, "the dock at the bottom of the live screen is drawn");
         check.accept(home != null && distinctColours(home) > 12, "texture read back: home screen has real content (" + (home == null ? 0 : distinctColours(home)) + " colours)");
         //? if <1.21.2
         //- check.accept(ctx.computeOnClient(c -> {

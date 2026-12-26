@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3 - 2026-12-26
+**New**
+- Also for Minecraft 26.1 up to 26.4.1. These need Java 25, as Minecraft itself does from 26.1 on.
+
+**Fixed**
+- The phone no longer locks itself after a minute while a video or a video call is playing on it.
+
 ## 0.7.2 - 2026-12-26
 **New**
 - Also for older Minecraft versions, 1.21.10 down to 1.19, from the same source (`-Pmc=<version>`, see `client-mod/versions`). A version gets its release when it has passed its tests in the game.

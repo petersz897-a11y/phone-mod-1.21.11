@@ -2,6 +2,7 @@ package dev.craftphone.video;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
+import dev.craftphone.os.PhoneOS;
 import dev.craftphone.ui.Rect;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -62,6 +63,7 @@ public final class VideoTexture {
             //- dev.craftphone.compat.GlDevice.smooth(texture, false); // the upload switched it to hard pixels
             //? end
             feed.recycle(f);
+            PhoneOS.get().touch(); // watching counts as use: the phone must not lock during a video call
         }
         return texture != null;
     }

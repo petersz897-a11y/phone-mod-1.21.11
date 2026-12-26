@@ -4,7 +4,7 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
-    // Minecraft 26.2 on keeps its LWJGL builds where only the newer Loom looks.
-    if (settings.startParameter.projectProperties.mc?.startsWith('26.')) resolutionStrategy.eachPlugin { if (requested.id.id.endsWith('fabric-loom')) useVersion('1.16.3') }
+    // Minecraft 26.2 on keeps its LWJGL builds where only a newer Loom looks, and 26.4 names them in a way older ones can't read.
+    if (settings.startParameter.projectProperties.mc?.startsWith('26.')) resolutionStrategy.eachPlugin { if (requested.id.id.endsWith('fabric-loom')) useVersion('1.20.2') }
 }
 rootProject.name = 'craftphone-client'
