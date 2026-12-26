@@ -1,5 +1,21 @@
 # Testing
 
+## 0.7.0 (2026-12-26): messages with Minecraft servers
+
+| Suite | Command | Result |
+|---|---|---|
+| Relay (backend) tests | `cd backend; .\gradlew.bat test` | 58 run, 0 failed |
+| Server plugin: the packaged jar, the real relay program and the mod's own encryption, without a Minecraft server | `cd backend; .\gradlew.bat bootJar; cd ..\server-plugin; .\gradlew.bat test` | 8 run, 0 failed |
+| Mod unit tests | `cd client-mod; .\gradlew.bat test` | 231 run, 0 failed, 4 skipped |
+| Full game test with two clients, a chat with a server account and the search for readable texts | `./e2ee-test.sh <empty dir> -PskipVideo` | passed: 503 checks in the first client |
+| Two clients, relay killed during a call | `./restart-test.sh <empty dir> -PskipVideo -PgametestOnly=live` | passed: 155 checks in the first client |
+| The packaged mod jar, loaded as a normal launcher does | `.\gradlew.bat prodClientGameTest` | passed: 332 checks |
+
+Not run again for 0.7.0: video calls, online apps, Simple Voice Chat. Never run: the plugin on a real Paper server; the steps for that are
+the test plan in `deployment/relay/README.md`. Don't rebuild the backend while a test runs from its jar.
+
+## 0.6.0
+
 All commands run from `client-mod` or `backend` on Windows. Scripts ending in `.sh` need Git Bash.
 
 | Suite | Command | Result (2026-12-26, version 0.6.0) |
