@@ -79,6 +79,10 @@ public final class BrowserFullScreen extends Screen {
     }
 
     @Override public boolean charTyped(CharInput input) { return page.hasFocus() && page.charTyped(input); }
+    //? if >=26.3
+    //- @Override public void added() { super.added(); net.minecraft.client.Minecraft.getInstance().onTextInputFocusChange(this, true); } // else no letters arrive
+    //- @Override public void removed() { super.removed(); net.minecraft.client.Minecraft.getInstance().onTextInputFocusChange(this, false); }
+    //? end
 
     @Override public void close() {
         page.blur();

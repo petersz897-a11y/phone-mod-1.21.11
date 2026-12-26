@@ -31,7 +31,7 @@ def holds = { String condition ->
     }
 }
 def ownNames = holds('>=26.1')
-def renames = file('versions/renames.txt').readLines('UTF-8').findAll { it && !it.startsWith('#') }.collect { it.split(/ \| /) }
+def renames = file('versions/renames.txt').readLines('UTF-8').findAll { it && !it.startsWith('#') }.collect { it.split(/ \|(?: |$)/, -1) }
         .findAll { holds(it[0]) }.collect { [it[1].trim(), it[2].trim()] }
 
 /** The source for this version, or null when the file doesn't exist there. Line numbers stay the same. */

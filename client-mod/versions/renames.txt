@@ -304,3 +304,41 @@
 >=26.2 | context.TestServerConnection conn | context.TestDedicatedServerConnection conn
 >=26.2 | publishServer(GameType.SURVIVAL, | publishServer(net.minecraft.server.MinecraftServer.MultiplayerScope.LAN, GameType.SURVIVAL,
 >=26.2 | method = "renderArmWithItem" | method = "submitArmWithItem"
+# 26.3: SDL instead of GLFW, and Blaze3D's device API in a library of its own.
+>=26.3 | org.lwjgl.glfw.GLFW | dev.craftphone.compat.GLFW
+>=26.3 | com.mojang.blaze3d.buffers. | com.mojang.renderpearl.api.buffers.
+>=26.3 | com.mojang.blaze3d.textures. | com.mojang.renderpearl.api.textures.
+>=26.3 | com.mojang.blaze3d.GpuFormat | com.mojang.renderpearl.api.GpuFormat
+>=26.3 | com.mojang.blaze3d.systems.CommandEncoder | com.mojang.renderpearl.api.commands.CommandEncoder
+>=26.3 | com.mojang.blaze3d.systems.RenderPass | com.mojang.renderpearl.api.commands.RenderPass
+>=26.3 | com.mojang.blaze3d.systems.GpuDevice | com.mojang.renderpearl.api.device.GpuDevice
+>=26.3 | com.mojang.blaze3d.pipeline.RenderPipeline | com.mojang.renderpearl.api.pipeline.RenderPipeline
+>=26.3 | InputConstants.Type.KEYSYM | InputConstants.Type.KEYBOARD
+>=26.3 | case KEYSYM -> | case KEYBOARD ->
+>=26.3 | InputConstants.isKeyDown(client.getWindow(), | InputConstants.isKeyDown(
+>=26.3 | InputConstants.isKeyDown(c.getWindow(), | InputConstants.isKeyDown(
+>=26.3 | nw, nh, true, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM) | nw, nh, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, com.mojang.renderpearl.api.GpuFormat.D32_FLOAT)
+>=26.3 | W * k, H * k, false, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM) | W * k, H * k, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, null)
+>=26.3 | engine.key(t, input.key(), input.scancode(), input.modifiers()) | engine.key(t, GLFW.toGlfwKey(input.key()), 0, GLFW.toGlfwMods(input.modifiers()))
+>=26.3 | engine.key(t, GLFW.GLFW_KEY_DELETE, 0, 0) | engine.key(t, GLFW.toGlfwKey(GLFW.GLFW_KEY_DELETE), 0, 0)
+>=26.3 | page.press(click.x(), click.y(), click.button(), | page.press(click.x(), click.y(), GLFW.toGlfwButton(click.button()),
+>=26.3 | ui.rightClick = button == 1; | ui.rightClick = button == 3;
+>=26.3 | .mulPose(Axis. | .rotate(Axis.
+>=26.3 | Util.getPlatform().openPath( | com.mojang.blaze3d.Blaze3D.openPath(
+>=26.3 | Util.getPlatform().openFile(BrowserEngine.downloadsDir().toFile()) | com.mojang.blaze3d.Blaze3D.openPath(BrowserEngine.downloadsDir())
+>=26.3 | RenderSystem.outputColorTextureOverride = target.getColorTextureView(); | // the render pass below names the texture
+>=26.3 | RenderSystem.outputDepthTextureOverride = target.getDepthTextureView(); |
+>=26.3 | RenderSystem.outputColorTextureOverride = null; |
+>=26.3 | RenderSystem.outputDepthTextureOverride = null; |
+>=26.3 | ItemInHandRenderer | FirstPersonHandsAndItemsRenderer
+>=26.3 | InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), | InputConstants.isKeyDown(
+>=26.3 | dev.craftphone.compat.GLFW.glfwGetVideoMode(dev.craftphone.compat.GLFW.glfwGetPrimaryMonitor()) | window.getActiveVideoMode()
+>=26.3 | mode == null ? 0 : mode.height() | mode == null ? 0 : mode.getHeight()
+>=26.3 | GLFW.glfwGetVideoMode(GLFW.glfwGetPrimaryMonitor()).height() | c.getWindow().getActiveVideoMode().getHeight()
+>=26.3 | input.KeyEvent(key, 0, GLFW.GLFW_MOD_CONTROL) | input.KeyEvent(key, org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyFromScancode(key, (short) 0, false), GLFW.GLFW_MOD_CONTROL)
+>=26.3 | Lcom/mojang/blaze3d/systems/GpuSurface;blitFromTexture(Lcom/mojang/blaze3d/systems/CommandEncoder;Lcom/mojang/blaze3d/textures/GpuTextureView;)V | Lcom/mojang/renderpearl/api/device/GpuSurface;blitFromTexture(Lcom/mojang/renderpearl/api/commands/CommandEncoder;Lcom/mojang/renderpearl/api/textures/GpuTextureView;)V
+>=26.3 | com/mojang/blaze3d/textures/ | com/mojang/renderpearl/api/textures/
+>=26.3 | method = "render(Lnet/minecraft/client/DeltaTracker;Z)V" | method = "render()V"
+>=26.3 | (DeltaTracker counter, boolean tick, CallbackInfo ci) | (CallbackInfo ci)
+>=26.3 | MultiplayerScope.LAN, GameType.SURVIVAL, false, port | MultiplayerScope.LAN, false, port
+>=26.3 | Minecraft.getInstance().options, false) | Minecraft.getInstance().options)

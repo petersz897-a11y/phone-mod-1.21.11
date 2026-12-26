@@ -160,5 +160,15 @@ public final class PhoneScreen extends Screen {
         return used;
     }
 
-    @Override public void removed() { super.removed(); display.blur(); dev.craftphone.record.RecordingRegions.phone2d(null); }
+    //? if >=26.3
+    //- @Override public void added() { super.added(); net.minecraft.client.Minecraft.getInstance().onTextInputFocusChange(this, true); } // else no letters arrive
+    //? end
+    @Override public void removed() {
+        super.removed();
+        display.blur();
+        dev.craftphone.record.RecordingRegions.phone2d(null);
+        //? if >=26.3
+        //- net.minecraft.client.Minecraft.getInstance().onTextInputFocusChange(this, false);
+        //? end
+    }
 }

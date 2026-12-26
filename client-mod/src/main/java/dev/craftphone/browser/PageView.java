@@ -158,7 +158,7 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
 
     /** Copy, cut and paste: the invisible browser has a clipboard of its own, so the game hands texts over. */
     private boolean clipboard(WebTab t, KeyInput input) {
-        if ((input.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT)) != GLFW.GLFW_MOD_CONTROL) return false;
+        if ((input.modifiers() & GLFW.GLFW_MOD_CONTROL) == 0 || (input.modifiers() & GLFW.GLFW_MOD_ALT) != 0) return false;
         var keyboard = MinecraftClient.getInstance().keyboard;
         if (input.key() == GLFW.GLFW_KEY_V) { engine.text(t, keyboard.getClipboard()); return true; }
         if (input.key() != GLFW.GLFW_KEY_C && input.key() != GLFW.GLFW_KEY_X) return false;

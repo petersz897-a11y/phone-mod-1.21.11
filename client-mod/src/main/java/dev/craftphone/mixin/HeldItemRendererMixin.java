@@ -22,18 +22,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(HeldItemRenderer.class)
 public abstract class HeldItemRendererMixin {
     @Shadow
-    //? if >=1.21.9
+    //? if >=26.3
+    //- private void renderPlayerArm(PoseStack matrices, SubmitNodeCollector queue, int light, float equipProgress, float swingProgress, HumanoidArm arm, net.minecraft.client.renderer.state.level.PlayerRenderState state) {}
+    //? elif >=1.21.9
     private void renderArmHoldingItem(MatrixStack matrices, OrderedRenderCommandQueue queue, int light, float equipProgress, float swingProgress, Arm arm) {}
     //? else
     //- private void renderArmHoldingItem(MatrixStack matrices, net.minecraft.client.render.VertexConsumerProvider buffers, int light, float equipProgress, float swingProgress, Arm arm) {}
     //? end
 
     @Inject(method = "renderFirstPersonItem", at = @At("HEAD"), cancellable = true)
+    //? if >=26.3
+    //- private void craftphone$renderPhone(net.minecraft.client.renderer.state.level.PlayerRenderState state, net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState hands,
+    //-                                     float tickProgress, float pitch, InteractionHand hand, float swingProgress, ItemStack item, float equipProgress, PoseStack matrices, SubmitNodeCollector queue, int light, CallbackInfo ci) {
+    //- AbstractClientPlayer player = Minecraft.getInstance().player; // the one whose hands these are
+    //? elif >=1.21.9
     private void craftphone$renderPhone(AbstractClientPlayerEntity player, float tickProgress, float pitch, Hand hand, float swingProgress, ItemStack item,
-    //? if >=1.21.9
                                         float equipProgress, MatrixStack matrices, OrderedRenderCommandQueue queue, int light, CallbackInfo ci) {
     //? else
-    //- float equipProgress, MatrixStack matrices, net.minecraft.client.render.VertexConsumerProvider buffers, int light, CallbackInfo ci) {
+    //- private void craftphone$renderPhone(AbstractClientPlayerEntity player, float tickProgress, float pitch, Hand hand, float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices, net.minecraft.client.render.VertexConsumerProvider buffers, int light, CallbackInfo ci) {
     //? end
         HeldPhoneController ctl = HeldPhoneController.get();
         if (!ctl.hold().visible() || player != MinecraftClient.getInstance().player) return;
@@ -44,7 +50,9 @@ public abstract class HeldItemRendererMixin {
         matrices.push();
         matrices.peek().loadIdentity();
         matrices.multiplyPositionMatrix(new Matrix4f(RenderSystem.getModelViewMatrix()).invert()); // straight in front of the camera
-        //? if >=1.21.9
+        //? if >=26.3
+        //- HeldPhoneRenderer.firstPerson(matrices, queue, light, arm, tickProgress, swingProgress, !player.isInvisible(), (m, q, l, equip, swing, a) -> renderPlayerArm(m, q, l, equip, swing, a, state));
+        //? elif >=1.21.9
         HeldPhoneRenderer.firstPerson(matrices, queue, light, arm, tickProgress, swingProgress, !player.isInvisible(), this::renderArmHoldingItem);
         //? else
         //- HeldPhoneRenderer.firstPerson(matrices, new OrderedRenderCommandQueue(buffers), light, arm, tickProgress, swingProgress, !player.isInvisible(),

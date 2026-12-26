@@ -120,7 +120,13 @@ public final class PhoneLayer {
             //- dev.craftphone.compat.DrawTarget.set(target);
             //? end
             HeldPhoneRenderer.drawOwnPhone(m, queue, light, true);
-            //? if >=26.2
+            //? if >=26.3
+            //- try (var frame = Minecraft.getInstance().gameRenderer.featureRenderDispatcher().prepareFrame(queue);
+            //-      var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "CraftPhone phone layer", target.getColorTextureView(), java.util.Optional.empty(), target.getDepthTextureView(), java.util.OptionalDouble.empty())) {
+            //-     RenderSystem.bindDefaultUniforms(pass);
+            //-     FeatureRenderDispatcher.renderAllFeatures(pass, frame);
+            //- }
+            //? elif >=26.2
             //- Minecraft.getInstance().gameRenderer.featureRenderDispatcher().renderAllFeatures(queue);
             //? elif >=1.21.9
             dispatcher.render();
