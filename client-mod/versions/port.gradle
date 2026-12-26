@@ -62,26 +62,38 @@ def port = { String name, String text ->
     return result
 }
 
-def skipped = [] as Set // simple names of the classes that don't exist for this version
 sourceSets.configureEach { set ->
     def from = file("src/${set.name}/java"), to = layout.buildDirectory.dir("ported/${set.name}").get().asFile
     if (!from.directory) return
     // Only changed files are written, so Gradle still compiles incrementally.
     def expected = [] as Set
+    def skipped = [] as Set // the mixins that don't exist for this version, as the set's own mixins.json names them
     fileTree(from).visit { d ->
         if (d.directory) return
         def text = port(d.path, d.file.getText('UTF-8'))
-        if (text == null) { skipped << d.name.replace('.java', ''); return }
+        if (text == null) { if (d.path.contains('/mixin/')) skipped << d.path.replaceAll(/.*\/mixin\//, '').replace('.java', '').replace('/', '.'); return }
         def target = new File(to, d.path)
         expected << target
         if (!target.exists() || target.getText('UTF-8') != text) { target.parentFile.mkdirs(); target.setText(text, 'UTF-8') }
     }
     fileTree(to).each { if (!(it in expected)) it.delete() }
     set.java.srcDirs = [to]
+    tasks.matching { it.name == set.processResourcesTaskName }.configureEach {
+        inputs.property 'skippedMixins', skipped.sort().join(',')
+        filesMatching('*.mixins.json') { filter { String line -> skipped.any { line.trim().replace(',', '') == "\"${it}\"" } ? '' : line } }
+        doLast { // a hook missing from the list would silently switch off a part of the phone
+            def lists = destinationDir.listFiles().findAll { it.name.endsWith('.mixins.json') }
+            def listed = lists.collectMany { new groovy.json.JsonSlurper().parse(it).client } as Set
+            def there = fileTree(to).matching { include '**/mixin/**/*.java' }.findAll { it.getText('UTF-8').contains('@Mixin(') }
+                    .collect { it.path.replace('\\', '/').replaceAll(/.*\/mixin\//, '').replace('.java', '').replace('/', '.') } as Set
+            if (listed != there) throw new GradleException("${set.name}: the mixins.json and the hooks for ${mc} differ: ${(listed + there) - listed.intersect(there)}")
+        }
+    }
 }
-tasks.withType(ProcessResources).configureEach {
-    inputs.property 'skippedMixins', skipped.sort().join(',')
-    filesMatching('*.mixins.json') { filter { String line -> skipped.any { line.trim().replace(',', '').replace('old.', '') == "\"${it}\"" } ? '' : line } }
+if (project.findProperty('java_version')) { // Minecraft before 1.20.5 comes with Java 17
+    tasks.withType(ProcessResources).configureEach {
+        filesMatching(['*.mixins.json', 'fabric.mod.json']) { filter { String line -> line.replace('JAVA_21', "JAVA_${project.java_version}").replace('">=21"', "\">=${project.java_version}\"") } }
+    }
 }
 if (project.findProperty('fabric_gametest') == 'false') { // before 1.21.4: the test tool in dev/craftphone/gametest/compat instead of Fabric's
     tasks.matching { it.name == 'processGametestResources' }.configureEach {

@@ -55,7 +55,7 @@ public final class LiveScreenPolicy {
 
     /** Texture pixels per GUI unit for a quality preset (0 low, 1 medium, 2 high). High is as sharp as the window can show. */
     public static int scale(int quality, int windowHeight) {
-        return quality >= 2 ? Math.max(4, Math.min(MAX_SCALE, Math.ceilDiv(windowHeight, WINDOW_PIXELS_PER_STEP))) : Math.max(2, quality + 2);
+        return quality >= 2 ? Math.max(4, Math.min(MAX_SCALE, (windowHeight + WINDOW_PIXELS_PER_STEP - 1) / WINDOW_PIXELS_PER_STEP)) : Math.max(2, quality + 2);
     }
 
     /**

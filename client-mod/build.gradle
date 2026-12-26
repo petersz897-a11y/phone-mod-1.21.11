@@ -185,7 +185,7 @@ dependencies {
     }
     browserHostCompileOnly 'net.java.dev.jna:jna:5.17.0' // at run time the helper uses Minecraft's own JNA jar
 }
-tasks.named('compileBrowserHostJava') { options.release = 21 }
+tasks.named('compileBrowserHostJava') { options.release = javaVersion } // the helper runs on the game's Java
 def browserHostJar = tasks.register('browserHostJar', Jar) {
     from sourceSets.browserHost.output
     archiveFileName = 'craftphone-browser-host.jar'

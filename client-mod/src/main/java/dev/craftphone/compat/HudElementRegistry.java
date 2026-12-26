@@ -18,7 +18,7 @@ public final class HudElementRegistry {
     private static final Map<Identifier, List<HudElement>> AFTER = new HashMap<>();
 
     public static void attachElementAfter(Identifier part, Identifier id, HudElement element) {
-        AFTER.computeIfAbsent(part, p -> new ArrayList<>()).addFirst(element); // the last one attached comes right after the part
+        AFTER.computeIfAbsent(part, p -> new ArrayList<>()).add(0, element); // the last one attached comes right after the part
     }
 
     public static void replaceElement(Identifier part, UnaryOperator<HudElement> replacement) { REPLACED.put(part, replacement); }

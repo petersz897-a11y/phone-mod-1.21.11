@@ -184,7 +184,7 @@ public final class PhoneLayer {
         PhoneCosmetics.Model model = PhoneCosmetics.model(PhoneOS.get().settings().phoneModel);
         h = Math.max(h, Math.min(win.getFramebufferHeight(), (int) (win.getFramebufferHeight() * RAISED_MAX)));
         w = Math.max(w, Math.min(win.getFramebufferWidth(), (int) (h * (model.width() / model.height() + 0.1f))));
-        int nw = Math.max(tw, Math.ceilDiv(w, STEP) * STEP * SAMPLES), nh = Math.max(th, Math.ceilDiv(h, STEP) * STEP * SAMPLES);
+        int nw = Math.max(tw, (w + STEP - 1) / STEP * STEP * SAMPLES), nh = Math.max(th, (h + STEP - 1) / STEP * STEP * SAMPLES);
         if (nw == tw && nh == th) return;
         if (target != null) { c.getTextureManager().destroyTexture(TEXTURE); target.delete(); }
         target = new SimpleFramebuffer("CraftPhone phone layer", nw, nh, true);

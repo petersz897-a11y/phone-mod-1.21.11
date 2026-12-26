@@ -156,7 +156,9 @@ final class PhysicalPhoneCheck {
         // Right-click opens it.
         ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
         ctx.waitTicks(1);
-        check.accept(state() == PhoneHold.State.OPENING, "right-click starts the opening animation");
+        PhoneHold.State clicked = state();
+        check.accept(clicked == PhoneHold.State.OPENING, "right-click starts the opening animation"
+                + (clicked == PhoneHold.State.OPENING ? "" : " (state " + clicked + ", " + ctx.computeOnClient(c -> "screen " + c.currentScreen + ", hand " + c.player.getMainHandStack()) + ")"));
         ctx.takeScreenshot("craftphone-22-opening");
         waitFor(this::phoneScreen, 15);
         check.accept(phoneScreen() && state() == PhoneHold.State.OPEN, "phone interface opened by right-click");

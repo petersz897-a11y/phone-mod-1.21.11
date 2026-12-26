@@ -140,7 +140,7 @@ public final class E2ee implements AutoCloseable {
         List<MlsKeys.Package> fresh = new ArrayList<>();
         for (int i = 0; i < PACKAGES; i++) fresh.add(MlsKeys.newPackage(state.device));
         state.packages.addAll(fresh);
-        while (state.packages.size() > MAX_KEPT) state.packages.removeFirst();
+        while (state.packages.size() > MAX_KEPT) state.packages.remove(0);
         saveState(); // before anyone can use them
         put(fresh);
     }

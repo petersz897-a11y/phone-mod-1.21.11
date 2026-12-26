@@ -13,6 +13,10 @@ public abstract class InputScreen extends net.minecraft.client.gui.screen.Screen
 
     protected InputScreen(Text title) { super(title); }
 
+    //? if <1.20.2
+    //- public void renderBackground(net.minecraft.client.gui.DrawContext ctx, int mouseX, int mouseY, float delta) { renderBackground(ctx); }
+    //? end
+
     public boolean mouseClicked(Click click, boolean doubled) { return super.mouseClicked(click.x(), click.y(), click.button()); }
     public boolean mouseDragged(Click click, double dx, double dy) { return super.mouseDragged(click.x(), click.y(), click.button(), dx, dy); }
     public boolean mouseReleased(Click click) { return super.mouseReleased(click.x(), click.y(), click.button()); }

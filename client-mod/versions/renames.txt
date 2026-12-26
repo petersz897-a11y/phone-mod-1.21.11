@@ -135,3 +135,37 @@
 <1.21 | .normal(e, nx, ny, nz); | .normal(e, nx, ny, nz).next();
 <1.21 | c.gameRenderer.render(RenderTickCounter.ONE, true); | c.gameRenderer.render(1, net.minecraft.util.Util.getMeasuringTimeNano(), true);
 <1.21 | RenderTickCounter$Dynamic;beginRenderTick(JZ)I | RenderTickCounter;beginRenderTick(J)I
+<1.20.6 | ctx.server() | ctx.player().server
+<1.20.5 | import net.minecraft.network.RegistryByteBuf; | // the bytes are in PacketCodec
+<1.20.5 | import net.minecraft.network.codec. | import dev.craftphone.compat.net.
+<1.20.5 | import net.minecraft.network.packet.CustomPayload; | import dev.craftphone.compat.net.CustomPayload;
+<1.20.5 | import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry; | import dev.craftphone.compat.net.PayloadTypeRegistry;
+<1.20.5 | import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking; | import dev.craftphone.compat.net.ServerPlayNetworking;
+<1.20.5 | import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking; | import dev.craftphone.compat.net.ClientPlayNetworking;
+<1.20.5 | PacketCodec<RegistryByteBuf, | PacketCodec<
+<1.20.5 | Uuids.PACKET_CODEC | PacketCodecs.UUID
+<1.20.5 | RenderSystem.getModelViewStack().pushMatrix(); | RenderSystem.getModelViewStack().push();
+<1.20.5 | RenderSystem.getModelViewStack().translation(0, 0, -11000); | RenderSystem.getModelViewStack().loadIdentity(); RenderSystem.getModelViewStack().translate(0f, 0f, -11000f); RenderSystem.applyModelViewMatrix();
+<1.20.5 | RenderSystem.getModelViewStack().popMatrix(); | RenderSystem.getModelViewStack().pop(); RenderSystem.applyModelViewMatrix();
+>=1.20.5 <1.21.2 | RenderSystem.getModelViewStack().translation(0, 0, -11000); | RenderSystem.getModelViewStack().translation(0, 0, -11000); RenderSystem.applyModelViewMatrix();
+>=1.20.5 <1.21.2 | RenderSystem.getModelViewStack().popMatrix(); | RenderSystem.getModelViewStack().popMatrix(); RenderSystem.applyModelViewMatrix();
+<1.20.5 | SoundEvents.ITEM_ARMOR_EQUIP_GENERIC.value() | SoundEvents.ITEM_ARMOR_EQUIP_GENERIC
+<1.20.5 | vc.vertex(e, | vc.vertex(e.getPositionMatrix(),
+<1.20.5 | .normal(e, | .normal(e.getNormalMatrix(),
+<1.20.5 | ServerInfo.ServerType.OTHER), false, null) | ServerInfo.ServerType.OTHER), false)
+<1.20.5 | ServerInfo.ServerType.LAN), false, null) | ServerInfo.ServerType.LAN), false)
+<1.20.5 | c.disconnect(new TitleScreen(), false); | c.disconnect(new TitleScreen());
+<1.20.3 | Util.getDownloadWorkerExecutor() | Util.getIoWorkerExecutor()
+<1.20.3 | allocator.close(); | { } // these versions never free it, so one is kept
+<1.20.3 | allocator = null; | { }
+<1.20.3 | allocator = new BufferBuilder( | if (allocator == null) allocator = new BufferBuilder(
+<1.20.2 | net.minecraft.client.session.Session | net.minecraft.client.util.Session
+<1.20.2 | joinServer(s.getUuidOrNull(), | joinServer(s.getProfile(),
+<1.20.2 | menu.shouldShowMenu() | !menu.children().isEmpty()
+<1.20.2 | info.isRealm() | client.isConnectedToRealms()
+<1.20.2 | double h, double v) { | double v) {
+<1.20.2 | ServerInfo.ServerType.LAN | true
+<1.20.2 | ServerInfo.ServerType.OTHER | false
+<1.20.3 | net.minecraft.client.gui.screen.multiplayer.ConnectScreen | net.minecraft.client.gui.screen.ConnectScreen
+<1.20.3 | net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen | net.minecraft.client.gui.screen.DirectConnectScreen
+<1.20.3 | createDimensionsRegistryHolder(), c.currentScreen); | createDimensionsRegistryHolder());

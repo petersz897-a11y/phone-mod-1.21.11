@@ -31,7 +31,7 @@ final class EncryptionPanel {
         number = message = null;
         scroll.toTop();
         List<JsonObject> others = others();
-        person = others.size() == 1 ? id(others.getFirst()) : -1;
+        person = others.size() == 1 ? id(others.get(0)) : -1;
         long conv = id(chat);
         os.backend().encrypted(e -> e.prepare(conv)).whenComplete((r, e) -> loadNumber());
     }

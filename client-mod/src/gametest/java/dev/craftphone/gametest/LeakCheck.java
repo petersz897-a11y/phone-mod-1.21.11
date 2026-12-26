@@ -63,8 +63,8 @@ final class LeakCheck {
         List<List<byte[]>> got = new ArrayList<>();
         ctx.runOnClient(c -> PhoneOS.get().backend().encrypted(e -> E2eeSecrets.of(e, conversation, call)).thenAccept(got::add));
         for (int i = 0; i < 200 && got.isEmpty(); i++) ctx.waitTick();
-        check.accept(!got.isEmpty() && got.getFirst().size() > 5, "leak check knows this device's keys");
-        for (byte[] k : got.getFirst()) {
+        check.accept(!got.isEmpty() && got.get(0).size() > 5, "leak check knows this device's keys");
+        for (byte[] k : got.get(0)) {
             needles.add(k);
             needles.add(HexFormat.of().formatHex(k).getBytes(StandardCharsets.US_ASCII));
             needles.add(Base64.getEncoder().withoutPadding().encodeToString(k).getBytes(StandardCharsets.US_ASCII));
