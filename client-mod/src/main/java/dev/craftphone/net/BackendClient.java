@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import dev.craftphone.e2ee.E2ee;
 import dev.craftphone.os.JsonStore;
 import dev.craftphone.os.PhoneOS;
+import dev.craftphone.os.Settings;
 import net.minecraft.client.MinecraftClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -289,7 +290,8 @@ public final class BackendClient {
         if (body != null) rb.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body.toString()));
         else rb.method(method, HttpRequest.BodyPublishers.noBody());
         return http.sendAsync(rb.build(), HttpResponse.BodyHandlers.ofString()).handle((res, err) -> {
-            if (err != null) throw new ApiException(0, "network", "Cannot reach the CraftPhone server");
+            if (err != null) throw new ApiException(0, "network", Settings.onThisComputer(base())
+                    ? "No CraftPhone server is running on this computer. Start it and try again." : "Cannot reach the CraftPhone server");
             String text = res.body();
             JsonElement json = text == null || text.isBlank() ? new JsonObject() : JsonParser.parseString(text);
             if (res.statusCode() >= 400) {

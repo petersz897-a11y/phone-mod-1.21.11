@@ -163,12 +163,14 @@ public final class SettingsApp extends PhoneApp {
         y += ui.wrapped("CraftPhone accounts, friends and messages live on a CraftPhone server. Enter its address (https recommended).", c.x(), y, c.w(), ui.theme.muted()) + 4;
         ui.input(new Rect(c.x(), y, c.w(), 16), backend); y += 20;
         ui.button(new Rect(c.x(), y, c.w(), 16), "Save address", true, () -> {
-            String v = backend.get().strip();
+            String typed = backend.get().strip(), v = Settings.serverAddress(typed);
             if (!v.matches("(?i)^https?://[^\\s/]+(:\\d+)?/?$")) { message = "Use the form https://host or http://host:port"; return; }
             if (os.backend().signedIn() && !v.equals(os.settings().backendUrl)) os.backend().logout();
             os.settings().backendUrl = v;
             os.saveSettings();
-            message = v.startsWith("http://") && !v.contains("localhost") && !v.contains("127.0.0.1")
+            backend.set(v);
+            message = !v.equals(typed) ? "Saved as " + v + ". The server on your own computer uses http, not https."
+                    : v.startsWith("http://") && !v.contains("localhost") && !v.contains("127.0.0.1")
                     ? "Saved. Warning: http is not encrypted; use https for anything but local testing." : "Saved.";
         });
         y += 20;

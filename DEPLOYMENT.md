@@ -24,6 +24,8 @@ To let a Paper server's players write to people on other servers, see [deploymen
 ```powershell
 java -jar dist\craftphone-backend.jar
 ```
+Or put `deployment/start-server.bat` beside the jar and double-click it: that server is reachable from this computer only. Its address is `http://localhost:8080` (http, not https).
+
 Listens on port 8080 and keeps data in `.\data\craftphone.mv.db` (H2). Change the port with `$env:PORT = "9090"` before starting.
 
 ## The backend with PostgreSQL (Docker)

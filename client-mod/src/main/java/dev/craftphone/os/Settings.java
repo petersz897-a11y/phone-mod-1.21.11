@@ -19,6 +19,12 @@ public final class Settings {
     public List<String> mutedServerPlayers = new ArrayList<>(); // "steve@somesmp", see net/ServerChat
     public int phoneSize = 1; // 0 small, 1 medium, 2 large
     public String backendUrl = "http://localhost:8080";
+    private static final String LOCAL = "://(localhost|127\\.0\\.0\\.1)(:\\d+)";
+
+    /** The address to use for what was typed. The server on this computer has no certificate, so https can only fail there: it becomes http. */
+    public static String serverAddress(String typed) { return typed.strip().replaceFirst("(?i)^https(?=" + LOCAL + "/?$)", "http"); }
+    public static boolean onThisComputer(String address) { return address.matches("(?i)^https?" + LOCAL + "/?$"); }
+
     public String homeLayout = "grid"; // grid | list
     public List<String> appOrder = new ArrayList<>();
     public List<String> dock = new ArrayList<>(List.of("messages", "browser", "notes", "settings"));

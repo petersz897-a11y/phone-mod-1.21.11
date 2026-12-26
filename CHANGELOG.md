@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.2 - 2026-12-26
+**New**
+- Also for Minecraft 1.21.10 and 1.21.9, from the same source (`-Pmc=<version>`, see `client-mod/versions`).
+- `deployment/start-server.bat` starts the server for your own computer with a double click.
+
+**Fixed**
+- `https://localhost:8080` as account server could never work, because the server on your own computer uses http. The phone now corrects the address.
+- When no server is running on your computer, the phone says so.
+
 ## 0.7.1 - 2026-12-26
 **New**
 - Walk, jump, sneak and sprint while the phone is open. Drag with the mouse beside the phone to look around. While you type on the phone, letters are only letters.

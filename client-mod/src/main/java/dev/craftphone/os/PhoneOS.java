@@ -35,6 +35,7 @@ public final class PhoneOS {
     private PhoneOS(Path dir) {
         this.dir = dir;
         this.settings = new JsonStore<>(dir.resolve("settings.json"), Settings.class, Settings::new);
+        settings().backendUrl = Settings.serverAddress(settings().backendUrl); // saved by an older version
         this.backend = new BackendClient(this);
         this.calls = new dev.craftphone.voice.CallManager(this);
     }
