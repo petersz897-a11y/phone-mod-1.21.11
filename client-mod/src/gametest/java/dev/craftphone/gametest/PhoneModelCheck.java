@@ -118,10 +118,14 @@ final class PhoneModelCheck {
         waitFor(() -> state() == PhoneHold.State.HELD, 20);
 
         // Third person, camera in front and close: the back of the phone with its camera module faces it.
+        //? if >=1.21.6
         double distance = ctx.computeOnClient(c -> c.player.getAttributeInstance(EntityAttributes.CAMERA_DISTANCE).getBaseValue());
+        //? end
         int fov = ctx.computeOnClient(c -> c.options.getFov().getValue());
         ctx.runOnClient(c -> {
-            c.player.getAttributeInstance(EntityAttributes.CAMERA_DISTANCE).setBaseValue(1.6);
+            //? if >=1.21.6
+            c.player.getAttributeInstance(EntityAttributes.CAMERA_DISTANCE).setBaseValue(1.6); // older versions have a fixed distance
+            //? end
             c.player.setPitch(-15); // looking up a little: the front camera looks down at the hand
             c.options.getFov().setValue(70);
             c.options.hudHidden = true;
@@ -156,7 +160,9 @@ final class PhoneModelCheck {
         ctx.waitTicks(4);
         ctx.takeScreenshot("craftphone-48-third-back-classic");
         ctx.runOnClient(c -> {
+            //? if >=1.21.6
             c.player.getAttributeInstance(EntityAttributes.CAMERA_DISTANCE).setBaseValue(distance);
+            //? end
             c.options.getFov().setValue(fov);
             c.player.setPitch(0);
             c.options.hudHidden = false;

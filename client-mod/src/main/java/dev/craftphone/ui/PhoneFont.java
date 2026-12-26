@@ -4,7 +4,6 @@ import dev.craftphone.mixin.TextRendererAccessor;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
-import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecraft.client.MinecraftClient;
 //? if >=1.21.9
 import net.minecraft.client.font.EffectGlyph;
@@ -22,7 +21,7 @@ public final class PhoneFont {
     private PhoneFont() {}
 
     /** Glyph atlases of our fonts: sampled with linear filtering, unlike Minecraft's (GlyphGuiElementRenderStateMixin). */
-    public static final Set<GpuTextureView> SMOOTH_ATLASES = Collections.newSetFromMap(new WeakHashMap<>());
+    public static final Set<Object> SMOOTH_ATLASES = Collections.newSetFromMap(new WeakHashMap<>());
 
     private static TextRenderer normal, big;
 

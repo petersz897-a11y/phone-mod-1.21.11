@@ -77,7 +77,11 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
                 //? else
                 //- var pixels = f.pixels().asIntBuffer();
                 //? end
+                //? if >=1.21.6
                 RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.gpu(), pixels, NativeImage.Format.RGBA, 0, 0, 0, 0, w, h);
+                //? else
+                //- RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.gpu(), pixels, NativeImage.Format.RGBA, 0, 0, 0, w, h);
+                //? end
                 texture.tab = t.id;
                 LiveScreen.markDirty();
             }
@@ -194,14 +198,21 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
             close();
             this.w = w;
             this.h = h;
+            //? if >=1.21.6
             glTexture = RenderSystem.getDevice().createTexture("CraftPhone browser", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
                     TextureFormat.RGBA8, w, h, 1, 1);
             glTextureView = RenderSystem.getDevice().createTextureView(glTexture);
+            //? else
+            //- glTexture = RenderSystem.getDevice().createTexture("CraftPhone browser", TextureFormat.RGBA8, w, h, 1);
+            //? end
             //? if <1.21.11
             //- setFilter(true, false);
             //? end
         }
 
         GpuTexture gpu() { return glTexture; }
+        //? if <1.21.6
+        //- @Override public void setFilter(net.minecraft.util.TriState blur, boolean mipmap) { } // render layers would switch it to hard pixels
+        //? end
     }
 }

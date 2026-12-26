@@ -19,14 +19,16 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gl.SimpleFramebuffer;
 import net.minecraft.client.gui.DrawContext;
+//? if >=1.21.6
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.state.GuiRenderState;
+import net.minecraft.client.render.fog.FogRenderer;
+//? end
 import net.minecraft.client.render.VertexConsumerProvider;
 //? if >=1.21.9
 import net.minecraft.client.render.command.OrderedRenderCommandQueueImpl;
 import net.minecraft.client.render.command.RenderDispatcher;
 //? end
-import net.minecraft.client.render.fog.FogRenderer;
 import net.minecraft.client.texture.AbstractTexture;
 import net.minecraft.client.util.BufferAllocator;
 import net.minecraft.client.util.Window;
@@ -67,8 +69,12 @@ public final class LiveScreen {
     private static final long BUSY_NANOS = 400_000_000L; // after input the interface animates: refresh every frame
 
     private static SimpleFramebuffer target;
+    //? if >=1.21.6
     private static GuiRenderer renderer;
     private static GuiRenderState state;
+    //? else
+    //- private static VertexConsumerProvider.Immediate immediate;
+    //? end
     private static BufferAllocator allocator;
     //? if >=1.21.9
     private static RenderDispatcher dispatcher;
@@ -195,7 +201,11 @@ public final class LiveScreen {
     // ---- per frame (GameRendererMixin) ----
     public static void beginFrame() { frameStart = System.nanoTime(); PhoneLayer.beginFrame(); }
 
+    //? if >=1.21.6
     public static void endFrame(FogRenderer fog) {
+    //? else
+    //- public static void endFrame() {
+    //? end
         long now = System.nanoTime();
         statFrames++;
         statRenderNanos += now - frameStart;
@@ -208,7 +218,11 @@ public final class LiveScreen {
         long interval = LiveScreenPolicy.intervalNanos(s.liveScreenFps, s.liveScreenAdaptive, frameMsEma,
                 PhoneOS.get().calls().active() || now < busyUntil || PhoneDisplay.live().moving());
         if (!dirty && !dev.craftphone.browser.PageView.frameWaiting() && v == shown && now - lastRefresh < interval && wantedScale() == scale) return;
+        //? if >=1.21.6
         refresh(v, fog);
+        //? else
+        //- refresh(v);
+        //? end
         lastRefresh = now;
         statRefreshes++;
         statRefreshNanos += System.nanoTime() - now;
@@ -226,7 +240,11 @@ public final class LiveScreen {
         return v;
     }
 
+    //? if >=1.21.6
     private static void refresh(PhoneDisplay.View v, FogRenderer fog) {
+    //? else
+    //- private static void refresh(PhoneDisplay.View v) {
+    //? end
         MinecraftClient c = MinecraftClient.getInstance();
         ensure(c);
         int mx = -1, my = -1;
@@ -236,17 +254,33 @@ public final class LiveScreen {
         }
         PhoneDisplay display = v == PhoneDisplay.View.LIVE ? PhoneDisplay.live() : presentation;
         rendering = true;
+        //? if <1.21.6
+        //- Matrix4f oldProjection = RenderSystem.getProjectionMatrix();
+        //- var oldType = RenderSystem.getProjectionType();
+        //- RenderSystem.getModelViewStack().pushMatrix();
+        //? end
         try {
-            state.clear();
             //? if >=1.21.11
+            state.clear();
             DrawContext ctx = new DrawContext(c, state, mx, my);
-            //? else
+            //? elif >=1.21.6
+            //- state.clear();
             //- DrawContext ctx = new DrawContext(c, state);
+            //? else
+            //- RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorAttachment(), 0xFF000000);
+            //- RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, W, H, 0, 1000, 21000), com.mojang.blaze3d.systems.ProjectionType.ORTHOGRAPHIC); // as GameRenderer does for the window
+            //- RenderSystem.getModelViewStack().translation(0, 0, -11000);
+            //- dev.craftphone.compat.DrawTarget.current = target;
+            //- DrawContext ctx = new DrawContext(c, immediate);
             //? end
             display.render(ctx, new Rect(0, 0, W, H), mx, my, v);
+            //? if >=1.21.6
             RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorAttachment(), 0xFF000000);
             renderer.render(fog.getFogBuffer(FogRenderer.FogType.NONE));
             renderer.incrementFrame();
+            //? else
+            //- ctx.draw();
+            //? end
             shown = v;
             dirty = false;
         } catch (RuntimeException e) {
@@ -254,9 +288,17 @@ public final class LiveScreen {
             LOG.error("[CraftPhone] Live screen failed; using the simple screen until the phone is put away", e);
             failed = true;
             shown = null;
+            //? if >=1.21.6
             state.clear();
+            //? end
         } finally {
             rendering = false;
+            //? if <1.21.6
+            //- dev.craftphone.compat.DrawTarget.current = null;
+            //- RenderSystem.disableScissor();
+            //- RenderSystem.getModelViewStack().popMatrix();
+            //- RenderSystem.setProjectionMatrix(oldProjection, oldType);
+            //? end
         }
     }
 
@@ -271,15 +313,19 @@ public final class LiveScreen {
         release();
         scale = k;
         target = new SimpleFramebuffer("CraftPhone live screen", W * k, H * k, false);
-        state = new GuiRenderState();
         allocator = new BufferAllocator(1536);
+        //? if >=1.21.6
+        state = new GuiRenderState();
         VertexConsumerProvider.Immediate immediate = VertexConsumerProvider.immediate(allocator);
+        //? else
+        //- immediate = VertexConsumerProvider.immediate(allocator);
+        //? end
         //? if >=1.21.9
         OrderedRenderCommandQueueImpl queue = new OrderedRenderCommandQueueImpl();
         dispatcher = new RenderDispatcher(queue, c.getBlockRenderManager(), immediate, c.getAtlasManager(),
                 c.getBufferBuilders().getOutlineVertexConsumers(), c.getBufferBuilders().getEffectVertexConsumers(), c.textRenderer);
         renderer = new GuiRenderer(state, immediate, queue, dispatcher, List.of());
-        //? else
+        //? elif >=1.21.6
         //- renderer = new GuiRenderer(state, immediate, List.of());
         //? end
         c.getTextureManager().registerTexture(TEXTURE, new LiveTexture(target));
@@ -290,7 +336,9 @@ public final class LiveScreen {
     public static void release() {
         if (target == null) return;
         MinecraftClient.getInstance().getTextureManager().destroyTexture(TEXTURE);
+        //? if >=1.21.6
         renderer.close();
+        //? end
         //? if >=1.21.9
         dispatcher.close();
         dispatcher = null;
@@ -298,9 +346,13 @@ public final class LiveScreen {
         allocator.close();
         target.delete();
         target = null;
-        renderer = null;
         allocator = null;
+        //? if >=1.21.6
+        renderer = null;
         state = null;
+        //? else
+        //- immediate = null;
+        //? end
         shown = null;
         dirty = true;
     }
@@ -314,10 +366,14 @@ public final class LiveScreen {
     }
 
     // ---- GuiRendererMixin: redirects only our renderer, only during our pass ----
+    //? if >=1.21.6
     public static Framebuffer targetFor(Object guiRenderer) { return rendering && guiRenderer == renderer ? target : null; }
+    //? end
 
     /** Texture pixels per GUI unit for our renderer during our pass, else 0 (leave vanilla alone). */
+    //? if >=1.21.6
     public static int scaleFor(Object guiRenderer) { return rendering && guiRenderer == renderer ? scale : 0; }
+    //? end
 
     // ---- test and diagnostics access ----
     public static Framebuffer target() { return target; }
@@ -336,7 +392,9 @@ public final class LiveScreen {
     static final class LiveTexture extends AbstractTexture {
         LiveTexture(SimpleFramebuffer fb) {
             glTexture = fb.getColorAttachment();
+            //? if >=1.21.6
             glTextureView = fb.getColorAttachmentView();
+            //? end
             //? if >=1.21.11
             sampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR);
             //? else
@@ -344,6 +402,11 @@ public final class LiveScreen {
             //? end
         }
 
+        //? if >=1.21.6
         @Override public void close() { glTexture = null; glTextureView = null; } // the framebuffer frees them
+        //? else
+        //- @Override public void close() { glTexture = null; } // the framebuffer frees it
+        //- @Override public void setFilter(net.minecraft.util.TriState blur, boolean mipmap) { } // render layers would switch it to hard pixels
+        //? end
     }
 }

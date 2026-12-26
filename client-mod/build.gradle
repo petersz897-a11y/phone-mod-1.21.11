@@ -6,7 +6,7 @@ group = project.maven_group
 base { archivesName = project.archives_base_name }
 
 if (project.hasProperty('mc')) apply from: 'versions/port.gradle' // another Minecraft version than the one in gradle.properties
-else sourceSets.main.java.exclude 'dev/craftphone/compat/**' // stand-ins for classes that older versions don't have
+else sourceSets.main.java.exclude 'dev/craftphone/compat/**', 'dev/craftphone/mixin/old/**' // stand-ins for classes that older versions don't have
 
 version = "${project.mod_version}+${project.minecraft_version}"
 

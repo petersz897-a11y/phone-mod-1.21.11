@@ -29,3 +29,34 @@
 <1.21.9 | .onPress(new KeyInput(GLFW.GLFW_KEY_ENTER, 0, 0)) | .onPress()
 <1.21.9 | .getEntityPos() | .getPos()
 <1.21.9 | .getGameProfile().name() | .getGameProfile().getName()
+<1.21.6 | net.fabricmc.fabric.api.client.rendering.v1.hud. | dev.craftphone.compat.
+<1.21.6 | RenderPipelines.GUI_TEXTURED, | net.minecraft.client.render.RenderLayer::getGuiTextured,
+<1.21.6 | .pushMatrix(); // grows | .push(); // grows
+<1.21.6 |  m.pushMatrix(); |  m.push();
+<1.21.6 |  m.popMatrix(); |  m.pop();
+<1.21.6 | ui.ctx.getMatrices().pushMatrix(); | ui.ctx.getMatrices().push();
+<1.21.6 | ui.ctx.getMatrices().popMatrix(); | ui.ctx.getMatrices().pop();
+<1.21.6 | .translate(slide * gridR.w(), 0); | .translate(slide * gridR.w(), 0, 0);
+<1.21.6 | m.translate(0, -slide); | m.translate(0, -slide, 0);
+<1.21.6 | m.translate(0, slide); | m.translate(0, slide, 0);
+<1.21.6 | m.translate(screen.cx() * (1 - grow), screen.cy() * (1 - grow)); | m.translate(screen.cx() * (1 - grow), screen.cy() * (1 - grow), 0);
+<1.21.6 | m.translate(0, (shade - 1) * content.h()); | m.translate(0, (shade - 1) * content.h(), 0);
+<1.21.6 | m.translate(x, y); | m.translate(x, y, 0);
+<1.21.6 | m.translate(p * (pw - 12), 0); | m.translate(p * (pw - 12), 0, 0);
+<1.21.6 | m.translate(at[0], baseline); | m.translate(at[0], baseline, 0);
+<1.21.6 | m.translate(0, -baseline); | m.translate(0, -baseline, 0);
+<1.21.6 | m.scale(grow, grow); | m.scale(grow, grow, 1);
+<1.21.6 | m.scale(scale, scale); | m.scale(scale, scale, 1);
+<1.21.6 | m.scale(px, px); | m.scale(px, px, 1);
+<1.21.6 | m.scale(at[1], at[1]); | m.scale(at[1], at[1], 1);
+<1.21.6 | int k = mc.getWindow().getScaleFactor(); | int k = (int) mc.getWindow().getScaleFactor();
+<1.21.6 | HUD_UNITS * win.getScaleFactor() | HUD_UNITS * (int) win.getScaleFactor()
+<1.21.6 | 1f / MinecraftClient.getInstance().getWindow().getScaleFactor() | 1f / (int) MinecraftClient.getInstance().getWindow().getScaleFactor()
+<1.21.6 | import net.minecraft.client.gui.screen.ingame.BookSigningScreen; | //
+<1.21.6 | screen instanceof BookSigningScreen | false
+<1.21.6 | getGameVersion().name() | getGameVersion().getName()
+<1.21.6 | c.disconnectWithProgressScreen() | c.disconnect()
+<1.21.6 | SoundCategory.UI | SoundCategory.MASTER
+<1.21.6 | c.world.disconnect(Text.literal("test")) | c.world.disconnect()
+<1.21.6 | p.kill(p.getWorld()); | p.kill((net.minecraft.server.world.ServerWorld) p.getWorld());
+<1.21.6 | float s = c.getWindow().getScaleFactor(); | float s = (float) c.getWindow().getScaleFactor();

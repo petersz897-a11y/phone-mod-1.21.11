@@ -17,8 +17,10 @@ abstract class GlyphAtlasTextureMixin {
     private void craftphone$smooth(Supplier<String> name, TextRenderLayerSet layers, boolean hasColor, CallbackInfo ci) {
         //? if >=1.21.11
         if (name.get().startsWith("craftphone:")) PhoneFont.SMOOTH_ATLASES.add(((AbstractTexture) (Object) this).getGlTextureView());
-        //? else
+        //? elif >=1.21.6
         //- if (name.get().startsWith("craftphone:")) ((AbstractTexture) (Object) this).setFilter(true, false);
+        //? else
+        //- if (name.get().startsWith("craftphone:")) { ((AbstractTexture) (Object) this).setFilter(true, false); PhoneFont.SMOOTH_ATLASES.add(this); }
         //? end
     }
 }

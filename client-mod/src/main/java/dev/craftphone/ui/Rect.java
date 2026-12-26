@@ -10,9 +10,16 @@ public record Rect(int x, int y, int w, int h) {
     public Rect inset(int dx, int dy) { return new Rect(x + dx, y + dy, w - 2 * dx, h - 2 * dy); }
     public Rect row(int dy, int height) { return new Rect(x, y + dy, w, height); }
     /** The rectangle's bounding box after a move or scale, rounded outwards. */
+    //? if >=1.21.6
     public Rect transformed(org.joml.Matrix3x2fc m) {
         var a = m.transformPosition(new org.joml.Vector2f(x, y));
         var b = m.transformPosition(new org.joml.Vector2f(right(), bottom()));
+    //? else
+    //- public Rect transformed(net.minecraft.client.util.math.MatrixStack stack) {
+    //-     var m = stack.peek().getPositionMatrix();
+    //-     var a = m.transformPosition(new org.joml.Vector3f(x, y, 0));
+    //-     var b = m.transformPosition(new org.joml.Vector3f(right(), bottom(), 0));
+    //? end
         int x0 = (int) Math.floor(a.x), y0 = (int) Math.floor(a.y);
         return new Rect(x0, y0, (int) Math.ceil(b.x) - x0, (int) Math.ceil(b.y) - y0);
     }

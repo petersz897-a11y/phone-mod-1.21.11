@@ -17,6 +17,12 @@
     "SoundManagerAccessor",
     "SoundSystemAccessor",
     "SoundSystemMixin",
+    "old.AbstractTextureMixin",
+    "old.DrawContextMixin",
+    "old.DrawTargetMixin",
+    "old.InGameHudMixin",
+    "old.KeyBindingMixin",
+    "old.ScreenMixin",
     "TextRendererAccessor"
   ],
   "injectors": { "defaultRequire": 1 }

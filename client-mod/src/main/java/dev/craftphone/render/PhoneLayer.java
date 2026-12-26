@@ -1,6 +1,8 @@
 package dev.craftphone.render;
 
+//? if >=1.21.6
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
+//? end
 import com.mojang.blaze3d.systems.ProjectionType;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.craftphone.CraftPhoneClient;
@@ -15,7 +17,9 @@ import net.minecraft.client.gl.SimpleFramebuffer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.ChatHud;
 import net.minecraft.client.gui.screen.ChatScreen;
+//? if >=1.21.6
 import net.minecraft.client.render.RawProjectionMatrix;
+//? end
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
@@ -59,7 +63,9 @@ public final class PhoneLayer {
     //? else
     //- private static OrderedRenderCommandQueue queue;
     //? end
+    //? if >=1.21.6
     private static RawProjectionMatrix projection;
+    //? end
     private static int regionX, regionY;
     private static boolean pending, failed;
     private static int idleTicks;
@@ -89,7 +95,11 @@ public final class PhoneLayer {
             HeldPhoneRenderer.drawOwnPhone(m, fallback, light, true);
             return;
         }
+        //? if >=1.21.6
         GpuBufferSlice oldProjection = RenderSystem.getProjectionMatrixBuffer();
+        //? else
+        //- Matrix4f oldProjection = RenderSystem.getProjectionMatrix();
+        //? end
         ProjectionType oldType = RenderSystem.getProjectionType();
         try {
             ensure((int) Math.ceil(right - left) + 2, (int) Math.ceil(bottom - top) + 2);
@@ -97,9 +107,14 @@ public final class PhoneLayer {
             regionX = Math.round((left + right - rw) / 2);
             regionY = Math.round((top + bottom - rh) / 2);
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.getColorAttachment(), 0, target.getDepthAttachment(), 1);
+            //? if >=1.21.6
             RenderSystem.setProjectionMatrix(projection.set(crop(regionX, regionY, rw, rh).mul(handProjection())), ProjectionType.PERSPECTIVE);
             RenderSystem.outputColorTextureOverride = target.getColorAttachmentView();
             RenderSystem.outputDepthTextureOverride = target.getDepthAttachmentView();
+            //? else
+            //- RenderSystem.setProjectionMatrix(crop(regionX, regionY, rw, rh).mul(handProjection()), ProjectionType.PERSPECTIVE);
+            //- dev.craftphone.compat.DrawTarget.current = target;
+            //? end
             HeldPhoneRenderer.drawOwnPhone(m, queue, light, true);
             //? if >=1.21.9
             dispatcher.render();
@@ -110,8 +125,12 @@ public final class PhoneLayer {
             LOG.error("[CraftPhone] Smooth phone edges failed; drawing the phone without them until it is put away", e);
             failed = true;
         } finally {
+            //? if >=1.21.6
             RenderSystem.outputColorTextureOverride = null;
             RenderSystem.outputDepthTextureOverride = null;
+            //? else
+            //- dev.craftphone.compat.DrawTarget.current = null;
+            //? end
             RenderSystem.setProjectionMatrix(oldProjection, oldType);
         }
     }
@@ -155,7 +174,9 @@ public final class PhoneLayer {
             //? else
             //- queue = new OrderedRenderCommandQueue(immediate);
             //? end
+            //? if >=1.21.6
             projection = new RawProjectionMatrix("CraftPhone phone layer");
+            //? end
         }
         int tw = target == null ? 0 : target.textureWidth, th = target == null ? 0 : target.textureHeight;
         // Big enough for the raised phone from the start: growing while it comes up would cost a hitch every few frames.
@@ -178,7 +199,12 @@ public final class PhoneLayer {
         var m = ctx.getMatrices();
         m.pushMatrix();
         m.scale(px, px); // window pixels, so every pixel averages exactly its own four samples
+        //? if >=1.21.6
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, TEXTURE, regionX, regionY, 0, th, tw / SAMPLES, th / SAMPLES, tw, -th, tw, th, -1);
+        //? else
+        //- ctx.draw(); // what was drawn before goes underneath
+        //- dev.craftphone.compat.Premultiplied.draw(m.peek().getPositionMatrix(), target.getColorAttachment(), regionX, regionY, tw / SAMPLES, th / SAMPLES);
+        //? end
         m.popMatrix();
     }
 
@@ -198,7 +224,9 @@ public final class PhoneLayer {
         dispatcher.close();
         //? end
         allocator.close();
+        //? if >=1.21.6
         projection.close();
+        //? end
         queue = null;
     }
 

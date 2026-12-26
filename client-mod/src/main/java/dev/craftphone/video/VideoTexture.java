@@ -33,6 +33,9 @@ public final class VideoTexture {
         //? else
         //- Linear(Identifier id, NativeImage img) { super(id::toString, img); setFilter(true, false); }
         //? end
+        //? if <1.21.6
+        //- @Override public void setFilter(net.minecraft.util.TriState blur, boolean mipmap) { } // render layers would switch it to hard pixels
+        //? end
     }
 
     public static VideoTexture of(VideoFeed feed) { return TEXTURES.computeIfAbsent(feed, f -> new VideoTexture()); }
@@ -78,7 +81,12 @@ public final class VideoTexture {
         float u0 = 0, u1 = 1, v0 = 0, v1 = 1;
         if (ta > ra) { float k = ra / ta; u0 = (1 - k) / 2; u1 = 1 - u0; } else { float k = ta / ra; v0 = (1 - k) / 2; v1 = 1 - v0; }
         if (mirror) { float t = u0; u0 = u1; u1 = t; }
+        //? if >=1.21.6
         ctx.drawTexturedQuad(id, r.x(), r.y(), r.right(), r.bottom(), u0, u1, v0, v1);
+        //? else
+        //- int unit = 1 << 14; // the picture's size as this version counts it; fine enough for any crop
+        //- ctx.drawTexture(net.minecraft.client.render.RenderLayer::getGuiTextured, id, r.x(), r.y(), u0 * unit, v0 * unit, r.w(), r.h(), Math.round((u1 - u0) * unit), Math.round((v1 - v0) * unit), unit, unit);
+        //? end
     }
 
     public int width() { return width; }

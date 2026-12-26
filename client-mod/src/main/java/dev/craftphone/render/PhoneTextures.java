@@ -179,8 +179,12 @@ public final class PhoneTextures {
         MipTexture(String name, int[] pixels) {
             int levels = Integer.numberOfTrailingZeros(SIZE) + 1;
             GpuDevice device = RenderSystem.getDevice();
+            //? if >=1.21.6
             glTexture = device.createTexture(name, GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8, SIZE, SIZE, 1, levels);
             glTextureView = device.createTextureView(glTexture);
+            //? else
+            //- glTexture = device.createTexture(name, TextureFormat.RGBA8, SIZE, SIZE, levels);
+            //? end
             //? if >=1.21.11
             sampler = RenderSystem.getSamplerCache().getRepeated(FilterMode.LINEAR, true);
             //? else
@@ -191,10 +195,17 @@ public final class PhoneTextures {
             for (int l = 0, size = SIZE; l < levels; l++, size /= 2) {
                 try (NativeImage img = new NativeImage(size, size, false)) {
                     for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) img.setColorArgb(x, y, level[y * size + x]);
+                    //? if >=1.21.6
                     device.createCommandEncoder().writeToTexture(glTexture, img, l, 0, 0, 0, size, size, 0, 0);
+                    //? else
+                    //- device.createCommandEncoder().writeToTexture(glTexture, img, l, 0, 0, size, size, 0, 0);
+                    //? end
                 }
                 if (size > 1) level = half(level, size);
             }
         }
+        //? if <1.21.6
+        //- @Override public void setFilter(net.minecraft.util.TriState blur, boolean mipmap) { } // render layers would switch it to hard pixels
+        //? end
     }
 }

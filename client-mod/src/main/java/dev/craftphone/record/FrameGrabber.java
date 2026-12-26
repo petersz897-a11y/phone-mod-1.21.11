@@ -33,7 +33,11 @@ public final class FrameGrabber {
 
     private static final class Slot {
         GpuBuffer buffer;
+        //? if >=1.21.6
         GpuBuffer.MappedView view;
+        //? else
+        //- GpuBuffer.ReadView view;
+        //? end
         volatile int state = FREE;
     }
 
@@ -68,12 +72,13 @@ public final class FrameGrabber {
         long need = (long) tex.getWidth(0) * tex.getHeight(0) * tex.getFormat().pixelSize(); // the copy checks the full texture size
         if (slot.buffer == null || slot.buffer.isClosed() || slot.buffer.size() < need) {
             if (slot.buffer != null) slot.buffer.close();
-            slot.buffer = RenderSystem.getDevice().createBuffer(() -> "CraftPhone recording readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE,
-                    //? if >=1.21.11
-                    need);
-                    //? else
-                    //- Math.toIntExact(need));
-                    //? end
+            //? if >=1.21.11
+            slot.buffer = RenderSystem.getDevice().createBuffer(() -> "CraftPhone recording readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, need);
+            //? elif >=1.21.6
+            //- slot.buffer = RenderSystem.getDevice().createBuffer(() -> "CraftPhone recording readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, Math.toIntExact(need));
+            //? else
+            //- slot.buffer = RenderSystem.getDevice().createBuffer(() -> "CraftPhone recording readback", com.mojang.blaze3d.buffers.BufferType.PIXEL_PACK, com.mojang.blaze3d.buffers.BufferUsage.STREAM_READ, Math.toIntExact(need));
+            //? end
         }
         Slot s = slot;
         s.state = COPYING;
@@ -90,7 +95,11 @@ public final class FrameGrabber {
     /** Runs on the render thread once the copy's fence has passed (no stall). */
     private static void copied(Slot s, Recorder r, long t, Source src) {
         if (s.buffer == null || s.buffer.isClosed()) { s.state = FREE; return; }
+        //? if >=1.21.6
         s.view = RenderSystem.getDevice().createCommandEncoder().mapBuffer(s.buffer, true, false);
+        //? else
+        //- s.view = RenderSystem.getDevice().createCommandEncoder().readBuffer(s.buffer);
+        //? end
         s.state = MAPPED;
         r.submit(new Recorder.Frame(s.view.data(), src.w(), src.h(), t, src.masks(), () -> s.state = RELEASED));
     }

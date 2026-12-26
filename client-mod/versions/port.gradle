@@ -81,5 +81,5 @@ sourceSets.configureEach { set ->
 }
 tasks.withType(ProcessResources).configureEach {
     inputs.property 'skippedMixins', skipped.sort().join(',')
-    filesMatching('*.mixins.json') { filter { String line -> skipped.any { line.trim().replace(',', '') == "\"${it}\"" } ? '' : line } }
+    filesMatching('*.mixins.json') { filter { String line -> skipped.any { line.trim().replace(',', '').replace('old.', '') == "\"${it}\"" } ? '' : line } }
 }
