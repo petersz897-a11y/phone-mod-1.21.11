@@ -116,3 +116,22 @@
 <1.21.2 | b.getColorArgb(x, y) | dev.craftphone.compat.GlDevice.abgr(b.getColor(x, y))
 <1.21.2 | p.kill((net.minecraft.server.world.ServerWorld) p.getWorld()); | p.kill();
 <1.21.2 | java.util.Set.of(), 180, 0, false); | java.util.Set.of(), 180, 0);
+<1.21 | net.minecraft.client.util.BufferAllocator | net.minecraft.client.render.BufferBuilder
+<1.21 | BufferAllocator | BufferBuilder
+<1.21 | Util.getOperatingSystem().open(dir); | Util.getOperatingSystem().open(dir.toFile());
+<1.21 | Util.getOperatingSystem().open(dir()); | Util.getOperatingSystem().open(dir().toFile());
+<1.21 | Util.getOperatingSystem().open(it.path()) | Util.getOperatingSystem().open(it.path().toFile())
+<1.21 | Util.getOperatingSystem().open(s.path()) | Util.getOperatingSystem().open(s.path().toFile())
+<1.21 | BufferBuilder b = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR); | BufferBuilder b = Tessellator.getInstance().getBuffer(); b.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+<1.21 | .color(color); | .color(color).next();
+<1.21 | .color(-1); | .color(-1).next();
+<1.21 | .light(FULL_BRIGHT); | .light(FULL_BRIGHT).next();
+<1.21 | RenderTickCounter tick) | float tick)
+<1.21 | RenderTickCounter counter) | float counter)
+<1.21 | RenderTickCounter counter, | float counter,
+<1.21 | render(Lnet/minecraft/client/render/RenderTickCounter;Z)V | render(FJZ)V
+<1.21 | (float counter, boolean tick, CallbackInfo ci) | (float counter, long time, boolean tick, CallbackInfo ci)
+<1.21 | .normal(e, v[i + 5], v[i + 6], v[i + 7]); | .normal(e, v[i + 5], v[i + 6], v[i + 7]).next();
+<1.21 | .normal(e, nx, ny, nz); | .normal(e, nx, ny, nz).next();
+<1.21 | c.gameRenderer.render(RenderTickCounter.ONE, true); | c.gameRenderer.render(1, net.minecraft.util.Util.getMeasuringTimeNano(), true);
+<1.21 | RenderTickCounter$Dynamic;beginRenderTick(JZ)I | RenderTickCounter;beginRenderTick(J)I
