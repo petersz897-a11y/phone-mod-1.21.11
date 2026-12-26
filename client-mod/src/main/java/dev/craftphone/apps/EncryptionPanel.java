@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import dev.craftphone.app.Scroll;
 import dev.craftphone.e2ee.E2ee;
 import dev.craftphone.net.BackendClient;
+import dev.craftphone.net.ServerChat;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.Ui;
@@ -72,7 +73,12 @@ final class EncryptionPanel {
     private void act(CompletableFuture<Void> f, String done) { f.whenComplete((r, e) -> { loadNumber(); message = e == null ? done : BackendClient.message(e); }); }
 
     /** The line at the top of a chat: what protects new messages, in a few words. */
-    static String status(E2ee.Info i, long me) {
+    static String status(E2ee.Info i, long me, JsonObject server) {
+        String s = status(i, me);
+        return server != null && s.startsWith("End-to-end") ? "Encrypted. " + AccountApp.str(server, "displayName") + "'s owner can read this" : s;
+    }
+
+    private static String status(E2ee.Info i, long me) {
         if (i.changed().contains(me)) return "New phone on your account - tap to check";
         if (!i.changed().isEmpty()) return "Safety number changed - tap to check";
         if (!i.added().isEmpty()) return "Someone was added - tap to check";
@@ -94,6 +100,8 @@ final class EncryptionPanel {
             y += 18;
         }
         y += info.problem() != null ? ui.wrapped(info.problem(), x, y, w, ui.theme.danger()) + 4
+                : ServerChat.server(chat) != null ? ui.wrapped("Messages are encrypted between your phone and this Minecraft server. The server decrypts them for its players, so whoever runs it can read them. "
+                        + "The player names in front of messages are what that server says. The relay in between can't read anything; it sees who writes to whom, and when.", x, y, w, ui.theme.muted()) + 4
                 : ui.wrapped("New messages and calls in this chat can only be read and heard on the phones of its members, not by the server. The server still sees who writes to whom, and when. "
                         + "Messages from before this phone joined can't be read here.", x, y, w, ui.theme.muted()) + 4;
         long me = os.backend().myId();

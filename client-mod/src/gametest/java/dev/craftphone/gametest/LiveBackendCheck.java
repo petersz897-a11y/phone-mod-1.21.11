@@ -70,7 +70,7 @@ final class LiveBackendCheck {
         ctx.runOnClient(c -> {
             if (PhoneOS.get().backend().signedIn()) PhoneOS.get().backend().logout();
             PhoneOS.get().settings().backendUrl = base;
-            PhoneOS.get().backend().register(me, "Minecraft Player", "phone-test-password");
+            PhoneOS.get().backend().register(me, "Minecraft Player", "phone-test-password", "");
         });
         check.accept(waitFor(() -> PhoneOS.get().backend().state() == BackendClient.State.ONLINE, 200), "phone registered and live connection is up");
         long myId = ctx.computeOnClient(c -> PhoneOS.get().backend().myId());

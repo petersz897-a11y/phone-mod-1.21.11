@@ -140,7 +140,7 @@ final class TwoClients {
         ctx.runOnClient(c -> {
             if (PhoneOS.get().backend().signedIn()) PhoneOS.get().backend().logout();
             PhoneOS.get().settings().backendUrl = base;
-            PhoneOS.get().backend().register(user, display, "two-client-password");
+            PhoneOS.get().backend().register(user, display, "two-client-password", "");
         });
         waitFor(ctx, () -> PhoneOS.get().backend().state() == BackendClient.State.ONLINE, 300);
     }

@@ -16,6 +16,7 @@ public final class Settings {
     public boolean doNotDisturb = false;
     public boolean notificationSound = true;
     public boolean privatePreviews = false;
+    public List<String> mutedServerPlayers = new ArrayList<>(); // "steve@somesmp", see net/ServerChat
     public int phoneSize = 1; // 0 small, 1 medium, 2 large
     public String backendUrl = "http://localhost:8080";
     public String homeLayout = "grid"; // grid | list

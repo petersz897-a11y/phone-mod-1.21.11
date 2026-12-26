@@ -16,7 +16,7 @@ final class EventNotifier {
                 long sender = d.getAsJsonObject("sender").get("id").getAsLong();
                 if (sender == backend.myId()) return;
                 String conv = d.get("conversationId").getAsString();
-                if (MessagesApp.isViewing(conv)) return;
+                if (MessagesApp.isViewing(conv) || ServerChat.muted(os.settings().mutedServerPlayers, d)) return;
                 String who = d.getAsJsonObject("sender").get("displayName").getAsString();
                 String body = os.settings().privatePreviews ? "New message" : d.get("body").getAsString();
                 boolean encrypted = d.has("encrypted") && d.get("encrypted").getAsBoolean();
