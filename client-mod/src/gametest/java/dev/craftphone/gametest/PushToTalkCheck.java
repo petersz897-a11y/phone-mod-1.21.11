@@ -77,6 +77,7 @@ final class PushToTalkCheck {
         ctx.takeScreenshot("craftphone-50-ptt-talking-phone-open");
         ctx.getInput().releaseKey(KEY);
         ctx.waitTicks(2);
+        Thread.sleep(60); // late ticks run back to back; the audio thread looks at the key every 20 ms
         check.accept(!transmitting(), "phone open: releasing V stops at once (within 2 ticks)");
         Thread.sleep(1200); // packets already in flight, also on the bad network of e2ee-test.sh
         check.accept(friendHears(400) == 0, "phone open: nothing sent after release");
@@ -92,6 +93,7 @@ final class PushToTalkCheck {
         ctx.takeScreenshot("craftphone-51-ptt-hud-talking");
         ctx.getInput().releaseKey(KEY);
         ctx.waitTicks(2);
+        Thread.sleep(60); // as above
         check.accept(!transmitting(), "phone closed: release stops at once");
 
         // Typing suppresses it: a phone text field, and a vanilla text field.
