@@ -171,6 +171,7 @@ public class CallService {
         boolean direct = type.equals("direct");
         if (direct) for (Long m : members) if (m != uid && (!users.areFriends(uid, m) || users.blockedEitherWay(uid, m)))
             throw ApiException.forbidden("not_friends", "You can only call friends");
+        members.forEach(users::requirePerson);
         if (members.size() > limit && !direct)
             throw ApiException.badRequest("too_many_members", (video ? "Video calls" : "Group calls") + " are limited to " + limit + " people");
 

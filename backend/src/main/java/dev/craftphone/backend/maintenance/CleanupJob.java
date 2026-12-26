@@ -2,6 +2,7 @@ package dev.craftphone.backend.maintenance;
 
 import dev.craftphone.backend.calls.CallService;
 import dev.craftphone.backend.chat.ConversationLifecycle;
+import dev.craftphone.backend.e2ee.E2eeService;
 import dev.craftphone.backend.shared.SharedState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,7 +18,7 @@ import java.util.concurrent.TimeUnit;
  * Periodic, idempotent tidy-up: running it twice changes nothing the second time. With several replicas only one runs
  * it per interval (a lock in the shared state). Covers what the request paths can leave behind: conversations nobody
  * is in, groups without an owner, memberships pointing at missing rows (only possible if foreign keys were bypassed),
- * friend requests older than 90 days, and call history rows still marked ringing/active for calls no replica has.
+ * friend requests older than 90 days, key changes every device has, and call history rows still marked ringing/active for calls no replica has.
  */
 @Component
 public class CleanupJob {
@@ -26,19 +27,22 @@ public class CleanupJob {
     /** A call row is written just before its shared state; give a starting call this long before judging it stale. */
     static final long CALL_MIN_AGE_MS = TimeUnit.MINUTES.toMillis(2);
 
-    public record Result(int orphanedMemberships, int ownersPromoted, int emptyConversations, int friendRequests, int staleCalls) {
-        int total() { return orphanedMemberships + ownersPromoted + emptyConversations + friendRequests + staleCalls; }
+    static final long KEY_CHANGE_MIN_AGE_MS = TimeUnit.DAYS.toMillis(90);
+
+    public record Result(int orphanedMemberships, int ownersPromoted, int emptyConversations, int friendRequests, int staleCalls, int keyChanges) {
+        int total() { return orphanedMemberships + ownersPromoted + emptyConversations + friendRequests + staleCalls + keyChanges; }
     }
 
     private final JdbcClient db;
     private final ConversationLifecycle lifecycle;
     private final CallService calls;
     private final SharedState shared;
+    private final E2eeService e2ee;
     private final long intervalMs;
 
-    public CleanupJob(JdbcClient db, ConversationLifecycle lifecycle, CallService calls, SharedState shared,
+    public CleanupJob(JdbcClient db, ConversationLifecycle lifecycle, CallService calls, SharedState shared, E2eeService e2ee,
                       @Value("${craftphone.cleanup.interval-ms:3600000}") long intervalMs) {
-        this.db = db; this.lifecycle = lifecycle; this.calls = calls; this.shared = shared; this.intervalMs = intervalMs;
+        this.db = db; this.lifecycle = lifecycle; this.calls = calls; this.shared = shared; this.e2ee = e2ee; this.intervalMs = intervalMs;
     }
 
     @Scheduled(initialDelayString = "${craftphone.cleanup.initial-delay-ms:60000}", fixedDelayString = "${craftphone.cleanup.interval-ms:3600000}")
@@ -66,6 +70,6 @@ public class CleanupJob {
         for (Long id : db.sql("SELECT id FROM calls WHERE status <> 'ended' AND created_at < ?").param(now - CALL_MIN_AGE_MS).query(Long.class).list()) {
             if (calls.closeIfAbandoned(id)) stale++;
         }
-        return new Result(orphans, ownerless.size(), empty, requests, stale);
+        return new Result(orphans, ownerless.size(), empty, requests, stale, e2ee.trimKeyChanges(now - KEY_CHANGE_MIN_AGE_MS));
     }
 }

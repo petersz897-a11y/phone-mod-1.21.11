@@ -48,6 +48,8 @@ public class ChatService {
             u.put("role", role(conv, m));
             members.add(u);
         }
+        // Receipts would show when somebody invisible is there, so they exist only where a server has to report back to a player.
+        if (members.stream().anyMatch(u -> u.containsKey("bridge"))) for (Map<String, Object> u : members) u.put("deliveredSeq", deliveredSeq(conv, (Long) u.get("id")));
         out.put("members", members);
         long lastSeq = ((Number) c.get("last_seq")).longValue();
         out.put("lastMessage", lastSeq == 0 ? null : messageBySeq(conv, lastSeq).orElse(null));
@@ -95,6 +97,7 @@ public class ChatService {
         if (distinct.isEmpty()) throw ApiException.badRequest("invalid_request", "Pick at least one friend");
         if (distinct.size() + 1 > maxMembers) throw ApiException.badRequest("too_many_members", "Groups can have up to " + maxMembers + " members");
         for (Long m : distinct) if (!users.areFriends(uid, m)) throw ApiException.forbidden("not_friends", "You can only add friends to a group");
+        distinct.forEach(users::requirePerson);
         long now = System.currentTimeMillis();
         db.sql("INSERT INTO conversations (type, name, created_by, created_at) VALUES ('group', ?, ?, ?)").params(name.strip(), uid, now).update();
         long id = db.sql("SELECT MAX(id) FROM conversations WHERE created_by = ? AND type = 'group'").param(uid).query(Long.class).single();
@@ -190,6 +193,18 @@ public class ChatService {
     public void markRead(long uid, long conv, long seq) {
         role(conv, uid);
         db.sql("UPDATE conversation_members SET last_read_seq = ? WHERE conversation_id = ? AND user_id = ? AND last_read_seq < ?").params(seq, conv, uid, seq).update();
+    }
+
+    private long deliveredSeq(long conv, long uid) {
+        return db.sql("SELECT last_delivered_seq FROM conversation_members WHERE conversation_id = ? AND user_id = ?").params(conv, uid).query(Long.class).single();
+    }
+
+    /** Notes that a member's device has everything up to seq. Returns the new position, or 0 when it is not news. */
+    public long markDelivered(long uid, long conv, long seq) {
+        role(conv, uid);
+        long upTo = Math.min(seq, db.sql("SELECT last_seq FROM conversations WHERE id = ?").param(conv).query(Long.class).single());
+        return db.sql("UPDATE conversation_members SET last_delivered_seq = ? WHERE conversation_id = ? AND user_id = ? AND last_delivered_seq < ?")
+                .params(upTo, conv, uid, upTo).update() == 1 ? upTo : 0;
     }
 
     private Map<String, Object> toJson(Map<String, Object> r) {

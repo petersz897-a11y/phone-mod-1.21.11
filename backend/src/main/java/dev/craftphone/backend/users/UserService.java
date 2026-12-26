@@ -23,7 +23,7 @@ public class UserService {
     public static final Set<String> DISCOVERABLE = Set.of("everyone", "friends_of_friends", "nobody");
     private static final String COLS = "id, username, display_name, bio, status, status_message, profile_visibility, created_at, "
             + "discoverable, show_status, show_activity, share_server, show_mutuals, allow_encounters, show_held_phone, allow_requests, "
-            + "mc_uuid, mc_name, mc_verified_at";
+            + "mc_uuid, mc_name, mc_verified_at, bridge";
 
     private final JdbcClient db;
     private final Presence presence;
@@ -42,6 +42,12 @@ public class UserService {
 
     public boolean areFriends(long a, long b) {
         return db.sql("SELECT COUNT(*) FROM friendships WHERE user_id = ? AND friend_id = ?").params(a, b).query(Long.class).single() > 0;
+    }
+
+    /** Connected Minecraft servers only take part in one-to-one text chats. */
+    public void requirePerson(long id) {
+        if (db.sql("SELECT COUNT(*) FROM users WHERE id = ? AND bridge = TRUE").param(id).query(Long.class).single() > 0)
+            throw ApiException.badRequest("server_account", "This is a Minecraft server. It can only get text messages, in a chat of its own");
     }
 
     /** True if either user blocked the other. */
@@ -148,6 +154,7 @@ public class UserService {
         m.put("username", r.get("username"));
         m.put("displayName", r.get("display_name"));
         m.put("createdAt", r.get("created_at"));
+        if (Boolean.TRUE.equals(r.get("bridge"))) m.put("bridge", true); // a Minecraft server, not a person's phone
         return m;
     }
 

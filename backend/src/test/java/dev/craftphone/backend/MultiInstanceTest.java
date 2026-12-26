@@ -428,6 +428,6 @@ class MultiInstanceTest {
         assertEquals("failed", db.sql("SELECT end_reason FROM calls WHERE id = ?").param(staleCall).query(String.class).single());
 
         CleanupJob.Result second = job.run(System.currentTimeMillis());
-        assertEquals(new CleanupJob.Result(0, 0, 0, 0, 0), second, "running again changes nothing");
+        assertEquals(new CleanupJob.Result(0, 0, 0, 0, 0, 0), second, "running again changes nothing");
     }
 }
