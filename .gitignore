@@ -6,7 +6,19 @@ out/
 .idea/
 logs/
 .env
+.env.*
+!.env.example
 *.log
-dist/*.jar
+dist/
 wt/
 backend/data/
+# local databases, keys and extracted libraries
+*.db
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+.lwjgl/
+.claude/
+local.properties
