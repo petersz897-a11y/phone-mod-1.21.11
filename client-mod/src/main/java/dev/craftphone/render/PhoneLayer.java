@@ -19,8 +19,10 @@ import net.minecraft.client.render.RawProjectionMatrix;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
+//? if >=1.21.9
 import net.minecraft.client.render.command.OrderedRenderCommandQueueImpl;
 import net.minecraft.client.render.command.RenderDispatcher;
+//? end
 import net.minecraft.client.util.BufferAllocator;
 import net.minecraft.client.util.Window;
 import net.minecraft.client.util.math.MatrixStack;
@@ -49,10 +51,14 @@ public final class PhoneLayer {
     private static final float HAND_FOV = 70f;         // GameRenderer draws the hand with a fixed 70 degree projection
 
     private static SimpleFramebuffer target;
-    private static OrderedRenderCommandQueueImpl queue;
     private static VertexConsumerProvider.Immediate immediate;
     private static BufferAllocator allocator;
+    //? if >=1.21.9
+    private static OrderedRenderCommandQueueImpl queue;
     private static RenderDispatcher dispatcher;
+    //? else
+    //- private static OrderedRenderCommandQueue queue;
+    //? end
     private static RawProjectionMatrix projection;
     private static int regionX, regionY;
     private static boolean pending, failed;
@@ -95,7 +101,9 @@ public final class PhoneLayer {
             RenderSystem.outputColorTextureOverride = target.getColorAttachmentView();
             RenderSystem.outputDepthTextureOverride = target.getDepthAttachmentView();
             HeldPhoneRenderer.drawOwnPhone(m, queue, light, true);
+            //? if >=1.21.9
             dispatcher.render();
+            //? end
             immediate.draw();
             pending = true;
         } catch (RuntimeException e) {
@@ -137,12 +145,16 @@ public final class PhoneLayer {
 
     private static void ensure(int w, int h) {
         MinecraftClient c = MinecraftClient.getInstance();
-        if (dispatcher == null) {
+        if (queue == null) {
             allocator = new BufferAllocator(1 << 18);
             immediate = VertexConsumerProvider.immediate(allocator);
+            //? if >=1.21.9
             queue = new OrderedRenderCommandQueueImpl();
             dispatcher = new RenderDispatcher(queue, c.getBlockRenderManager(), immediate, c.getAtlasManager(),
                     c.getBufferBuilders().getOutlineVertexConsumers(), c.getBufferBuilders().getEffectVertexConsumers(), c.textRenderer);
+            //? else
+            //- queue = new OrderedRenderCommandQueue(immediate);
+            //? end
             projection = new RawProjectionMatrix("CraftPhone phone layer");
         }
         int tw = target == null ? 0 : target.textureWidth, th = target == null ? 0 : target.textureHeight;
@@ -175,13 +187,19 @@ public final class PhoneLayer {
     static void tick(boolean phoneVisible) {
         if (phoneVisible) { idleTicks = 0; return; }
         failed = false;
-        if (dispatcher != null && ++idleTicks > RELEASE_AFTER_TICKS) release();
+        if (queue != null && ++idleTicks > RELEASE_AFTER_TICKS) release();
     }
 
     static void release() {
         pending = false;
         if (target != null) { MinecraftClient.getInstance().getTextureManager().destroyTexture(TEXTURE); target.delete(); target = null; }
-        if (dispatcher != null) { dispatcher.close(); allocator.close(); projection.close(); dispatcher = null; }
+        if (queue == null) return;
+        //? if >=1.21.9
+        dispatcher.close();
+        //? end
+        allocator.close();
+        projection.close();
+        queue = null;
     }
 
     // ---- making room ----

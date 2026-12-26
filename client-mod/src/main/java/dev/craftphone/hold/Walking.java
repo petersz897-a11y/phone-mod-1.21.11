@@ -30,7 +30,9 @@ public final class Walking {
         boolean now = active();
         // Another screen, or none, sets the keys itself.
         if (!now && !(walking && c.currentScreen instanceof PhoneScreen)) { walking = false; return; }
+        //? if >=1.21.9
         if (now && !walking) KeyBinding.restoreToggleStates(); // opening the phone doesn't end a toggled sneak or sprint
+        //? end
         for (KeyBinding k : new KeyBinding[]{o.forwardKey, o.backKey, o.leftKey, o.rightKey, o.jumpKey, o.sneakKey, o.sprintKey}) {
             boolean held = now && held(c, k);
             if (!toggles(o, k) && held != k.isPressed()) k.setPressed(held);
@@ -63,6 +65,10 @@ public final class Walking {
         if (c.player == null) return;
         Window w = c.getWindow();
         double s = c.options.getMouseSensitivity().getValue() * 0.6 + 0.2, k = s * s * s * 8 * w.getWidth() / w.getScaledWidth();
+        //? if >=1.21.9
         c.player.changeLookDirection(dx * k * (c.options.getInvertMouseX().getValue() ? -1 : 1), dy * k * (c.options.getInvertMouseY().getValue() ? -1 : 1));
+        //? else
+        //- c.player.changeLookDirection(dx * k, dy * k * (c.options.getInvertYMouse().getValue() ? -1 : 1));
+        //? end
     }
 }

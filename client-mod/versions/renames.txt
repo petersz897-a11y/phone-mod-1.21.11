@@ -6,3 +6,26 @@
 <1.21.11 | RenderLayers.text( | RenderLayer.getText(
 <1.21.11 | RenderLayers.entitySolid( | RenderLayer.getEntitySolid(
 <1.21.11 | RenderLayers.entityCutout( | RenderLayer.getEntityCutout(
+<1.21.9 | net.minecraft.client.input.KeyInput | dev.craftphone.compat.KeyInput
+<1.21.9 | net.minecraft.client.input.CharInput | dev.craftphone.compat.CharInput
+<1.21.9 | net.minecraft.client.gui.Click; | dev.craftphone.compat.Click;
+<1.21.9 | net.minecraft.client.render.command.OrderedRenderCommandQueue; | dev.craftphone.compat.OrderedRenderCommandQueue;
+<1.21.9 | net.minecraft.entity.player.SkinTextures | net.minecraft.client.util.SkinTextures
+<1.21.9 | extends Screen { | extends dev.craftphone.compat.InputScreen {
+<1.21.9 | KeyBinding.Category category | String category
+<1.21.9 | .matchesKey(input) | .matchesKey(input.key(), input.scancode())
+<1.21.9 | isKeyPressed(c.getWindow(), | isKeyPressed(c.getWindow().getHandle(),
+<1.21.9 | isKeyPressed(client.getWindow(), | isKeyPressed(client.getWindow().getHandle(),
+<1.21.9 | isKeyPressed(MinecraftClient.getInstance().getWindow(), | isKeyPressed(MinecraftClient.getInstance().getWindow().getHandle(),
+<1.21.9 | .getEntityWorld() | .getWorld()
+<1.21.9 | k.getId() | k.getTranslationKey()
+<1.21.9 | .getApiServices().sessionService() | .getSessionService()
+<1.21.9 | PlayerEntityRenderer<?> | PlayerEntityRenderer
+<1.21.9 | .setArmAngle(state, | .setArmAngle(
+<1.21.9 | ours.getId() | ours.getTranslationKey()
+<1.21.9 | other.getId() | other.getTranslationKey()
+<1.21.9 | .keyPressed(new dev.craftphone.compat.KeyInput(key, 0, GLFW.GLFW_MOD_CONTROL)) | .keyPressed(key, 0, GLFW.GLFW_MOD_CONTROL)
+<1.21.9 | new ChatScreen("", false) | new ChatScreen("")
+<1.21.9 | .onPress(new KeyInput(GLFW.GLFW_KEY_ENTER, 0, 0)) | .onPress()
+<1.21.9 | .getEntityPos() | .getPos()
+<1.21.9 | .getGameProfile().name() | .getGameProfile().getName()

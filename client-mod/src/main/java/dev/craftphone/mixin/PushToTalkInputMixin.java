@@ -13,7 +13,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Keyboard.class)
 public abstract class PushToTalkInputMixin {
     @Inject(method = "onKey", at = @At("HEAD"))
+    //? if >=1.21.9
     private void craftphone$pttKey(long window, int action, KeyInput input, CallbackInfo ci) {
+    //? else
+    //- private void craftphone$pttKey(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
+    //- KeyInput input = new KeyInput(key, scancode, modifiers);
+    //? end
         if (action == GLFW.GLFW_PRESS && PushToTalk.key() != null && PushToTalk.key().matchesKey(input)) PushToTalk.notePress();
     }
 }

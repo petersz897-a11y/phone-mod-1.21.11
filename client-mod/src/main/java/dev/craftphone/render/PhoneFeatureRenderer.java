@@ -48,7 +48,12 @@ public final class PhoneFeatureRenderer extends FeatureRenderer<PlayerEntityRend
     }
 
     @Override
+    //? if >=1.21.9
     public void render(MatrixStack m, OrderedRenderCommandQueue q, int light, PlayerEntityRenderState state, float limbAngle, float limbDistance) {
+    //? else
+    //- public void render(MatrixStack m, net.minecraft.client.render.VertexConsumerProvider buffers, int light, PlayerEntityRenderState state, float limbAngle, float limbDistance) {
+    //- OrderedRenderCommandQueue q = new OrderedRenderCommandQueue(buffers);
+    //? end
         if (state.invisible) return;
         Holding h = holding(state);
         if (h == null) return;

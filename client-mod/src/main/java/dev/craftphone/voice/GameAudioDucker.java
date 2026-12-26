@@ -44,7 +44,11 @@ public final class GameAudioDucker {
         }
         if (!changed) return;
         multipliers = next;
+        //? if >=1.21.9
         if (client.getSoundManager() != null) client.getSoundManager().refreshSoundVolumes(SoundCategory.MASTER); // re-applies to playing sounds
+        //? else
+        //- if (client.getSoundManager() != null) client.getSoundManager().updateSoundVolume(SoundCategory.VOICE, 1); // re-applies to all playing sounds; MASTER would set the overall volume
+        //? end
     }
 
     /** Game closing: back to normal at once. */

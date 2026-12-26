@@ -22,11 +22,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(HeldItemRenderer.class)
 public abstract class HeldItemRendererMixin {
     @Shadow
+    //? if >=1.21.9
     private void renderArmHoldingItem(MatrixStack matrices, OrderedRenderCommandQueue queue, int light, float equipProgress, float swingProgress, Arm arm) {}
+    //? else
+    //- private void renderArmHoldingItem(MatrixStack matrices, net.minecraft.client.render.VertexConsumerProvider buffers, int light, float equipProgress, float swingProgress, Arm arm) {}
+    //? end
 
     @Inject(method = "renderFirstPersonItem", at = @At("HEAD"), cancellable = true)
     private void craftphone$renderPhone(AbstractClientPlayerEntity player, float tickProgress, float pitch, Hand hand, float swingProgress, ItemStack item,
+    //? if >=1.21.9
                                         float equipProgress, MatrixStack matrices, OrderedRenderCommandQueue queue, int light, CallbackInfo ci) {
+    //? else
+    //- float equipProgress, MatrixStack matrices, net.minecraft.client.render.VertexConsumerProvider buffers, int light, CallbackInfo ci) {
+    //? end
         HeldPhoneController ctl = HeldPhoneController.get();
         if (!ctl.hold().visible() || player != MinecraftClient.getInstance().player) return;
         Hand phoneHand = ctl.inOffHand(player) ? Hand.OFF_HAND : Hand.MAIN_HAND;
@@ -36,7 +44,12 @@ public abstract class HeldItemRendererMixin {
         matrices.push();
         matrices.peek().loadIdentity();
         matrices.multiplyPositionMatrix(new Matrix4f(RenderSystem.getModelViewMatrix()).invert()); // straight in front of the camera
+        //? if >=1.21.9
         HeldPhoneRenderer.firstPerson(matrices, queue, light, arm, tickProgress, swingProgress, !player.isInvisible(), this::renderArmHoldingItem);
+        //? else
+        //- HeldPhoneRenderer.firstPerson(matrices, new OrderedRenderCommandQueue(buffers), light, arm, tickProgress, swingProgress, !player.isInvisible(),
+        //- (m, q, l, equip, swing, a) -> renderArmHoldingItem(m, q.buffers(), l, equip, swing, a));
+        //? end
         matrices.pop();
         ci.cancel();
     }

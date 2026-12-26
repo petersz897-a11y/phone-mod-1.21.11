@@ -12,7 +12,9 @@ import dev.craftphone.ui.Rect;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+//? if >=1.21.9
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
+//? end
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gl.SimpleFramebuffer;
@@ -20,8 +22,10 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.render.VertexConsumerProvider;
+//? if >=1.21.9
 import net.minecraft.client.render.command.OrderedRenderCommandQueueImpl;
 import net.minecraft.client.render.command.RenderDispatcher;
+//? end
 import net.minecraft.client.render.fog.FogRenderer;
 import net.minecraft.client.texture.AbstractTexture;
 import net.minecraft.client.util.BufferAllocator;
@@ -66,7 +70,9 @@ public final class LiveScreen {
     private static GuiRenderer renderer;
     private static GuiRenderState state;
     private static BufferAllocator allocator;
+    //? if >=1.21.9
     private static RenderDispatcher dispatcher;
+    //? end
     private static int scale;
     private static boolean rendering, dirty = true, failed;
     private static PhoneDisplay.View shown; // what the texture holds now; null = nothing valid
@@ -88,8 +94,15 @@ public final class LiveScreen {
         ClientTickEvents.END_CLIENT_TICK.register(LiveScreen::tick);
         // The raised phone is the interface: no crosshair over its screen.
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, old -> (ctx, counter) -> { if (!physical()) old.render(ctx, counter); });
+        //? if >=1.21.9
         ResourceLoader.get(ResourceType.CLIENT_RESOURCES).registerReloader(Identifier.of(CraftPhoneClient.MOD_ID, "live_screen"),
                 (SynchronousResourceReloader) manager -> { release(); PhoneLayer.release(); });
+        //? else
+        //- net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
+        //- @Override public Identifier getFabricId() { return Identifier.of(CraftPhoneClient.MOD_ID, "live_screen"); }
+        //- @Override public void reload(net.minecraft.resource.ResourceManager manager) { release(); PhoneLayer.release(); }
+        //- });
+        //? end
     }
 
     private static Settings settings() { return PhoneOS.get().settings(); }
@@ -261,10 +274,14 @@ public final class LiveScreen {
         state = new GuiRenderState();
         allocator = new BufferAllocator(1536);
         VertexConsumerProvider.Immediate immediate = VertexConsumerProvider.immediate(allocator);
+        //? if >=1.21.9
         OrderedRenderCommandQueueImpl queue = new OrderedRenderCommandQueueImpl();
         dispatcher = new RenderDispatcher(queue, c.getBlockRenderManager(), immediate, c.getAtlasManager(),
                 c.getBufferBuilders().getOutlineVertexConsumers(), c.getBufferBuilders().getEffectVertexConsumers(), c.textRenderer);
         renderer = new GuiRenderer(state, immediate, queue, dispatcher, List.of());
+        //? else
+        //- renderer = new GuiRenderer(state, immediate, List.of());
+        //? end
         c.getTextureManager().registerTexture(TEXTURE, new LiveTexture(target));
         shown = null;
     }
@@ -274,12 +291,14 @@ public final class LiveScreen {
         if (target == null) return;
         MinecraftClient.getInstance().getTextureManager().destroyTexture(TEXTURE);
         renderer.close();
+        //? if >=1.21.9
         dispatcher.close();
+        dispatcher = null;
+        //? end
         allocator.close();
         target.delete();
         target = null;
         renderer = null;
-        dispatcher = null;
         allocator = null;
         state = null;
         shown = null;

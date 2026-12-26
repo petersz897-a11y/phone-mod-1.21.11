@@ -6,10 +6,12 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecraft.client.MinecraftClient;
+//? if >=1.21.9
 import net.minecraft.client.font.EffectGlyph;
 import net.minecraft.client.font.GlyphProvider;
-import net.minecraft.client.font.TextRenderer;
 import net.minecraft.text.StyleSpriteSource;
+//? end
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.util.Identifier;
 
 /**
@@ -36,11 +38,17 @@ public final class PhoneFont {
     }
 
     private static TextRenderer create(String font) {
+        //? if >=1.21.9
         TextRenderer.GlyphsProvider vanilla = ((TextRendererAccessor) MinecraftClient.getInstance().textRenderer).craftphone$fonts();
         StyleSpriteSource ours = new StyleSpriteSource.Font(Identifier.of("craftphone", font));
         return new TextRenderer(new TextRenderer.GlyphsProvider() {
             @Override public GlyphProvider getGlyphs(StyleSpriteSource source) { return vanilla.getGlyphs(StyleSpriteSource.DEFAULT.equals(source) ? ours : source); }
             @Override public EffectGlyph getRectangleGlyph() { return vanilla.getRectangleGlyph(); }
         });
+        //? else
+        //- var vanilla = ((TextRendererAccessor) MinecraftClient.getInstance().textRenderer).craftphone$fonts();
+        //- Identifier ours = Identifier.of("craftphone", font);
+        //- return new TextRenderer(id -> vanilla.apply(net.minecraft.text.Style.DEFAULT_FONT_ID.equals(id) ? ours : id), false);
+        //? end
     }
 }

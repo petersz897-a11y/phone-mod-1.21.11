@@ -72,7 +72,12 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
             if (f.tab() == t.id && w > 0 && h > 0) {
                 if (texture == null) { texture = new PageTexture(); MinecraftClient.getInstance().getTextureManager().registerTexture(TEXTURE, texture); }
                 if (texture.w != w || texture.h != h) texture.resize(w, h);
-                RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.gpu(), f.pixels(), NativeImage.Format.RGBA, 0, 0, 0, 0, w, h);
+                //? if >=1.21.9
+                var pixels = f.pixels();
+                //? else
+                //- var pixels = f.pixels().asIntBuffer();
+                //? end
+                RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.gpu(), pixels, NativeImage.Format.RGBA, 0, 0, 0, 0, w, h);
                 texture.tab = t.id;
                 LiveScreen.markDirty();
             }

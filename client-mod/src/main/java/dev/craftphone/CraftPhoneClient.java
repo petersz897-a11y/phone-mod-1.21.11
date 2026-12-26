@@ -43,7 +43,11 @@ public final class CraftPhoneClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         PhoneOS.init();
+        //? if >=1.21.9
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
+        //? else
+        //- String category = "key.category." + MOD_ID + ".main";
+        //? end
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.toggle",
                 InputUtil.Type.KEYSYM, SVC_KEYS ? GLFW.GLFW_KEY_K : GLFW.GLFW_KEY_M, category)); // P is vanilla's Social Interactions key
         pushToTalkKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.craftphone.push_to_talk",
