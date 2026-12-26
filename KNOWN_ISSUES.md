@@ -13,6 +13,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 
 ## Other Minecraft versions
 - Each file works on exactly the Minecraft version in its name.
+- 0.7.3 for 1.21.8 needs Fabric API 0.131.0 or newer; with an older one the game crashes when the phone is taken out. Fixed in the source after that release; the files for 1.21.6 and 1.21.7 have the fix.
 - The files for 1.20.4 and older are built for Java 17, the Java these versions come with, but were tested on Java 21.
 - 1.19.4 and older: emoji that the phone's own font doesn't have show as boxes. Text and the phone's own symbols are fine.
 - On some of them the key names in the hint above the phone can be small letters ("[g]"), as Minecraft itself writes them there.

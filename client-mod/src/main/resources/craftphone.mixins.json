@@ -27,6 +27,7 @@
     "old.KeyBindingMixin",
     "old.NativeImageAccessor",
     "old.ScreenMixin",
+    "old.SpecialGuiElementRegistryMixin",
     "old.TextureManagerMixin",
     "TextRendererAccessor"
   ],

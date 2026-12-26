@@ -68,6 +68,9 @@ public final class LiveScreen {
     private static final int RELEASE_AFTER_TICKS = 40; // put away for 2 s: free the GPU memory
     private static final long BUSY_NANOS = 400_000_000L; // after input the interface animates: refresh every frame
 
+    //? if >=1.21.6 <1.21.9
+    //- public static boolean creating; // for SpecialGuiElementRegistryMixin
+    //? end
     private static SimpleFramebuffer target;
     //? if >=1.21.6
     private static GuiRenderer renderer;
@@ -352,7 +355,8 @@ public final class LiveScreen {
                 c.getBufferBuilders().getOutlineVertexConsumers(), c.getBufferBuilders().getEffectVertexConsumers(), c.textRenderer);
         renderer = new GuiRenderer(state, immediate, queue, dispatcher, List.of());
         //? elif >=1.21.6 <1.21.9
-        //- renderer = new GuiRenderer(state, immediate, List.of());
+        //- creating = true;
+        //- try { renderer = new GuiRenderer(state, immediate, List.of()); } finally { creating = false; }
         //? end
         c.getTextureManager().registerTexture(TEXTURE, new LiveTexture(target));
         shown = null;
