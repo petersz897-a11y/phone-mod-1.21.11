@@ -230,3 +230,77 @@
 <1.19.1 | EditBoxWidget | TextFieldWidget
 <1.19.1 | s.getUuidOrNull() | s.getProfile().getId()
 <1.19.1 | ? ours : id), false); | ? ours : id));
+# From here on: 26.1 and newer. The source has been translated to Minecraft's own names before these are applied.
+>=26.1 | GuiGraphics | GuiGraphicsExtractor
+>=26.1 | net.minecraft.client.gui.render.state. | net.minecraft.client.renderer.state.gui.
+>=26.1 | client.keybinding.v1. | client.keymapping.v1.
+>=26.1 | KeyBindingHelper | KeyMappingHelper
+>=26.1 | .registerKeyBinding( | .registerKeyMapping(
+>=26.1 | PayloadTypeRegistry.playC2S() | PayloadTypeRegistry.serverboundPlay()
+>=26.1 | PayloadTypeRegistry.playS2C() | PayloadTypeRegistry.clientboundPlay()
+>=26.1 | net.minecraft.client.renderer.LightTexture | net.minecraft.util.LightCoordsUtil
+>=26.1 | LightTexture. | LightCoordsUtil.
+>=26.1 | PlayerFaceRenderer.draw( | PlayerFaceExtractor.extractRenderState(
+>=26.1 | PlayerFaceRenderer | PlayerFaceExtractor
+>=26.1 | LivingEntityFeatureRendererRegistrationCallback | LivingEntityRenderLayerRegistrationCallback
+>=26.1 | Screens.getButtons( | Screens.getWidgets(
+>=26.1 | .registerReloader( | .registerReloadListener(
+>=26.1 | void render(GuiGraphicsExtractor ctx, int mouseX | void extractRenderState(GuiGraphicsExtractor ctx, int mouseX
+>=26.1 | void render(GuiGraphicsExtractor ctx, DeltaTracker | void extractRenderState(GuiGraphicsExtractor ctx, DeltaTracker
+>=26.1 | void renderBackground(GuiGraphicsExtractor ctx, | void extractBackground(GuiGraphicsExtractor ctx,
+>=26.1 | .render(ctx, counter) | .extractRenderState(ctx, counter)
+>=26.1 | .drawString( | .text(
+>=26.1 | public void render(PoseStack m, SubmitNodeCollector q, | public void submit(PoseStack m, SubmitNodeCollector q,
+>=26.1 | PerspectiveProjectionMatrixBuffer | ProjectionMatrixBuffer
+>=26.1 | input.codepoint(), input.modifiers()) | input.codepoint(), 0)
+>=26.1 | c.getBlockRenderer(), | c.getModelManager(),
+>=26.1 | @Inject(method = "runTick", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/pipeline/RenderTarget; | @Inject(method = "renderFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;
+>=26.1 | crumblingBufferSource(), c.font); | crumblingBufferSource(), c.font, c.gameRenderer.getGameRenderState());
+>=26.1 | .getClientWorld() | .getClientLevel()
+>=26.1 | PhoneFont.get().getWidth( | PhoneFont.get().width(
+>=26.1 | PhoneFont.big().getWidth( | PhoneFont.big().width(
+>=26.1 | c.resizeDisplay(); | c.resizeGui();
+>=26.1 | LiveScreen.target().textureWidth | LiveScreen.target().width
+>=26.1 | LiveScreen.target().textureHeight | LiveScreen.target().height
+>=26.1 | c.gui.getChat().addMessage( | c.gui.getChat().addClientSystemMessage(
+>=26.1 | new OptionsScreen(null, net.minecraft.client.Minecraft.getInstance().options) | new OptionsScreen(null, net.minecraft.client.Minecraft.getInstance().options, false)
+>=26.1 | 0.05f, 100f); | 0.05f, 100f, RenderSystem.getDevice().isZZeroToOne());
+# 26.2: depth runs the other way round (1 is near, 0 is far); drawing goes through the game's own FeatureRenderDispatcher.
+>=26.2 | 0.05f, 100f, RenderSystem.getDevice().isZZeroToOne()); | 100f, 0.05f, RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
+>=26.2 | target.getColorTexture(), 0, target.getDepthTexture(), 1); | target.getColorTexture(), new Vector4f(0, 0, 0, 0), target.getDepthTexture(), 0);
+>=26.2 | target.getColorTexture(), 0xFF000000); | target.getColorTexture(), new org.joml.Vector4f(0, 0, 0, 1));
+>=26.2 | nw, nh, true); | nw, nh, true, com.mojang.blaze3d.GpuFormat.RGBA8_UNORM);
+>=26.2 | W * k, H * k, false); | W * k, H * k, false, com.mojang.blaze3d.GpuFormat.RGBA8_UNORM);
+>=26.2 | import net.minecraft.client.renderer.MultiBufferSource; | // MultiBufferSource is gone
+>=26.2 | c.screen | c.gui.screen()
+>=26.2 | client.screen instanceof | client.gui.screen() instanceof
+>=26.2 | client.screen == | client.gui.screen() ==
+>=26.2 | client.screen, | client.gui.screen(),
+>=26.2 | getInstance().screen | getInstance().gui.screen()
+>=26.2 | c.setScreen( | c.gui.setScreen(
+>=26.2 | client.setScreen( | client.gui.setScreen(
+>=26.2 | minecraft.setScreen( | minecraft.gui.setScreen(
+>=26.2 | getInstance().setScreen( | getInstance().gui.setScreen(
+>=26.2 | c.gui.getChat() | c.gui.hud.getChat()
+>=26.2 | c.options.hideGui = true; | if (!c.gui.hud.isHidden()) c.gui.hud.toggle();
+>=26.2 | c.options.hideGui = false; | if (c.gui.hud.isHidden()) c.gui.hud.toggle();
+>=26.2 | c.options.hideGui | c.gui.hud.isHidden()
+>=26.2 | RenderSystem.getModelViewMatrix() | RenderSystem.getModelViewMatrixCopy()
+>=26.2 | .getGameRenderState() | .gameRenderState()
+>=26.2 | com.mojang.blaze3d.textures.TextureFormat | com.mojang.blaze3d.GpuFormat
+>=26.2 | TextureFormat.RGBA8, | GpuFormat.RGBA8_UNORM,
+>=26.2 | .getFormat().pixelSize() | .getFormat().blockSize()
+>=26.2 | mc.getMainRenderTarget() | mc.gameRenderer.mainRenderTarget()
+>=26.2 | target = "Lnet/minecraft/client/Minecraft;getMainRenderTarget() | target = "Lnet/minecraft/client/renderer/GameRenderer;mainRenderTarget()
+>=26.2 | craftphone$target(Minecraft client, | craftphone$target(net.minecraft.client.renderer.GameRenderer client,
+>=26.2 | GpuBuffer.MappedView | com.mojang.blaze3d.buffers.GpuBufferSlice.MappedView
+>=26.2 | RenderSystem.getDevice().createCommandEncoder().mapBuffer(s.buffer, true, false) | s.buffer.map(true, false)
+>=26.2 | pixels, NativeImage.Format.RGBA, 0, 0, 0, 0, w, h) | pixels, 0, 0, 0, 0, w, h)
+>=26.2 | img, l, 0, 0, 0, size, size, 0, 0) | img, l, 0, 0, 0)
+>=26.2 | renderer.render(fog.getBuffer(FogRenderer.FogMode.NONE)); | renderer.render();
+>=26.2 | target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;blitToScreen()V" | target = "Lcom/mojang/blaze3d/systems/GpuSurface;blitFromTexture(Lcom/mojang/blaze3d/systems/CommandEncoder;Lcom/mojang/blaze3d/textures/GpuTextureView;)V"
+>=26.2 | sp.getClientLevel().waitForChunksRender() | sp.getConnection().waitForChunksRender()
+>=26.2 | conn.getClientLevel().waitForChunksRender() | conn.waitForChunksRender()
+>=26.2 | context.TestServerConnection conn | context.TestDedicatedServerConnection conn
+>=26.2 | publishServer(GameType.SURVIVAL, | publishServer(net.minecraft.server.MinecraftServer.MultiplayerScope.LAN, GameType.SURVIVAL,
+>=26.2 | method = "renderArmWithItem" | method = "submitArmWithItem"

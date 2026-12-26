@@ -1,10 +1,19 @@
 plugins {
-    id 'fabric-loom' version "${loom_version}"
+    id 'fabric-loom' version "${loom_version}" apply false
+    id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
 }
+// Minecraft 26.1 and newer has readable names of its own: nothing is remapped, and the source is translated to them first.
+def ownNames = project.findProperty('mc')?.startsWith('26.')
+apply plugin: ownNames ? 'net.fabricmc.fabric-loom' : 'fabric-loom'
 
 group = project.maven_group
 base { archivesName = project.archives_base_name }
 
+ext.sourceStamp = { // changes with any Java file: tells whether the translated source is still the current one
+    def d = java.security.MessageDigest.getInstance('SHA-256')
+    fileTree('src').matching { include '**/*.java' }.files.sort { it.path }.each { d.update(it.path.bytes); d.update(it.bytes) }
+    d.digest().encodeHex().toString()
+}
 if (project.hasProperty('mc')) apply from: 'versions/port.gradle' // another Minecraft version than the one in gradle.properties
 else { // stand-ins for classes that older versions don't have
     sourceSets.main.java.exclude 'dev/craftphone/compat/**', 'dev/craftphone/mixin/old/**'
@@ -43,9 +52,10 @@ configurations { svcRuntime }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    if (!ownNames) mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    def mod = ownNames ? 'implementation' : 'modImplementation'
+    add mod, "net.fabricmc:fabric-loader:${project.loader_version}"
+    add mod, "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
     // Opus voice codec in pure Java (BSD licence); bundled inside the mod jar, no native libraries.
     implementation 'io.github.jaredmdobson:concentus:1.0.2'
@@ -92,7 +102,7 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
     it.options.release = javaVersion
-    it.options.compilerArgs += ['-Xlint:deprecation', '-Xlint:unchecked']
+    it.options.compilerArgs += ['-Xlint:deprecation', '-Xlint:unchecked', '-Xmaxerrs', '1000']
 }
 
 test { useJUnitPlatform() }
@@ -150,7 +160,7 @@ def gametestJar = tasks.register('gametestJar', Jar) {
     archiveClassifier = 'gametest-dev'
     destinationDirectory = layout.buildDirectory.dir('devlibs')
 }
-def remapGametestJar = tasks.register('remapGametestJar', net.fabricmc.loom.task.RemapJarTask) {
+def remapGametestJar = ownNames ? gametestJar : tasks.register('remapGametestJar', net.fabricmc.loom.task.RemapJarTask) {
     inputFile = gametestJar.flatMap { it.archiveFile }
     archiveClassifier = 'gametest'
     destinationDirectory = layout.buildDirectory.dir('devlibs')
@@ -171,10 +181,24 @@ tasks.register('prodClientGameTest', net.fabricmc.loom.task.prod.ClientProductio
 }
 
 tasks.register('dist', Copy) {
-    dependsOn remapJar
-    from(remapJar.archiveFile)
+    def modJar = tasks.named(ownNames ? 'jar' : 'remapJar')
+    from(modJar.flatMap { it.archiveFile })
     into(rootProject.layout.projectDirectory.dir('../dist'))
     rename { "CraftPhone-${project.mod_version}-${project.minecraft_version}.jar" }
+}
+
+// ./gradlew mojangSource: the source in Minecraft's own names, which the builds for 26.1 and newer start from.
+if (!project.hasProperty('mc')) {
+    def translations = [migrateMappings: 'main', migrateGametestMappings: 'gametest', migrateTestMappings: 'test'].collect { name, set ->
+        tasks.named(name) {
+            mappings = 'net.minecraft:mappings:1.21.11'
+            outputDir = layout.buildDirectory.dir("mojang/${set}")
+        }
+    }
+    tasks.register('mojangSource') {
+        dependsOn translations
+        doLast { file('build/mojang/stamp').text = sourceStamp() }
+    }
 }
 
 // Embedded browser: Chromium (JCEF via jcefmaven) runs in a separate helper JVM so a native crash can't take Minecraft down.

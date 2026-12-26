@@ -274,7 +274,22 @@ public final class LiveScreen {
             //- DrawContext ctx = new DrawContext(c, immediate);
             //? end
             display.render(ctx, new Rect(0, 0, W, H), mx, my, v);
-            //? if >=1.21.6
+            //? if >=26.1
+            //- RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorTexture(), 0xFF000000);
+            //- var window = c.gameRenderer.getGameRenderState().windowRenderState; // where GuiRenderer reads its size and scale
+            //- int width = window.width, height = window.height, guiScale = window.guiScale;
+            //- try {
+            //-     window.width = W * scale;
+            //-     window.height = H * scale;
+            //-     window.guiScale = scale;
+            //-     renderer.render(fog.getBuffer(FogRenderer.FogMode.NONE));
+            //- } finally {
+            //-     window.width = width;
+            //-     window.height = height;
+            //-     window.guiScale = guiScale;
+            //- }
+            //- renderer.endFrame();
+            //? elif >=1.21.6
             RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorAttachment(), 0xFF000000);
             renderer.render(fog.getFogBuffer(FogRenderer.FogType.NONE));
             renderer.incrementFrame();
@@ -313,19 +328,24 @@ public final class LiveScreen {
         release();
         scale = k;
         target = new SimpleFramebuffer("CraftPhone live screen", W * k, H * k, false);
+        //? if <26.2
         allocator = new BufferAllocator(1536);
-        //? if >=1.21.6
+        //? end
+        //? if >=26.2
+        //- state = new GuiRenderState();
+        //- renderer = new GuiRenderer(state, c.gameRenderer.featureRenderDispatcher(), List.of());
+        //? elif >=1.21.6
         state = new GuiRenderState();
         VertexConsumerProvider.Immediate immediate = VertexConsumerProvider.immediate(allocator);
         //? else
         //- immediate = VertexConsumerProvider.immediate(allocator);
         //? end
-        //? if >=1.21.9
+        //? if >=1.21.9 <26.2
         OrderedRenderCommandQueueImpl queue = new OrderedRenderCommandQueueImpl();
         dispatcher = new RenderDispatcher(queue, c.getBlockRenderManager(), immediate, c.getAtlasManager(),
                 c.getBufferBuilders().getOutlineVertexConsumers(), c.getBufferBuilders().getEffectVertexConsumers(), c.textRenderer);
         renderer = new GuiRenderer(state, immediate, queue, dispatcher, List.of());
-        //? elif >=1.21.6
+        //? elif >=1.21.6 <1.21.9
         //- renderer = new GuiRenderer(state, immediate, List.of());
         //? end
         c.getTextureManager().registerTexture(TEXTURE, new LiveTexture(target));
@@ -339,14 +359,16 @@ public final class LiveScreen {
         //? if >=1.21.6
         renderer.close();
         //? end
-        //? if >=1.21.9
+        //? if >=1.21.9 <26.2
         dispatcher.close();
         dispatcher = null;
         //? end
+        //? if <26.2
         allocator.close();
+        allocator = null;
+        //? end
         target.delete();
         target = null;
-        allocator = null;
         //? if >=1.21.6
         renderer = null;
         state = null;

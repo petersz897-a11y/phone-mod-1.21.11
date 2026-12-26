@@ -55,9 +55,13 @@ public final class PhoneLayer {
     private static final float HAND_FOV = 70f;         // GameRenderer draws the hand with a fixed 70 degree projection
 
     private static SimpleFramebuffer target;
+    //? if <26.2
     private static VertexConsumerProvider.Immediate immediate;
     private static BufferAllocator allocator;
-    //? if >=1.21.9
+    //? end
+    //? if >=26.2
+    //- private static SubmitNodeStorage queue;
+    //? elif >=1.21.9
     private static OrderedRenderCommandQueueImpl queue;
     private static RenderDispatcher dispatcher;
     //? else
@@ -116,10 +120,14 @@ public final class PhoneLayer {
             //- dev.craftphone.compat.DrawTarget.set(target);
             //? end
             HeldPhoneRenderer.drawOwnPhone(m, queue, light, true);
-            //? if >=1.21.9
+            //? if >=26.2
+            //- Minecraft.getInstance().gameRenderer.featureRenderDispatcher().renderAllFeatures(queue);
+            //? elif >=1.21.9
             dispatcher.render();
-            //? end
             immediate.draw();
+            //? else
+            //- immediate.draw();
+            //? end
             pending = true;
         } catch (RuntimeException e) {
             LOG.error("[CraftPhone] Smooth phone edges failed; drawing the phone without them until it is put away", e);
@@ -165,9 +173,13 @@ public final class PhoneLayer {
     private static void ensure(int w, int h) {
         MinecraftClient c = MinecraftClient.getInstance();
         if (queue == null) {
+            //? if <26.2
             allocator = new BufferAllocator(1 << 18);
             immediate = VertexConsumerProvider.immediate(allocator);
-            //? if >=1.21.9
+            //? end
+            //? if >=26.2
+            //- queue = new SubmitNodeStorage();
+            //? elif >=1.21.9
             queue = new OrderedRenderCommandQueueImpl();
             dispatcher = new RenderDispatcher(queue, c.getBlockRenderManager(), immediate, c.getAtlasManager(),
                     c.getBufferBuilders().getOutlineVertexConsumers(), c.getBufferBuilders().getEffectVertexConsumers(), c.textRenderer);
@@ -220,10 +232,12 @@ public final class PhoneLayer {
         pending = false;
         if (target != null) { MinecraftClient.getInstance().getTextureManager().destroyTexture(TEXTURE); target.delete(); target = null; }
         if (queue == null) return;
-        //? if >=1.21.9
+        //? if >=1.21.9 <26.2
         dispatcher.close();
         //? end
+        //? if <26.2
         allocator.close();
+        //? end
         //? if >=1.21.6
         projection.close();
         //? end

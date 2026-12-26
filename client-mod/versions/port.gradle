@@ -30,6 +30,7 @@ def holds = { String condition ->
         switch (m.group(1)) { case '>=': return c >= 0; case '<=': return c <= 0; case '<': return c < 0; case '>': return c > 0; default: return c == 0 }
     }
 }
+def ownNames = holds('>=26.1')
 def renames = file('versions/renames.txt').readLines('UTF-8').findAll { it && !it.startsWith('#') }.collect { it.split(/ \| /) }
         .findAll { holds(it[0]) }.collect { [it[1].trim(), it[2].trim()] }
 
@@ -37,6 +38,10 @@ def renames = file('versions/renames.txt').readLines('UTF-8').findAll { it && !i
 def port = { String name, String text ->
     def lines = text.readLines()
     if (lines && lines[0].startsWith('//? file ') && !holds(lines[0].substring(9))) return null
+    if (ownNames) { // the translation shuffles the markers between imports; the imports that are left are the newest ones, which is right here
+        int last = lines.findLastIndexOf { it.startsWith('import ') }
+        for (int i = 0; i < last; i++) if (lines[i].startsWith('//')) lines[i] = ''
+    }
     boolean inside = false, active = true, taken = false
     def out = lines.withIndex().collect { line, i ->
         def t = line.trim()
@@ -62,8 +67,12 @@ def port = { String name, String text ->
     return result
 }
 
+if (ownNames) { // these versions start from the source in Minecraft's own names; blocks and renames for them use those names
+    def stamp = file('build/mojang/stamp')
+    if (!stamp.exists() || stamp.text != sourceStamp()) throw new GradleException('Run ./gradlew mojangSource first: the translated source is missing or older than src')
+}
 sourceSets.configureEach { set ->
-    def from = file("src/${set.name}/java"), to = layout.buildDirectory.dir("ported/${set.name}").get().asFile
+    def from = file(ownNames && set.name != 'browserHost' ? "build/mojang/${set.name}" : "src/${set.name}/java"), to = layout.buildDirectory.dir("ported/${set.name}").get().asFile
     if (!from.directory) return
     // Only changed files are written, so Gradle still compiles incrementally.
     def expected = [] as Set

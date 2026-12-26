@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * Points the live screen's own GuiRenderer at its off-screen framebuffer: output target, projection size and scissor
  * scale. GuiRenderer reads all three from the main window; for every other instance (vanilla's) nothing changes.
+ * From 26.1 on it reads the size and scale from a state object, which LiveScreen lends its own values.
  */
 @Mixin(GuiRenderer.class)
 abstract class GuiRendererMixin {
@@ -23,6 +24,7 @@ abstract class GuiRendererMixin {
         return fb != null ? fb : original.call(client);
     }
 
+    //? if <26.1
     @WrapOperation(method = "renderPreparedDraws", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/Window;getFramebufferWidth()I"))
     private int craftphone$width(Window window, Operation<Integer> original) {
         int k = LiveScreen.scaleFor(this);
@@ -41,4 +43,5 @@ abstract class GuiRendererMixin {
         int k = LiveScreen.scaleFor(this);
         return k > 0 ? k : original.call(window);
     }
+    //? end
 }
