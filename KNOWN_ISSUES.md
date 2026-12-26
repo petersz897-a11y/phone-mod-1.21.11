@@ -17,7 +17,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - 1.19.4 and older: emoji that the phone's own font doesn't have show as boxes. Text and the phone's own symbols are fine.
 - On some of them the key names in the hint above the phone can be small letters ("[g]"), as Minecraft itself writes them there.
 - Simple Voice Chat calls and the messages with Minecraft servers were only tried on 1.21.11.
-- From 26.3 on Minecraft reads the keyboard in a new way (SDL). The phone was tested there with simulated keys; keyboards with other layouts and input methods (Chinese, Japanese, Korean) were not tried.
+- Minecraft 26.1 and newer: no release. The source has unfinished work for them, and 26.3 and 26.4.1 sometimes crash while starting (cause not found).
 
 ## Calls
 - In a group video call your own picture covers part of the name of the person beside it.

@@ -1,6 +1,6 @@
 # Feature status (0.7.3, 2026-12-26)
 
-All of this is in the file for every Minecraft version from 1.19 to 26.4.1; how each one was tested is in [TESTING.md](TESTING.md).
+All of this is in the file for every Minecraft version from 1.19 to 1.21.11; how each one was tested is in [TESTING.md](TESTING.md).
 
 Labels: **Tested** = complete and tested; **Implemented** = built, not fully tested; **Partial**; **Blocked** (external requirement); **Planned**; **Unsupported**.
 

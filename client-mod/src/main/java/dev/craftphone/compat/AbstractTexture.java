@@ -34,7 +34,8 @@ public abstract class AbstractTexture implements TextureHandle, TextureProvider<
     }
 
     public static void release(Identifier id) {
-        Minecraft.getInstance().getTextureManager().release(id);
+        var textures = Minecraft.getInstance().getTextureManager(); // apart, or renames.txt would turn the next line into a call of this method
+        textures.release(id);
         AbstractTexture t = OWN.remove(id);
         if (t != null) t.close();
     }

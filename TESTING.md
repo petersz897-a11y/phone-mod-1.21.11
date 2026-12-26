@@ -13,7 +13,7 @@ fails one has no release.
 | Mod unit tests (1.21.11) | `.\gradlew.bat test` | 236 run, 0 failed, 4 skipped |
 
 Not run per version: calls through the Simple Voice Chat mod, the server plugin. The versions up to 1.20.4 are built for
-Java 17 but were tested on Java 21; those for 26.1 and newer are built for Java 25 and tested on it. Mac and Linux are not tested.
+Java 17 but were tested on Java 21. Mac and Linux are not tested.
 
 ## 0.7.1 (2026-12-26): steady phone, walking while it is open
 

@@ -18,7 +18,7 @@ Friends work across servers: open **Discover** to find people by CraftPhone name
 | `reports/` | One report per feature: design, tests, measurements, limits. Start with `final-report.md` |
 | `dist/` | Built jars (not in git) |
 
-To build for another Minecraft version: `cd client-mod; .\gradlew.bat remapJar "-Pmc=1.20.1"`, with any version in `client-mod/versions`. Without `-Pmc` it is 1.21.11. For 26.1 and newer, run `.\gradlew.bat mojangSource` first (it translates the source to the names those versions use), then build with Java 25.
+To build for another Minecraft version: `cd client-mod; .\gradlew.bat remapJar "-Pmc=1.20.1"`, with any version in `client-mod/versions`. Without `-Pmc` it is 1.21.11. The files for 26.1 and newer are unfinished and have no release.
 
 Start with [DEPLOYMENT.md](DEPLOYMENT.md) to install, [FEATURE_STATUS.md](FEATURE_STATUS.md) for what works today, and [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for limits.
 
