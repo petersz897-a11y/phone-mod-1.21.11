@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.craftphone.e2ee.CallCrypto;
 import dev.craftphone.e2ee.E2eeException;
+import dev.craftphone.net.ApiException;
 import dev.craftphone.net.BackendClient;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
@@ -152,7 +153,7 @@ public final class CallManager {
         int attempt = ++attempts;
         // First make sure the call can be encrypted: otherwise the others would hear it ring and then nothing.
         os.backend().encrypted(x -> x.prepare(conversationId)).thenCompose(x -> attempt == attempts ? os.backend().post("/api/v1/calls", b)
-                : CompletableFuture.<JsonElement>failedFuture(new BackendClient.ApiException(0, "cancelled", "Call cancelled"))).whenComplete((r, e) -> {
+                : CompletableFuture.<JsonElement>failedFuture(new ApiException(0, "cancelled", "Call cancelled"))).whenComplete((r, e) -> {
             if (attempt != attempts) { // hung up before the call existed
                 if (e == null) os.backend().post("/api/v1/calls/" + r.getAsJsonObject().get("id").getAsLong() + "/leave", null);
                 return;
@@ -258,7 +259,7 @@ public final class CallManager {
                 case REJOIN -> os.backend().post("/api/v1/calls/" + id + "/join", null).whenComplete((j, je) -> {
                     if (id != callId()) return;
                     if (je == null) { update(j.getAsJsonObject()); return; }
-                    if (BackendClient.unwrap(je) instanceof BackendClient.ApiException a && (a.status == 404 || a.status == 409)) reset();
+                    if (BackendClient.unwrap(je) instanceof ApiException a && (a.status == 404 || a.status == 409)) reset();
                 });
             }
         });

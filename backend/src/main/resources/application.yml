@@ -6,7 +6,8 @@ server:
 spring:
   application.name: craftphone-backend
   datasource:
-    url: ${CRAFTPHONE_DB_URL:jdbc:h2:file:./data/craftphone;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
+    # WRITE_DELAY=0: a message is on disk before it is confirmed. H2 would otherwise lose the last half second in a crash.
+    url: ${CRAFTPHONE_DB_URL:jdbc:h2:file:./data/craftphone;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;WRITE_DELAY=0}
     username: ${CRAFTPHONE_DB_USER:sa}
     password: ${CRAFTPHONE_DB_PASSWORD:}
   flyway:
@@ -28,6 +29,10 @@ craftphone:
   max-group-members: 50
   max-call-participants: 8
   call-ring-seconds: 45
+  # New accounts need this code when it is set. Set it on a relay that is reachable from the internet.
+  invite-code: ${CRAFTPHONE_INVITE_CODE:}
+  # Minecraft servers that may connect with the plugin: a list of name and secret. See deployment/relay/application.yml.example.
+  peers: []
   # Mojang's session server, used only to confirm Minecraft account links (hasJoined).
   mojang-session-url: ${CRAFTPHONE_MOJANG_SESSION_URL:https://sessionserver.mojang.com}
   # Video calls: WebRTC media goes peer-to-peer (mesh); this backend only relays signalling. See reports/video-calls.md.

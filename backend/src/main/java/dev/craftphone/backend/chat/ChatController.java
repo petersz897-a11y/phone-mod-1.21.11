@@ -27,10 +27,11 @@ public class ChatController {
     private final JdbcClient db;
 
     private final ConversationLifecycle lifecycle;
+    private final DeliveryLog log;
 
     public ChatController(ChatService chat, Presence presence, RateLimiter limiter, Props props, UserService users, JdbcClient db,
-                          ConversationLifecycle lifecycle) {
-        this.lifecycle = lifecycle;
+                          ConversationLifecycle lifecycle, DeliveryLog log) {
+        this.lifecycle = lifecycle; this.log = log;
         this.chat = chat; this.presence = presence; this.limiter = limiter; this.props = props; this.users = users; this.db = db;
     }
 
@@ -81,6 +82,7 @@ public class ChatController {
         String role = chat.role(id, uid);
         long add = num(body, "userId");
         if (!role.equals("owner") && !role.equals("admin")) throw ApiException.forbidden("not_admin", "Only group admins can add members");
+        users.requirePerson(add);
         if (!users.areFriends(uid, add)) throw ApiException.forbidden("not_friends", "You can only add friends");
         if (chat.members(id).contains(add)) throw ApiException.conflict("already_member", "Already in the group");
         if (chat.members(id).size() >= props.maxGroupMembers()) throw ApiException.badRequest("too_many_members", "Group is full");
@@ -113,6 +115,11 @@ public class ChatController {
 
     @PostMapping("/conversations/{id}/messages")
     public Map<String, Object> send(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid, @PathVariable long id, @RequestBody Map<String, Object> body) {
+        try { return store(uid, sid, id, body); }
+        catch (ApiException e) { log.refused(id, uid, e); throw e; }
+    }
+
+    private Map<String, Object> store(long uid, long sid, long id, Map<String, Object> body) {
         limiter.check("msg:" + uid, props.messagesPerTenSeconds(), 10_000);
         String clientId = text(body, "clientId", 64);
         E2eeService.Cipher cipher = E2eeController.cipher(body);
@@ -125,7 +132,10 @@ public class ChatController {
         } catch (DuplicateKeyException e) {
             return chat.byClientId(uid, clientId).orElseThrow(() -> e); // concurrent retry won the race
         }
-        if (!existed) presence.sendAll(chat.members(id), "message.new", m);
+        if (!existed) {
+            log.stored(id, uid, m.get("id"), m.get("seq"));
+            presence.sendAll(chat.members(id), "message.new", m);
+        }
         return m;
     }
 
@@ -149,5 +159,19 @@ public class ChatController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void read(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id, @RequestBody Map<String, Object> body) {
         chat.markRead(uid, id, num(body, "seq"));
+        delivered(uid, id, body);
+    }
+
+    /** A device has received everything up to seq. The others are told in chats with a connected Minecraft server. */
+    @PostMapping("/conversations/{id}/delivered")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delivered(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id, @RequestBody Map<String, Object> body) {
+        long seq = num(body, "seq");
+        chat.role(id, uid);
+        if (!log.watched(id)) return;
+        long upTo = chat.markDelivered(uid, id, seq);
+        if (upTo == 0) return;
+        log.delivered(id, uid, upTo);
+        presence.sendAll(chat.members(id).stream().filter(m -> m != uid).toList(), "receipt.delivered", Map.of("conversationId", id, "userId", uid, "seq", upTo));
     }
 }

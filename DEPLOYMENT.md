@@ -2,7 +2,7 @@
 
 ## The mod (players)
 1. Install Fabric Loader (0.17 or newer) for Minecraft **1.21.11** and Java 21.
-2. Put `dist/CraftPhone-0.6.0-1.21.11.jar` and Fabric API (1.21.11 build) in `.minecraft/mods`.
+2. Put `dist/CraftPhone-0.7.0-1.21.11.jar` and Fabric API (1.21.11 build) in `.minecraft/mods`.
 3. Launch. Press **M** (**K** with Simple Voice Chat). The first unlock needs no PIN; set one in Settings > Lock & privacy.
 4. For friends and chat: Settings > Account server, enter your server's address (e.g. `https://phone.example.com`), then Account > Create account.
 
@@ -16,6 +16,9 @@ Everybody who writes to each other needs version 0.5.0 or newer: messages are en
 | Recording Studio | FFmpeg: `winget install -e --id Gyan.FFmpeg`, then restart the game. It is not bundled, for licence reasons. |
 | In-phone browser | Windows with Microsoft Edge (part of Windows) or Chrome; nothing to download. Without either, the phone offers to download Chromium once (171 MB, checked against a fixed checksum). |
 | Calls inside Simple Voice Chat | Simple Voice Chat 2.6 for 1.21.11 on the server and on every player's PC, and the CraftPhone jar on the server too. |
+
+### Paper servers
+To let a Paper server's players write to people on other servers, see [deployment/relay/README.md](deployment/relay/README.md).
 
 ## The backend, quickest way (one computer, testing)
 ```powershell
@@ -51,6 +54,7 @@ java -jar dist\craftphone-backend.jar
 | `PORT` | Port, 8080 by default |
 | `CRAFTPHONE_DB_URL`, `_USER`, `_PASSWORD` | PostgreSQL; unset means the H2 file |
 | `CRAFTPHONE_REDIS_URL` | Shared state for several backends; unset means one backend with its state in memory, and calls end when it restarts. With Redis they go on. |
+| `CRAFTPHONE_INVITE_CODE` | Code that new accounts need; unset means anybody can register |
 | `CRAFTPHONE_VIDEO_MAX_PARTICIPANTS` | People in a video call, 4 by default |
 | `CRAFTPHONE_STUN_URLS` | Google's and Cloudflare's public STUN servers by default. They see the players' IP addresses; set your own if you don't want that. |
 | `CRAFTPHONE_TURN_URLS`, `CRAFTPHONE_TURN_SECRET` | Your own TURN server (coturn with `use-auth-secret`), for players whose networks don't allow direct video |
@@ -70,6 +74,7 @@ Back up with `deployment/backup.ps1` and store dumps encrypted. Read SECURITY.md
 ```powershell
 cd client-mod; .\gradlew.bat build dist     # mod jar -> dist\
 cd ..\backend; .\gradlew.bat bootJar        # backend jar -> backend\build\libs\
+cd ..\server-plugin; .\gradlew.bat jar      # Paper plugin -> server-plugin\build\libs\
 ```
 
 ## Optional server companion

@@ -1,0 +1,4 @@
+# Copy to "Caddyfile" and put your own domain name here. Caddy gets and renews the certificate by itself.
+relay.example.com {
+	reverse_proxy 127.0.0.1:8080
+}

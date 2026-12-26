@@ -13,6 +13,7 @@ public final class AccountApp extends PhoneApp {
     private final TextInput username = new TextInput(20, false).placeholder("Username");
     private final TextInput displayName = new TextInput(32, false).placeholder("Display name");
     private final TextInput password = new TextInput(128, false).masked(true).placeholder("Password (8+ characters)").onSubmit(s -> submit());
+    private final TextInput invite = new TextInput(100, false).placeholder("Invite code, if you got one");
     private final TextInput bio = new TextInput(160, false).placeholder("Bio");
     private final TextInput statusMsg = new TextInput(60, false).placeholder("Status message");
     private boolean registering, busy, editing;
@@ -25,7 +26,7 @@ public final class AccountApp extends PhoneApp {
         if (p.length() < 8) { message = "Passwords need at least 8 characters."; return; }
         busy = true;
         message = null;
-        var f = registering ? os.backend().register(u, displayName.get().isBlank() ? u : displayName.get().strip(), p) : os.backend().login(u, p);
+        var f = registering ? os.backend().register(u, displayName.get().isBlank() ? u : displayName.get().strip(), p, invite.get()) : os.backend().login(u, p);
         f.whenComplete((r, e) -> {
             busy = false;
             password.clear();
@@ -107,6 +108,7 @@ public final class AccountApp extends PhoneApp {
         y += ui.wrapped("Separate from your Microsoft account. Never use that password here.", x, y, w, ui.theme.muted()) + 6;
         ui.input(new Rect(x, y, w, 16), username); y += 19;
         if (registering) { ui.input(new Rect(x, y, w, 16), displayName); y += 19; }
+        if (registering) { ui.input(new Rect(x, y, w, 16), invite); y += 19; }
         ui.input(new Rect(x, y, w, 16), password); y += 21;
         ui.button(new Rect(x, y, w, 17), busy ? "Please wait..." : registering ? "Create account" : "Sign in", true, this::submit); y += 21;
         ui.button(new Rect(x, y, w, 15), registering ? "I have an account" : "Create an account", () -> { registering = !registering; message = null; }); y += 19;

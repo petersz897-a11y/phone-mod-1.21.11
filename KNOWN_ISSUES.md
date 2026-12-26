@@ -1,6 +1,6 @@
 # Known issues and limits
 
-Details and measurements are in `reports/`. Everything here is true for version 0.6.0.
+Details and measurements are in `reports/`. Everything here is true for version 0.7.0.
 
 ## Never tried, so unknown
 - **Real webcams in a call.** Video calls were tested with a generated picture. The one webcam that could be opened on the test PC delivered only black pictures.
@@ -25,7 +25,14 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - Without a system credential store, sending messages and calls are off, with the reason on screen.
 - The first keys of a contact are trusted until you compare safety numbers. The MLS library is young and has no independent audit that we know of. The rest is in `reports/e2ee.md`.
 - Encrypted history and keys stay on the PC after signing out; there is no button to remove them.
-- The server's log of key changes is never trimmed.
+- Phones in a chat with a Minecraft server need version 0.7.0: older ones don't confirm messages and don't say that the server's owner can read them.
+
+## Messages with Minecraft servers (plugin)
+- Tried on a real Paper 1.21.11 server on one PC only: not over the internet, not beside other plugins (chat, permissions). The test plan for that is in `deployment/relay/README.md`.
+- The server decrypts messages for its players, so whoever runs it can read them, and its key lies in the plugin's folder.
+- The names in `[Steve@Server]` are what that server says. The relay can't check them.
+- Deleting a message helps only until the player has seen it, and it can't be edited.
+- Text only: no calls, gifts, groups or pictures. After a crash a player may see one message twice.
 
 ## Recording Studio
 - Needs FFmpeg on the PC (not bundled). 4K needs a graphics card that can encode it. A recording is called "native 4K" only when the game really renders 3840x2160.

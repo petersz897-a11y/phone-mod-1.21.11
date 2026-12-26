@@ -12,6 +12,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -19,6 +21,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,11 +33,13 @@ import java.util.Optional;
 public class AuthController {
     public record RegisterRequest(@NotBlank @Pattern(regexp = "[A-Za-z0-9_]{3,20}", message = "3-20 letters, digits or _") String username,
                                   @Size(max = 32) String displayName,
-                                  @NotBlank @Size(min = 8, max = 64, message = "must be 8-64 characters") String password) {}
+                                  @NotBlank @Size(min = 8, max = 64, message = "must be 8-64 characters") String password,
+                                  @Size(max = 100) String inviteCode) {}
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
     public record RefreshRequest(@NotBlank String refreshToken) {}
 
-    private static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder(11);
+    private static final Logger LOG = LoggerFactory.getLogger(AuthController.class);
+    static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder(11);
     // Compared against when the username does not exist, so both paths cost one bcrypt check.
     private static final String DUMMY_HASH = ENCODER.encode("not-a-real-password-for-timing");
 
@@ -72,6 +78,7 @@ public class AuthController {
     @Transactional
     public Map<String, Object> register(@Valid @RequestBody RegisterRequest r, HttpServletRequest req) {
         limiter.check("auth:" + req.getRemoteAddr(), props.authAttemptsPerMinute(), 60_000);
+        if (!invited(r.inviteCode())) throw ApiException.forbidden("invite_required", "This server needs a valid invite code. Ask its owner");
         String display = r.displayName() == null || r.displayName().isBlank() ? r.username() : r.displayName().strip();
         long now = System.currentTimeMillis();
         try {
@@ -86,14 +93,22 @@ public class AuthController {
         return tokenBody(tokens.issue(id, req.getHeader("User-Agent")), id);
     }
 
+    private boolean invited(String code) {
+        String wanted = props.inviteCode();
+        return wanted == null || wanted.isBlank() || code != null && MessageDigest.isEqual(wanted.getBytes(StandardCharsets.UTF_8), code.strip().getBytes(StandardCharsets.UTF_8));
+    }
+
     @PostMapping("/login")
     public Map<String, Object> login(@Valid @RequestBody LoginRequest r, HttpServletRequest req) {
         limiter.check("auth:" + req.getRemoteAddr(), props.authAttemptsPerMinute(), 60_000);
-        limiter.check("login:" + r.username().toLowerCase(), props.authAttemptsPerMinute(), 60_000);
-        Optional<Map<String, Object>> row = db.sql("SELECT id, password_hash, suspended_until FROM users WHERE username_lower = ?")
+        Optional<Map<String, Object>> row = db.sql("SELECT id, username, bridge, password_hash, suspended_until FROM users WHERE username_lower = ?")
                 .param(r.username().toLowerCase()).query().listOfRows().stream().findFirst();
+        boolean server = row.isPresent() && Boolean.TRUE.equals(row.get().get("bridge"));
+        // A server's long random secret can't be guessed; this limit would only let strangers lock the server out by its name.
+        if (!server) limiter.check("login:" + r.username().toLowerCase(), props.authAttemptsPerMinute(), 60_000);
         boolean ok = ENCODER.matches(r.password(), row.map(x -> (String) x.get("password_hash")).orElse(DUMMY_HASH)) && row.isPresent();
         if (!ok) {
+            if (server) LOG.warn("Refused a sign-in as the server {} with a wrong secret, from {}", row.get().get("username"), req.getRemoteAddr());
             tokens.audit(row.map(x -> ((Number) x.get("id")).longValue()).orElse(null), "login_failed");
             throw ApiException.unauthorized("Wrong username or password");
         }

@@ -13,7 +13,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** A database from before the encryption (V4) with chats in it: V5 changes nothing in them and marks them as not encrypted. */
+/** A database from before the encryption (V4) with chats in it: V5 and V6 change nothing in them and mark them as not encrypted. */
 class UpgradeTest {
     @Test void h2() {
         upgrade(new DriverManagerDataSource("jdbc:h2:mem:upgrade;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1"));
@@ -38,11 +38,12 @@ class UpgradeTest {
         for (String t : List.of("users", "conversations", "messages")) before.put(t, db.sql("SELECT * FROM " + t + " ORDER BY id").query().listOfRows());
         assertEquals(5, before.get("messages").size());
 
-        assertEquals(1, Flyway.configure().dataSource(source).load().migrate().migrationsExecuted);
+        assertEquals(2, Flyway.configure().dataSource(source).load().migrate().migrationsExecuted);
 
         before.forEach((t, rows) -> {
             List<Map<String, Object>> after = db.sql("SELECT * FROM " + t + " ORDER BY id").query().listOfRows();
             if (t.equals("messages")) after.forEach(r -> assertEquals(false, r.remove("encrypted")));
+            if (t.equals("users")) after.forEach(r -> assertEquals(false, r.remove("bridge")));
             assertEquals(rows, after, t);
         });
     }

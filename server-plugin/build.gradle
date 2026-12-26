@@ -1,0 +1,53 @@
+plugins { id 'java' }
+
+group = 'dev.craftphone'
+version = '0.7.0'
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+
+repositories {
+    maven { url = 'https://repo.papermc.io/repository/maven-public/'; content { includeGroupAndSubgroups 'io.papermc'; includeGroupAndSubgroups 'com.mojang'; includeGroupAndSubgroups 'net.md-5' } }
+    mavenCentral()
+}
+
+// The encryption is the phone's own source, compiled in here, so the two can never drift apart.
+sourceSets.main.java {
+    srcDir '../client-mod/src/main/java'
+    include 'dev/craftphone/server/**', 'dev/craftphone/e2ee/**', 'dev/craftphone/net/ApiException.java', 'dev/craftphone/net/CredentialStore.java'
+}
+
+def bouncycastle = file('../client-mod/gradle.properties').readLines().find { it.startsWith('bouncycastle_version=') }.split('=')[1].trim()
+
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
+    for (String bc : ['bcprov', 'bcmls']) implementation("org.bouncycastle:${bc}-jdk18on:${bouncycastle}") { transitive = false }
+
+    testImplementation 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+    inputs.property 'version', version
+    filesMatching('plugin.yml') { expand 'version': version }
+}
+
+// One file to install: the encryption library is inside.
+jar {
+    archiveFileName = "CraftPhoneServer-${version}.jar"
+    from { configurations.runtimeClasspath.collect { zipTree(it) } }
+    exclude 'META-INF/**'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest { attributes 'paperweight-mappings-namespace': 'mojang' } // nothing in it needs remapping
+}
+
+test {
+    useJUnitPlatform()
+    // Against the packaged jar, exactly what gets installed.
+    dependsOn jar
+    classpath = files(jar) + sourceSets.test.output + (configurations.testRuntimeClasspath - configurations.runtimeClasspath)
+    // The tests run the real relay: ../backend/gradlew bootJar first.
+    systemProperty 'relay.jar', file('../backend/build/libs/craftphone-backend.jar').path
+    inputs.file('../backend/build/libs/craftphone-backend.jar')
+}

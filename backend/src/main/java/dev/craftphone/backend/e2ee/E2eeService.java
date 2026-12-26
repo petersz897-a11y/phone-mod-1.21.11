@@ -99,6 +99,9 @@ public class E2eeService {
     /** Everything a device needs to catch up: the group's position, the members' devices and the log after an entry. */
     public Map<String, Object> state(long uid, long sid, long conv, long after) {
         requireMember(conv, uid);
+        // Devices save an entry before they ask for the next one, so this one has everything up to there.
+        db.sql("UPDATE e2ee_group_devices SET seen_entry = ? WHERE conversation_id = ? AND seen_entry < ? AND device_id IN (SELECT id FROM e2ee_devices WHERE session_id = ?)")
+                .params(after, conv, after, sid).update();
         Group g = group(conv).orElse(new Group(0, 0));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("generation", g.generation());
@@ -192,6 +195,15 @@ public class E2eeService {
     private void append(long conv, String kind, Group g, long uid, String device, String clientId, Long messageId, String data, String welcome) {
         db.sql("INSERT INTO e2ee_log (conversation_id, kind, generation, epoch, sender_id, device_id, client_id, message_id, data, welcome, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(conv, kind, g.generation(), g.epoch(), uid, device, clientId, messageId, data, welcome, System.currentTimeMillis()).update();
+    }
+
+    /**
+     * Empties key changes that every device of the group has processed. The rows stay: devices check their place in the
+     * log by them. The age leaves time for a device that was signed out before it had read everything.
+     */
+    public int trimKeyChanges(long before) {
+        return db.sql("UPDATE e2ee_log SET data = NULL, welcome = NULL WHERE kind IN ('welcome', 'commit') AND (data IS NOT NULL OR welcome IS NOT NULL) AND created_at < ? "
+                + "AND id <= (SELECT MIN(g.seen_entry) FROM e2ee_group_devices g WHERE g.conversation_id = e2ee_log.conversation_id)").param(before).update();
     }
 
     // ---- called by ChatService inside its transaction, holding the conversation's row lock ----

@@ -1,6 +1,6 @@
 package dev.craftphone.e2ee;
 
-import dev.craftphone.net.CredentialStore;
+import dev.craftphone.net.SystemCredentialStore;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -18,7 +18,7 @@ public final class E2eeSecrets {
             out.add(e.state.device.signaturePrivate().clone());
             for (MlsKeys.Package p : e.state.packages) { out.add(p.initPrivate().clone()); out.add(p.leafPrivate().clone()); }
             out.add(e.state.lastResort.initPrivate().clone());
-            try { out.add(Base64.getUrlDecoder().decode(CredentialStore.forThisSystem().read(e.target))); }
+            try { out.add(Base64.getUrlDecoder().decode(SystemCredentialStore.get().read(e.target))); }
             catch (Exception x) { throw new IllegalStateException(x); }
             return out;
         });
@@ -26,7 +26,7 @@ public final class E2eeSecrets {
 
     /** Removes a test account's key from the real credential store, so test runs leave nothing behind. */
     public static CompletableFuture<Void> forget(E2ee e) {
-        try { CredentialStore.forThisSystem().delete(e.target); }
+        try { SystemCredentialStore.get().delete(e.target); }
         catch (Exception x) { return CompletableFuture.failedFuture(x); }
         return CompletableFuture.completedFuture(null);
     }

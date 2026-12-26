@@ -38,13 +38,6 @@ import java.util.function.Function;
 public final class BackendClient {
     public enum State { SIGNED_OUT, CONNECTING, ONLINE, OFFLINE }
 
-    /** Error returned by the server or by the network, in the shape of the API's error envelope. */
-    public static final class ApiException extends RuntimeException {
-        public final int status;
-        public final String code;
-        public ApiException(int status, String code, String message) { super(message); this.status = status; this.code = code; }
-    }
-
     public static final class Account {
         public String refreshToken; // legacy only: read for migration, always written as null
         public JsonObject user;
@@ -79,7 +72,7 @@ public final class BackendClient {
 
     private TokenVault vault() {
         // One saved session per game folder and server, like account.json was.
-        if (vault == null) vault = new TokenVault(CredentialStore.forThisSystem(),
+        if (vault == null) vault = new TokenVault(SystemCredentialStore.get(),
                 () -> "CraftPhone/" + base() + "/" + Integer.toHexString(os.dir().toAbsolutePath().normalize().toString().hashCode()));
         return vault;
     }
@@ -133,11 +126,12 @@ public final class BackendClient {
         return base + (long) (Math.random() * 1000);
     }
 
-    public CompletableFuture<JsonElement> register(String username, String displayName, String password) {
+    public CompletableFuture<JsonElement> register(String username, String displayName, String password, String inviteCode) {
         JsonObject b = new JsonObject();
         b.addProperty("username", username);
         b.addProperty("displayName", displayName);
         b.addProperty("password", password);
+        if (!inviteCode.isBlank()) b.addProperty("inviteCode", inviteCode.strip());
         return authCall("/api/v1/auth/register", b);
     }
 
@@ -195,7 +189,7 @@ public final class BackendClient {
         // With the creation time, because a new server database gives the same ids to other accounts.
         String who = e2eeUser + "-" + (user.has("createdAt") ? user.get("createdAt").getAsLong() : 0), server = Integer.toHexString(base().hashCode());
         String game = Integer.toHexString(os.dir().toAbsolutePath().normalize().toString().hashCode());
-        e2ee = new E2ee(e2eeUser, os.dir().resolve("e2ee").resolve(server + "-" + who), CredentialStore.forThisSystem(), "CraftPhone-E2EE/" + base() + "/" + who + "/" + game,
+        e2ee = new E2ee(e2eeUser, os.dir().resolve("e2ee").resolve(server + "-" + who), SystemCredentialStore.get(), "CraftPhone-E2EE/" + base() + "/" + who + "/" + game,
                 (method, path, body) -> {
                     try { return request(method, path, body).get(30, TimeUnit.SECONDS); }
                     catch (ExecutionException e) { throw unwrap(e) instanceof RuntimeException r ? r : e; }
@@ -407,11 +401,32 @@ public final class BackendClient {
 
     private void receive(String type, JsonObject ev) {
         E2ee e = e2ee;
-        if (type.startsWith("message.")) { reveal(ev.get("data")).whenComplete((r, x) -> onClient(() -> dispatch(ev))); return; }
+        if (type.startsWith("message.")) { reveal(ev.get("data")).whenComplete((r, x) -> {
+            JsonObject m = ev.getAsJsonObject("data");
+            if (type.equals("message.new") && ServerChat.isServer(m.getAsJsonObject("sender")) && !m.has("unreadable")) confirm(m.get("conversationId").getAsLong(), m.get("seq").getAsLong());
+            onClient(() -> dispatch(ev));
+        }); return; }
+        if (type.equals("ready")) confirmMissed();
         if (e != null && type.equals("ready")) e.start().whenComplete((r, x) -> { if (x != null) LOG.warn("[CraftPhone] End-to-end encryption is not available: {}", message(x)); });
         if (e != null && type.equals("e2ee.changed")) e.changed(ev.getAsJsonObject("data").get("conversationId").getAsLong())
                 .whenComplete((r, x) -> { if (x != null) LOG.info("[CraftPhone] Encryption keys were not updated yet: {}", message(x)); }); // tried again before the next message
         onClient(() -> dispatch(ev));
+    }
+
+    /** Tells a Minecraft server that its players' messages are on this phone. */
+    private void confirm(long conversation, long seq) {
+        JsonObject b = new JsonObject();
+        b.addProperty("seq", seq);
+        request("POST", "/api/v1/conversations/" + conversation + "/delivered", b).exceptionally(e -> { LOG.info("[CraftPhone] A receipt was not sent: {}", message(e)); return null; }); // the next one covers it
+    }
+
+    private void confirmMissed() {
+        request("GET", "/api/v1/conversations", null).thenCompose(this::reveal).thenAccept(r -> {
+            for (JsonElement c : r.getAsJsonArray()) {
+                long seq = ServerChat.arrived(c.getAsJsonObject(), myId());
+                if (seq > 0) confirm(c.getAsJsonObject().get("id").getAsLong(), seq);
+            }
+        }).exceptionally(e -> { LOG.info("[CraftPhone] Missed messages were not confirmed: {}", message(e)); return null; });
     }
 
     private void dispatch(JsonObject ev) {

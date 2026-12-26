@@ -4,7 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
-import dev.craftphone.net.BackendClient.ApiException;
+import dev.craftphone.net.ApiException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.app.Scroll;
 import dev.craftphone.net.BackendClient;
+import dev.craftphone.net.ServerChat;
 import dev.craftphone.ui.Gfx;
 import dev.craftphone.ui.PhoneScreen;
 import dev.craftphone.ui.Rect;
@@ -80,7 +81,7 @@ public final class PhoneCallApp extends PhoneApp {
             }
             scroll.measure(count * 31, list.h());
         } else {
-            List<JsonElement> friends = FriendsApp.cachedFriends();
+            List<JsonElement> friends = FriendsApp.cachedFriends().stream().filter(f -> !ServerChat.isServer(f.getAsJsonObject().getAsJsonObject("user"))).toList();
             if (friends.isEmpty()) AppHeader.empty(ui, list, "No contacts", "Add friends in the Friends app.");
             for (JsonElement f : friends) {
                 JsonObject u = f.getAsJsonObject().getAsJsonObject("user");

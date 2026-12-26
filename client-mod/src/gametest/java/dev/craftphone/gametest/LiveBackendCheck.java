@@ -70,7 +70,7 @@ final class LiveBackendCheck {
         ctx.runOnClient(c -> {
             if (PhoneOS.get().backend().signedIn()) PhoneOS.get().backend().logout();
             PhoneOS.get().settings().backendUrl = base;
-            PhoneOS.get().backend().register(me, "Minecraft Player", "phone-test-password");
+            PhoneOS.get().backend().register(me, "Minecraft Player", "phone-test-password", "");
         });
         check.accept(waitFor(() -> PhoneOS.get().backend().state() == BackendClient.State.ONLINE, 200), "phone registered and live connection is up");
         long myId = ctx.computeOnClient(c -> PhoneOS.get().backend().myId());
@@ -123,6 +123,7 @@ final class LiveBackendCheck {
         ctx.waitTicks(5);
         ctx.takeScreenshot("craftphone-12-live-chat");
         new LiveCallCheck(ctx, base, check, log, ft, conv, myId, friendKeys).run();
+        if (!new ServerChatCheck(ctx, base, check).run(myId)) log.accept("SKIP server chat checks (the relay has no account " + ServerChatCheck.SERVER + ", see e2ee-test.sh)");
         TwoClients.forgetKey(ctx); // before the gifts check, which signs out
         new GiftsCheck(ctx, base, check, log, ft, f.getAsJsonObject("user").get("id").getAsLong(), myId).run();
         friendKeys.close();

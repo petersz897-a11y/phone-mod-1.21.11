@@ -1,0 +1,16 @@
+name: CraftPhone
+version: '${version}'
+main: dev.craftphone.server.CraftPhonePlugin
+api-version: '1.21'
+description: Text messages between the players of this server and CraftPhone users on any server.
+commands:
+  phone:
+    description: Send and receive CraftPhone messages.
+    usage: /phone help
+permissions:
+  craftphone.use:
+    description: Write to the server's CraftPhone contacts and read what they write to you.
+    default: true
+  craftphone.admin:
+    description: Add and remove the server's CraftPhone contacts.
+    default: op

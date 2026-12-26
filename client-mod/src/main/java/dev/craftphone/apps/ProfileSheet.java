@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.craftphone.net.BackendClient;
+import dev.craftphone.net.ServerChat;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.ui.Gfx;
 import dev.craftphone.ui.Rect;
@@ -92,7 +93,9 @@ final class ProfileSheet {
         ui.muted("@" + AccountApp.str(u, "username"), x + 30, y + 14);
         y += 30;
         boolean verified = u.has("minecraftVerified") && u.get("minecraftVerified").getAsBoolean();
-        if (verified) y += ui.wrapped("✔ Minecraft: " + AccountApp.str(u, "minecraftName"), x, y, w, ui.theme.success()) + 1;
+        boolean server = ServerChat.isServer(u);
+        if (server) y += ui.wrapped("A Minecraft server. Its players write from this one account; their names are what the server says.", x, y, w, ui.theme.muted()) + 1;
+        else if (verified) y += ui.wrapped("✔ Minecraft: " + AccountApp.str(u, "minecraftName"), x, y, w, ui.theme.success()) + 1;
         else y += ui.wrapped("Minecraft not linked", x, y, w, ui.theme.muted()) + 1;
         String status = PresenceText.status(u), msg = AccountApp.str(u, "statusMessage");
         y += ui.wrapped("CraftPhone: " + status + (msg.isEmpty() ? "" : " - " + msg), x, y, w, ui.theme.text()) + 1;
@@ -112,8 +115,10 @@ final class ProfileSheet {
         switch (rel) {
             case "friend" -> {
                 ui.button(new Rect(x, y, w, 16), "Message", true, () -> { close(); os.open("messages", "user:" + id); }); y += 19;
-                ui.button(new Rect(x, y, w, 16), "Call", () -> call(id)); y += 19;
-                ui.button(new Rect(x, y, w, 16), "Send a gift", () -> { close(); os.open("gifts", "user:" + id); }); y += 19;
+                if (!server) {
+                    ui.button(new Rect(x, y, w, 16), "Call", () -> call(id)); y += 19;
+                    ui.button(new Rect(x, y, w, 16), "Send a gift", () -> { close(); os.open("gifts", "user:" + id); }); y += 19;
+                }
                 ui.button(new Rect(x, y, w, 16), "Remove friend", () -> act(b.delete("/api/v1/friends/" + id), "Removed.")); y += 19;
             }
             case "requested" -> {

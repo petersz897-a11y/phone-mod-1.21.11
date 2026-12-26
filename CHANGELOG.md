@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 - 2026-12-26
+**New**
+- Text messages between the players of a Minecraft server and people on any other server: a Paper plugin (`server-plugin/`, `/phone msg`, `/phone r`), carried by your own CraftPhone backend as the relay. The other server installs nothing. Setup, rules and test plan: `deployment/relay/README.md`.
+- Messages wait while the phone, the player, the Minecraft server or the relay is off. Both sides see when a message was delivered, and are told when it wasn't.
+- Servers are listed with a name and a secret in the relay's `application.yml`. New accounts can need an invite code.
+- On the phone: chats with a server say that its owner can read them, and one player of a server can be muted.
+- The relay logs messages to and from servers (who, when, stored, delivered or refused), never their text. Migration V6.
+
+**Better**
+- Key changes that every device has are emptied after 90 days, so that log no longer grows without end.
+- With the built-in H2 database, a message is on disk before it is confirmed, so a power cut can't lose the last half second.
+
 ## 0.6.0 - 2026-12-25
 **New**
 - YouTube, TikTok, Twitch, Discord, Google and every other site open inside the phone. Tapping the app shows the site right away; nothing opens in your normal browser or on the desktop any more.

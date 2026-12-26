@@ -14,7 +14,8 @@ backend_pid=; tap_pid=; watcher=
 cleanup() { kill $watcher 2>/dev/null; kill -9 $backend_pid $tap_pid 2>/dev/null; }
 trap cleanup EXIT
 CRAFTPHONE_DB_URL="jdbc:h2:file:$(winpath "$work/db")/cp;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH" \
-  java -jar ../backend/build/libs/craftphone-backend.jar --server.port=$inner --server.address=127.0.0.1 > "$work/backend.log" 2>&1 & backend_pid=$!
+  java -jar ../backend/build/libs/craftphone-backend.jar --server.port=$inner --server.address=127.0.0.1 \
+  "--craftphone.peers[0].name=GameTestSMP" "--craftphone.peers[0].secret=only-for-game-tests-0123456789" > "$work/backend.log" 2>&1 & backend_pid=$!
 java "$(winpath "$PWD/WireTap.java")" $port $inner "$(winpath "$work/wire")" ${E2EE_NETWORK:-} > "$work/tap.log" 2>&1 & tap_pid=$!
 for _ in $(seq 120); do curl -sf "http://localhost:$port/actuator/health/readiness" >/dev/null && break; sleep 0.5; done
 curl -sf "http://localhost:$port/actuator/health/readiness" >/dev/null || { echo "backend did not start"; tail -n 20 "$work/backend.log"; cat "$work/tap.log"; exit 2; }

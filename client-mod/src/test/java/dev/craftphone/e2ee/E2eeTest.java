@@ -1,6 +1,7 @@
 package dev.craftphone.e2ee;
 
 import com.google.gson.JsonObject;
+import dev.craftphone.net.ApiException;
 import dev.craftphone.net.BackendClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,7 +123,7 @@ class E2eeTest {
     @Test void whenTheServersReplyIsLostTheMessageIsStillStoredOnce() throws Exception {
         send(alice, "first");
         server.loseNextReply = true;
-        assertThrows(BackendClient.ApiException.class, () -> get(alice.send(CHAT, "same", "important", null)));
+        assertThrows(ApiException.class, () -> get(alice.send(CHAT, "same", "important", null)));
         long id = get(alice.send(CHAT, "same", "important", null)).get("id").getAsLong();
         assertEquals("important", read(alice, id));
         assertEquals("important", read(bob, id));
@@ -135,7 +136,7 @@ class E2eeTest {
         E2ee carol = device(3, "carol");
 
         server.beforeNextPost = () -> server.beforeNextPost = () -> server.loseNextReply = true; // claim, then the commit's reply gets lost
-        assertThrows(BackendClient.ApiException.class, () -> send(alice, "x"));
+        assertThrows(ApiException.class, () -> send(alice, "x"));
         alice.close(); // and the game crashes right after
         alice = device(1, "alice");
         long id = send(alice, "hello all");

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.app.Scroll;
 import dev.craftphone.net.BackendClient;
+import dev.craftphone.net.ServerChat;
 import dev.craftphone.ui.Gfx;
 import dev.craftphone.ui.PhoneScreen;
 import dev.craftphone.ui.Rect;
@@ -189,8 +190,17 @@ public final class MessagesApp extends PhoneApp {
                 if (open == null) loadList();
             }
             case "typing" -> { if (d != null && d.get("conversationId").getAsString().equals(viewing)) typing.put(d.get("userId").getAsLong(), System.currentTimeMillis() + 4000); }
+            case "receipt.delivered" -> {
+                if (open != null && d.get("conversationId").getAsString().equals(viewing)) for (JsonElement m : open.getAsJsonArray("members"))
+                    if (m.getAsJsonObject().get("id").getAsLong() == d.get("userId").getAsLong()) m.getAsJsonObject().addProperty("deliveredSeq", d.get("seq").getAsLong());
+            }
             default -> { }
         }
+    }
+
+    /** The text to show: a muted player's message only says who it is from. */
+    private String shown(JsonObject message) {
+        return ServerChat.muted(os.settings().mutedServerPlayers, message) ? "Muted: " + ServerChat.author(message) : dev.craftphone.record.RecordingRegions.message(AccountApp.str(message, "body"));
     }
 
     private void markRead() {
@@ -268,7 +278,7 @@ public final class MessagesApp extends PhoneApp {
             JsonObject c = e.getAsJsonObject();
             JsonObject last = c.has("lastMessage") && c.get("lastMessage").isJsonObject() ? c.getAsJsonObject("lastMessage") : null;
             int unread = c.has("unread") ? c.get("unread").getAsInt() : 0;
-            String preview = last == null ? "No messages yet" : (last.get("deleted").getAsBoolean() ? "Message deleted" : (last.has("encrypted") && last.get("encrypted").getAsBoolean() ? "" : "(not encrypted) ") + dev.craftphone.record.RecordingRegions.message(AccountApp.str(last, "body")));
+            String preview = last == null ? "No messages yet" : (last.get("deleted").getAsBoolean() ? "Message deleted" : (last.has("encrypted") && last.get("encrypted").getAsBoolean() ? "" : "(not encrypted) ") + shown(last));
             Rect r = new Rect(body.x() + 8, y, body.w() - 16, 28);
             ui.row(r, title(c), preview, last == null ? null : PhoneScreen.ago(last.get("createdAt").getAsLong()), () -> openChat(c));
             if (unread > 0) {
@@ -314,14 +324,16 @@ public final class MessagesApp extends PhoneApp {
         Theme t = ui.theme;
         boolean group = open.get("type").getAsString().equals("group");
         long convId = open.get("id").getAsLong();
+        JsonObject server = ServerChat.server(open);
+        long reached = server != null && server.has("deliveredSeq") ? server.get("deliveredSeq").getAsLong() : 0;
         Rect body = AppHeader.draw(ui, a, title(open), () -> { open = null; viewing = null; loadList(); },
-                os.calls().active() ? null : "Call", () -> os.calls().start(convId),
-                os.calls().active() ? null : "Video", () -> os.calls().start(convId, true));
+                server != null || os.calls().active() ? null : "Call", () -> os.calls().start(convId),
+                server != null || os.calls().active() ? null : "Video", () -> os.calls().start(convId, true));
         int inputH = 16, extra = (replyTo != null || editing != null) ? 12 : 0;
         var info = os.backend().encryption(convId);
         Rect lock = new Rect(body.x() + 8, body.y(), body.w() - 16, 11);
         ui.mark("Encryption status", lock);
-        ui.scaledCentered(ui.trim(EncryptionPanel.status(info, os.backend().myId()), (int) (lock.w() / 0.75f)), lock.cx(), lock.y() + 2, 0.75f, info.problem() != null || !info.changed().isEmpty() || !info.added().isEmpty() ? t.danger() : t.muted());
+        ui.scaledCentered(ui.trim(EncryptionPanel.status(info, os.backend().myId(), server), (int) (lock.w() / 0.75f)), lock.cx(), lock.y() + 2, 0.75f, info.problem() != null || !info.changed().isEmpty() || !info.added().isEmpty() ? t.danger() : t.muted());
         ui.onClick(lock, () -> encryption.show(open));
         Rect list = new Rect(body.x(), body.y() + 12, body.w(), body.h() - inputH - 20 - extra);
         int maxBubble = Math.round(list.w() * 0.74f);
@@ -333,7 +345,7 @@ public final class MessagesApp extends PhoneApp {
             JsonObject d = m.data;
             boolean mine = m.pending || m.failed || d.getAsJsonObject("sender").get("id").getAsLong() == myId;
             boolean deleted = d.has("deleted") && d.get("deleted").getAsBoolean();
-            String text = deleted ? "Message deleted" : dev.craftphone.record.RecordingRegions.message(AccountApp.str(d, "body"));
+            String text = deleted ? "Message deleted" : m.pending || m.failed ? dev.craftphone.record.RecordingRegions.message(AccountApp.str(d, "body")) : shown(d);
             List<OrderedText> lines = ui.font.wrapLines(Text.literal(text), maxBubble - 10);
             int w = 0;
             for (OrderedText l : lines) w = Math.max(w, ui.font.getWidth(l));
@@ -354,9 +366,11 @@ public final class MessagesApp extends PhoneApp {
                 if (reply != null) { ui.fit(reply, bx + 5, ty, w, Theme.alpha(fg, 0x99)); ty += 10; }
                 for (OrderedText l : lines) { ui.ctx.drawText(ui.font, l, bx + 5, ty, deleted ? Theme.alpha(fg, 0x90) : fg, false); ty += 10; }
                 boolean plain = !deleted && !(d.has("encrypted") && d.get("encrypted").getAsBoolean());
-                String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (plain ? "Not encrypted, " : !deleted && d.has("unknownKey") ? "New safety number, " : "") + (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong());
+                String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (plain ? "Not encrypted, " : !deleted && d.has("unknownKey") ? "New safety number, " : "") + (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong())
+                        + (server == null || !mine || deleted ? "" : m.seq() <= reached ? ", delivered" : ", waiting");
                 meta = ui.trim(meta, body.w() - 16);
                 if (mine) ui.right(meta, bubble.right(), bubble.bottom() + 1, t.muted()); else ui.muted(meta, bubble.x(), bubble.bottom() + 1);
+                ui.mark("message:" + m.seq(), bubble);
                 ui.onClick(bubble, () -> {
                     if (m.failed) { post(m); return; }
                     if (!m.pending && !deleted) menu = menu == d ? null : d;
@@ -396,7 +410,9 @@ public final class MessagesApp extends PhoneApp {
     private void renderMenu(Ui ui, Rect a, long myId) {
         JsonObject d = menu;
         boolean mine = d.getAsJsonObject("sender").get("id").getAsLong() == myId;
-        int n = mine ? 5 : 3;
+        String player = mine ? null : ServerChat.author(d);
+        boolean editable = mine && ServerChat.server(open) == null; // a Minecraft server has already shown the first version
+        int n = editable ? 5 : mine || player != null ? 4 : 3;
         Rect p = new Rect(a.x() + 20, a.cy() - n * 9 - 6, a.w() - 40, n * 18 + 10);
         Gfx.shadow(ui.ctx, p, 8, 0x50);
         Gfx.round(ui.ctx, p, 8, ui.theme.surface());
@@ -406,12 +422,12 @@ public final class MessagesApp extends PhoneApp {
         ui.button(b, "Reply", () -> { replyTo = d; menu = null; ui.focus(compose); });
         ui.button(b.offset(0, 18), "Copy text", () -> { MinecraftClient.getInstance().keyboard.setClipboard(text); menu = null; });
         if (mine) {
-            ui.button(b.offset(0, 36), "Edit", () -> { editing = d; replyTo = null; compose.set(text); menu = null; ui.focus(compose); });
-            ui.button(b.offset(0, 54), "Delete for everyone", () -> {
+            if (editable) ui.button(b.offset(0, 36), "Edit", () -> { editing = d; replyTo = null; compose.set(text); menu = null; ui.focus(compose); });
+            ui.button(b.offset(0, editable ? 54 : 36), "Delete for everyone", () -> {
                 os.backend().delete("/api/v1/messages/" + id).whenComplete((r, e) -> { if (e != null) error = BackendClient.message(e); else add(r.getAsJsonObject(), null); });
                 menu = null;
             });
-            ui.button(b.offset(0, 72), "Cancel", () -> menu = null);
+            ui.button(b.offset(0, editable ? 72 : 54), "Cancel", () -> menu = null);
         } else {
             ui.button(b.offset(0, 36), "Report", () -> {
                 JsonObject r = new JsonObject();
@@ -420,6 +436,16 @@ public final class MessagesApp extends PhoneApp {
                 os.backend().post("/api/v1/reports", r).whenComplete((x, e) -> error = e != null ? BackendClient.message(e) : d.has("encrypted") && d.get("encrypted").getAsBoolean() ? "Reported. Moderators can't read this message." : "Reported to moderators.");
                 menu = null;
             });
+            if (player != null) {
+                List<String> muted = os.settings().mutedServerPlayers;
+                boolean off = muted.contains(ServerChat.key(player));
+                ui.mark("Mute player", b.offset(0, 54));
+                ui.button(b.offset(0, 54), ui.trim((off ? "Unmute " : "Mute ") + player.substring(0, player.indexOf('@')), b.w() - 6), () -> {
+                    if (off) muted.remove(ServerChat.key(player)); else muted.add(ServerChat.key(player));
+                    os.saveSettings();
+                    menu = null;
+                });
+            }
         }
     }
 
