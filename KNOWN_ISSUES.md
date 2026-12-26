@@ -1,6 +1,6 @@
 # Known issues and limits
 
-Details and measurements are in `reports/`. Everything here is true for version 0.7.0.
+Details and measurements are in `reports/`. Everything here is true for version 0.7.2.
 
 ## Never tried, so unknown
 - **Real webcams in a call.** Video calls were tested with a generated picture. The one webcam that could be opened on the test PC delivered only black pictures.
@@ -10,6 +10,13 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - **Minecraft account linking** with real Microsoft accounts, and seeing each other's phones that way.
 - **macOS and Linux.** Only Windows 11 x64 was run.
 - **Other mods**: only Simple Voice Chat was tested alongside. Sodium, Iris, shader packs and mods that change the first-person hands were not.
+
+## Older Minecraft versions
+- Each file works on exactly the Minecraft version in its name.
+- The files for 1.20.4 and older are built for Java 17, the Java these versions come with, but were tested on Java 21.
+- 1.19.4 and older: emoji that the phone's own font doesn't have show as boxes. Text and the phone's own symbols are fine.
+- On some of them the key names in the hint above the phone can be small letters ("[g]"), as Minecraft itself writes them there.
+- Simple Voice Chat calls were only tried on 1.21.11.
 
 ## Calls
 - In a group video call your own picture covers part of the name of the person beside it.

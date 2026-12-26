@@ -1,5 +1,20 @@
 # Testing
 
+## 0.7.2 (2026-12-26): one file per Minecraft version
+
+Every release file went through these three tests on its own Minecraft version, in this order, and is the very file that was tested. A version that
+fails one has no release.
+
+| Suite | Command (in `client-mod`) | What it covers |
+|---|---|---|
+| The packaged mod jar | `.\gradlew.bat prodClientGameTest "-Pmc=<version>"` | every app, the home screen, the notes editor, the phone in the hand and on the raised screen, the live screen, the 3D models, recording |
+| Online apps | the same with `-PgametestOnly=online -PbrowserTest` | the in-phone browser with the computer's own Edge or Chrome, YouTube, TikTok and the other sites |
+| Against a real server program | `.\gradlew.bat runClientGameTest "-Pmc=<version>" -PgametestOnly=live -PtestBackend=<url>` | accounts, friends, encrypted messages, gifts, voice, video and group calls between two running games |
+| Mod unit tests (1.21.11) | `.\gradlew.bat test` | 233 run, 0 failed, 4 skipped |
+
+Not run per version: calls through the Simple Voice Chat mod, the server plugin. The versions up to 1.20.4 are built for
+Java 17 but were tested on Java 21, the only one on the test computer. Mac and Linux are not tested.
+
 ## 0.7.1 (2026-12-26): steady phone, walking while it is open
 
 | Suite | Command | Result |
