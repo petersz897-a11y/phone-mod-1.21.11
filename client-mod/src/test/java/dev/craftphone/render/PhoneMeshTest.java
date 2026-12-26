@@ -41,6 +41,30 @@ class PhoneMeshTest {
         }
     }
 
+    /** From the front and from behind: what is skipped faces away, what faces the eye stays, and it is worth it. */
+    @Test void onlyFacesTurnedAwayAreSkipped() {
+        for (PhoneCosmetics.Model model : PhoneCosmetics.MODELS) for (float z : new float[]{1, -1}) {
+            PhoneMesh mesh = PhoneMesh.of(model);
+            int hidden = 0, all = 0;
+            for (PhoneMesh.Mat mat : PhoneMesh.Mat.values()) {
+                float[] v = mesh.vertices(mat);
+                for (int q = 0; q < v.length; q += 4 * S, all++) {
+                    boolean skipped = PhoneMesh.facesAway(v, q, 0.1f, 0.2f, z);
+                    if (skipped) hidden++;
+                    boolean inView = false; // either half of a slightly bent quad
+                    for (int half = 1; half < 3; half++) {
+                        float[] t = new float[4 * S];
+                        for (int k = 0; k < 4; k++) System.arraycopy(v, q + (k == 0 ? 0 : k == 1 ? half : half + 1) * S, t, k * S, S);
+                        double[] n = faceNormal(t, 0);
+                        inView |= n != null && n[0] * (0.1 - v[q]) + n[1] * (0.2 - v[q + 1]) + n[2] * (z - v[q + 2]) > 1e-3;
+                    }
+                    if (inView) assertFalse(skipped, model.id() + " " + mat + " quad " + q / (4 * S) + " is in view");
+                }
+            }
+            assertTrue(hidden > all / 4, model.id() + " from " + z + ": " + hidden + " of " + all + " skipped");
+        }
+    }
+
     @Test void displayHasTheInterfaceAspectAndEvenBezels() {
         for (PhoneCosmetics.Model model : PhoneCosmetics.MODELS) {
             PhoneMesh mesh = PhoneMesh.of(model);

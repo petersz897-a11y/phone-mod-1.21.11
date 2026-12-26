@@ -1,5 +1,6 @@
 package dev.craftphone.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.craftphone.hold.HeldPhoneController;
 import dev.craftphone.hold.PhoneCosmetics;
 import dev.craftphone.hold.PhoneHold;
@@ -19,6 +20,8 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.RotationAxis;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -96,7 +99,8 @@ public final class HeldPhoneRenderer {
         boolean texture = awake && content != null && LiveScreen.holds(content);
         if (snap != null && content == LiveScreenPolicy.Content.OFF) snap = ScreenPainter.withMode(snap, ScreenPainter.Mode.OFF);
         else if (snap != null && content == LiveScreenPolicy.Content.PREVIEW) snap = ScreenPainter.privacySafe(snap);
-        draw(m, q, light, model, PhoneCosmetics.colour(s.phoneColour).argb(), PhoneCosmetics.phoneCase(s.phoneCase).pattern(), texture ? null : snap);
+        draw(m, q, light, model, PhoneCosmetics.colour(s.phoneColour).argb(), PhoneCosmetics.phoneCase(s.phoneCase).pattern(), texture ? null : snap,
+                firstPerson ? eye(m) : null);
         PhoneMesh mesh = PhoneMesh.of(model);
         float hw = mesh.displayHalfW, hh = mesh.displayHalfH, z = mesh.screenZ; // the display has the UI's aspect: no stretching
         if (texture) {
@@ -119,34 +123,41 @@ public final class HeldPhoneRenderer {
         ScreenPainter.Snapshot logo = new ScreenPainter.Snapshot(screenOn ? ScreenPainter.Mode.LOGO : ScreenPainter.Mode.OFF, "", "",
                 t.wallpaperTop(), t.wallpaperBottom(), t.accent(), Ui.contrastOn(t.wallpaperTop()), List.of(), List.of(), "", "", 0,
                 "", "", false, 0, 1, 1, 0, 0, 1);
-        draw(m, q, light, PhoneCosmetics.MODELS.get(0), PhoneCosmetics.COLOURS.get(0).argb(), "plain", logo);
+        draw(m, q, light, PhoneCosmetics.MODELS.get(0), PhoneCosmetics.COLOURS.get(0).argb(), "plain", logo, null);
     }
 
-    public static void draw(MatrixStack m, OrderedRenderCommandQueue q, int light, PhoneCosmetics.Model model, int bodyColour,
-                            String pattern, ScreenPainter.Snapshot snap) {
+    /** Where the camera is, in phone space. In first person the pose and the model view are all there is between them. */
+    private static Vector3f eye(MatrixStack m) {
+        return new Matrix4f().mul(RenderSystem.getModelViewMatrix()).mul(new Matrix4f(m.peek().getPositionMatrix())).invert().transformPosition(new Vector3f());
+    }
+
+    /** eye: from where the phone is seen, in phone space, to leave out what faces away; null when that is not known. */
+    private static void draw(MatrixStack m, OrderedRenderCommandQueue q, int light, PhoneCosmetics.Model model, int bodyColour,
+                            String pattern, ScreenPainter.Snapshot snap, Vector3f eye) {
         PhoneMesh mesh = PhoneMesh.of(model);
         int frame = model.rugged() ? ScreenPainterColors.mix(bodyColour, 0xFF1E2024, 0.65f) : ScreenPainterColors.mix(bodyColour, 0xFFE9EBEF, 0.55f);
         // Opaque layers only: translucent ones may be drawn before the solid parts and vanish behind them.
-        submit(m, q, mesh, PhoneMesh.Mat.CASE, PhoneTextures.get(pattern), bodyColour, light);
-        submit(m, q, mesh, PhoneMesh.Mat.FRAME, PhoneTextures.metal(), frame, light);
-        submit(m, q, mesh, PhoneMesh.Mat.PLAIN, PhoneTextures.get("white"), -1, light);
-        submit(m, q, mesh, PhoneMesh.Mat.LENS, PhoneTextures.lens(), -1, light);
+        submit(m, q, mesh, PhoneMesh.Mat.CASE, PhoneTextures.get(pattern), bodyColour, light, eye);
+        submit(m, q, mesh, PhoneMesh.Mat.FRAME, PhoneTextures.metal(), frame, light, eye);
+        submit(m, q, mesh, PhoneMesh.Mat.PLAIN, PhoneTextures.get("white"), -1, light, eye);
+        submit(m, q, mesh, PhoneMesh.Mat.LENS, PhoneTextures.lens(), -1, light, eye);
         float maskLift = 0;
         if (snap != null) maskLift = screen(m, q, mesh, snap, mesh.screenZ) - mesh.screenZ;
         // Rounded display corners and the punch-hole sit over the screen (lifted over the painter's stacked layers).
         m.push();
         m.translate(0, 0, maskLift);
-        submit(m, q, mesh, PhoneMesh.Mat.MASK, PhoneTextures.get("white"), -1, light);
+        submit(m, q, mesh, PhoneMesh.Mat.MASK, PhoneTextures.get("white"), -1, light, eye);
         m.pop();
     }
 
-    private static void submit(MatrixStack m, OrderedRenderCommandQueue q, PhoneMesh mesh, PhoneMesh.Mat mat, Identifier texture, int tint, int light) {
+    private static void submit(MatrixStack m, OrderedRenderCommandQueue q, PhoneMesh mesh, PhoneMesh.Mat mat, Identifier texture, int tint, int light, Vector3f eye) {
         float[] v = mesh.vertices(mat);
         if (v.length == 0) return;
         int[] colours = mesh.colours(mat);
         q.submitCustom(m, RenderLayers.entitySolid(texture), (e, vc) -> {
             //? if >=1.21
             for (int i = 0, k = 0; k < colours.length; i += PhoneMesh.STRIDE, k++) {
+                if (eye != null && (k & 3) == 0 && PhoneMesh.facesAway(v, i, eye.x, eye.y, eye.z)) { i += 3 * PhoneMesh.STRIDE; k += 3; continue; }
                 vc.vertex(e, v[i], v[i + 1], v[i + 2]).color(tint == -1 ? colours[k] : multiply(colours[k], tint)).texture(v[i + 3], v[i + 4])
                         .overlay(OverlayTexture.DEFAULT_UV).light(light).normal(e, v[i + 5], v[i + 6], v[i + 7]);
             }
@@ -156,6 +167,7 @@ public final class HeldPhoneRenderer {
             //- float unit = 1 / (float) Math.cbrt(Math.abs(p.determinant3x3())); // the phone is only ever scaled evenly
             //- org.joml.Vector3f at = new org.joml.Vector3f(), n = new org.joml.Vector3f();
             //- for (int i = 0, k = 0; k < colours.length; i += PhoneMesh.STRIDE, k++) {
+            //-     if (eye != null && (k & 3) == 0 && PhoneMesh.facesAway(v, i, eye.x, eye.y, eye.z)) { i += 3 * PhoneMesh.STRIDE; k += 3; continue; }
             //-     int c = tint == -1 ? colours[k] : multiply(colours[k], tint);
             //-     p.transformPosition(v[i], v[i + 1], v[i + 2], at);
             //-     p.transformDirection(v[i + 5], v[i + 6], v[i + 7], n).mul(unit);

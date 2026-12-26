@@ -41,6 +41,16 @@ public final class PhoneMesh {
 
     public int[] colours(Mat m) { return colours[m.ordinal()]; }
 
+    /** Whether the quad starting at q shows its back to a point in phone space: the game would cull it anyway. */
+    static boolean facesAway(float[] v, int q, float eyeX, float eyeY, float eyeZ) {
+        return behind(v, q, q + STRIDE, q + 2 * STRIDE, eyeX, eyeY, eyeZ) && behind(v, q, q + 2 * STRIDE, q + 3 * STRIDE, eyeX, eyeY, eyeZ);
+    }
+
+    private static boolean behind(float[] v, int a, int b, int c, float eyeX, float eyeY, float eyeZ) {
+        float ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+        return (uy * wz - uz * wy) * (eyeX - v[a]) + (uz * wx - ux * wz) * (eyeY - v[a + 1]) + (ux * wy - uy * wx) * (eyeZ - v[a + 2]) <= 0;
+    }
+
     public int vertexCount() { return Arrays.stream(verts).mapToInt(v -> v.length / STRIDE).sum(); }
 
     // ---- building ----
