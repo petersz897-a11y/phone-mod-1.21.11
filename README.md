@@ -2,7 +2,7 @@
 
 A smartphone operating system inside Minecraft Java Edition (Fabric), with its own account backend for friends, encrypted messages, voice and video calls, and gifts.
 
-**Download:** the [releases](https://github.com/petersz897-a11y/phoneOS/releases) have one file per Minecraft version. Take the one for exactly your version; a version without a release has not passed its tests yet.
+**Download:** the [releases](https://github.com/petersz897-a11y/phoneOS/releases) have one file for each Minecraft version from 1.19 to 1.21.11 (24 files). Take the one for exactly your version.
 
 In game: **H** takes the phone out (or puts it away), **right-click** or **G** opens it, **M** opens it straight from your pocket, **Esc** closes. You can walk while it is open; drag the mouse beside the phone to look around. The pause menu also has a **Phone** button. In a call **N** mutes, **B** switches the camera and holding **J** hangs up. **F9** starts and stops a recording. Rebind under Options > Controls > CraftPhone. With Simple Voice Chat installed the defaults are **K** (open), **U** (take out) and **Y** (mute), because it uses M, H and N itself.
 
