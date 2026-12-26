@@ -91,19 +91,22 @@ it. After a crash at the wrong moment a player may see one message twice; it isn
 Limits: 10 messages a minute per player, 20 a minute per phone, 256 characters; change them in `config.yml`.
 
 ## Who can read what
-Messages are encrypted from the plugin to the phone. The relay sees who writes to whom and when, not the text. **SoKunSMP itself can read
+Messages are encrypted from the plugin to the phone. The relay sees who writes to whom and when, not the text, and keeps
+the encrypted messages in its database. **SoKunSMP itself can read
 them**, because it shows them to its players; the phone says so in the chat. Tell your players. Paper also writes every typed command,
 including `/phone msg`, to its own log unless you set `commands.log: false` in `spigot.yml`.
 
 ## Rules of other servers
 - Nothing joins the other server or writes in its chat, so there is no bot that could be banned there. That is why it works this way: a bot
   account that joins and uses `/msg` breaks the rules of many servers and gets banned as spam. Do that only with the owner's written OK.
-- The other player does run a client mod. Some servers forbid mods, or phones and minimaps in particular. They must check their server's rules.
-- Only add people who asked for it. Don't use this to advertise SoKunSMP on other servers; most ban for that.
-- You store who writes to whom about real people, some of them minors. Tell them, and delete accounts and the `data` folder when you stop.
+- The other player does run a client mod. Some servers forbid client mods or allow only certain ones, so they must check
+  their server's rules first.
+- Only add people who asked for it. Don't use this to advertise SoKunSMP on other servers; many ban for that.
+- You store who writes to whom about real people, maybe children. Tell them, and delete accounts and the `data` folder when you stop.
 
 ## Backup, updates, a leaked secret
 - Backup: stop the relay, copy the `data` folder. Update: stop, back up, replace the jar, start.
+- Automatic start with Windows isn't set up: after a restart of the PC, start the relay and Caddy again (steps 1.3 and 2.3).
 - Leaked secret: put a new one in `application.yml` and `config.yml` and restart both. The old one stops working at once.
 - Remove a server: take it off the list under `peers` and restart the relay.
 
