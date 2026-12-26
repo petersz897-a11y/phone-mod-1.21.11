@@ -12,7 +12,7 @@ answers. Nothing is sent through the other Minecraft server, so its owner instal
 |---|---|
 | `craftphone-backend.jar` (the relay), Java 21, Caddy | your PC or a small rented server (VPS) |
 | `CraftPhoneServer-0.7.0.jar` (the plugin) | SoKunSMP, Paper 1.21.11 |
-| `CraftPhone-0.7.0-1.21.11.jar` and Fabric API | every person who wants to be reachable outside SoKunSMP |
+| `CraftPhone-0.7.1-1.21.11.jar` and Fabric API | every person who wants to be reachable outside SoKunSMP |
 | a domain name, or a free dynamic DNS name | points to the relay |
 
 Caddy is a general web server that adds HTTPS. It is the one part that is not written here; it can't read the messages.

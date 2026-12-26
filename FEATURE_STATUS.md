@@ -1,4 +1,4 @@
-# Feature status (0.7.0, 2026-12-26)
+# Feature status (0.7.1, 2026-12-26)
 
 Labels: **Tested** = complete and tested; **Implemented** = built, not fully tested; **Partial**; **Blocked** (external requirement); **Planned**; **Unsupported**.
 
@@ -28,6 +28,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Take out / put away (H), open (M, right-click, G interact key, Phone button on the pause menu), close (Esc, Close key, Left Alt mouse-mode key) with animations | Tested | game test drives each with real input |
 | States: stored, taking out, held, opening, open (locked / unlocked), closing, putting away; no duplicate screens, reversible take-out | Tested | unit tests + game test |
 | Held phone shows the real phone screen live (all apps, calls, video); always-on clock, screen-off and unlock animations, brightness | Tested | unit tests + screenshots |
+| Stays still while the player turns and walks; walking, jumping, sneaking and looking around while it is open, letters stay letters while typing | Tested | game test, every frame measured |
 | No hotbar slot used: held in the off hand, the selected item stays usable | Tested | game test |
 | Mouse returns to Minecraft after closing; keys never fire from chat or other screens | Tested | game test |
 | Safety: death and disconnect store the phone at once; dimension change, underwater, gliding, sleeping put it away (setting) | Tested (death, dimension) | game test |

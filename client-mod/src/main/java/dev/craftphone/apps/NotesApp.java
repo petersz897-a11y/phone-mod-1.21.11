@@ -100,7 +100,7 @@ public final class NotesApp extends PhoneApp {
         });
         Rect box = new Rect(body.x() + 6, body.y(), body.w() - 12, body.h() - 16);
         editor.render(ui, box);
-        if (focusEditor || ui.focused() == null && editor.isEmpty()) { ui.focus(editor); focusEditor = false; }
+        if (focusEditor) { ui.focus(editor); focusEditor = false; }
         long now = System.currentTimeMillis();
         String status = dirty ? "Editing..." : "Saved";
         ui.fit(status + "  " + editor.get().length() + " chars", box.x() + 2, box.bottom() + 4, box.w(), ui.theme.muted());

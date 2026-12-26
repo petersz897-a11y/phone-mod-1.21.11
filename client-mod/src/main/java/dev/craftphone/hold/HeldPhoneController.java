@@ -196,6 +196,7 @@ public final class HeldPhoneController {
         if (hold.state() == PhoneHold.State.OPEN && !phoneScreen) hold.screenClosed();
         else if (phoneScreen && hold.state() != PhoneHold.State.OPEN) hold.screenShown();
 
+        Walking.tick(client);
         updateScreen();
         reportCompanion();
         reportActivity(client, true);
