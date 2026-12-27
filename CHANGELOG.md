@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Account app: "Link Minecraft account" is one tap on the first page. Two linked players on the same account server see the phone in each other's hand on any Minecraft server.
+- `deployment/vps/setup.sh`: sets up a public account server on a VPS (not run on a real one yet).
+
 ## 0.7.4 - 2026-12-27
 **New**
 - Drawn icons for all apps instead of letters and symbols.

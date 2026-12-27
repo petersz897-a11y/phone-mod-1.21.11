@@ -149,6 +149,7 @@ final class ClientB {
         }
         ctx.setScreen(TitleScreen::new);
         ctx.waitTicks(10);
+        if (NearbyPhoneCheck.on()) new NearbyPhoneCheck(ctx, sync, check).runB();
         if (LeakCheck.captureDir() != null) {
             leaks.scan("everything the server received and sent (B's keys)", LeakCheck.captureDir().resolve("wire"), me);
             leaks.scan("B's game folder", net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir(), me);

@@ -64,7 +64,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 ## Phone and home screen
 - On the flat phone in a very small window (854x480) some long hints and names end in dots.
 - The phone in your off hand covers a shield or torch held there. With an empty main hand, right-click opens the phone instead of raising the shield. You can move it to the main hand in Settings > Physical phone.
-- Other players see your phone only if the server runs the CraftPhone companion, or if both of you linked a Minecraft account.
+- Other players see your phone only if the server runs the CraftPhone companion, or if both of you use the same account server and linked a Minecraft account. The second way takes a few seconds, always shows the phone in the default hand, and doesn't work on offline-mode servers.
 - G is also Minecraft's "Quick Actions" key, which does something only on servers that offer such a menu. Rebind either one there.
 - Existing installs keep their saved keys. With Simple Voice Chat, new installs use K, U and Y instead of M, H and N; if you installed an earlier build, check J and N under Controls.
 - Folders can't be nested, and the clock is the only widget.

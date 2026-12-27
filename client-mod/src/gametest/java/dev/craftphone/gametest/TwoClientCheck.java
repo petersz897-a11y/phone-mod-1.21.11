@@ -188,6 +188,7 @@ final class TwoClientCheck {
                 sync.put("a-done", "1");
             }
             if (SvcCheck.active()) dedicatedServer(sync, bIdSeen);
+            if (NearbyPhoneCheck.on()) new NearbyPhoneCheck(ctx, sync, check).runA();
             String bResult = sync.await(ctx, "b-result", 2400);
             check.accept(bResult != null && bResult.startsWith("PASS"), "client B's own checks: " + bResult);
             if (LeakCheck.captureDir() != null) leaks.scan("A's game folder", gameDir, aName); // before signing out, which clears the profile it looks for

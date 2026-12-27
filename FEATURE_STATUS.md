@@ -36,7 +36,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Safety: death and disconnect store the phone at once; dimension change, underwater, gliding, sleeping put it away (setting) | Tested (death, dimension) | game test |
 | Third person: phone in the hand, arm raised (higher while open), main or off hand | Tested (own player, F5) | game test screenshots |
 | Other players see your phone: via the server companion | Tested | two-client test: A sees B holding the phone |
-| Other players see your phone without the companion (linked accounts, mutual sighting via the backend) | Implemented; backend logic tested | needs two real Microsoft accounts to test live |
+| Other players see your phone without the companion (linked accounts, mutual sighting via the backend) | Tested with two games | two-client test, both directions; a stand-in answered for Mojang, so the link with two real Microsoft accounts is still untested |
 | Settings: hand, size, position x/y/z, tilt, model (4), colour (10), case (6), wallpaper (8), brightness, always-on display, animation speed, open method, prompt, left-click opens, auto put-away, sounds | Implemented (cosmetics rendered in a test) | game test screenshot |
 | Optional server companion: same jar on a server adds the `craftphone:phone` item (crafting recipe, /give) and the held-phone relay | Tested (singleplayer, LAN, dedicated server with two modded clients) | game tests; players without the mod were not tried |
 

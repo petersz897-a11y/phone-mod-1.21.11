@@ -1,5 +1,10 @@
 # Testing
 
+## Unreleased: phones seen without the companion
+Two games on 1.21.11 in a world without the companion: each sees the phone in the other's hand, and it goes away when put away. All checks of the run passed (without video calls).
+Start the account server with `--craftphone.mojang-session-url=http://127.0.0.1:18281` and run
+`.\gradlew.bat runClientGameTest -PgametestOnly=live -PskipVideo -PtestBackend=<its address> -PtestSession=18281`. The test answers in Mojang's place.
+
 ## 0.7.4 (2026-12-27): icons, 12-hour clock, the server that starts by itself
 
 Run on Minecraft 1.21.11. The versions 1.21.10, 1.21.8, 1.21.5, 1.21.4, 1.21.1, 1.20.6, 1.20.4, 1.20.1, 1.20, 1.19.4 and 1.19 were compiled only.

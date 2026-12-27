@@ -181,6 +181,7 @@
 <1.19.4 | ModelTransformationMode mode | ModelTransformation.Mode mode
 <1.19.4 | Lnet/minecraft/client/render/model/json/ModelTransformationMode; | Lnet/minecraft/client/render/model/json/ModelTransformation$Mode;
 <1.20 | new ServerInfo("Server A", "localhost:" + port, true), false) | new ServerInfo("Server A", "localhost:" + port, true))
+<1.20 | new ServerInfo("Server B", "localhost:" + port, true), false) | new ServerInfo("Server B", "localhost:" + port, true))
 <1.20 | new ServerInfo("Dedicated", "localhost:" + dport, false), false) | new ServerInfo("Dedicated", "localhost:" + dport, false))
 <1.20 | new ServerInfo("Paper", ADDRESS, false), false) | new ServerInfo("Paper", ADDRESS, false))
 <1.19.4 | TextRenderer.TextLayerType.NORMAL | false

@@ -125,6 +125,8 @@ tasks.matching { it.name == 'runClientGameTest' }.configureEach {
     if (project.hasProperty('browserTest')) jvmArgs '-Dcraftphone.browserTest=true'
     if (project.hasProperty('testBackend')) {
         jvmArgs "-Dcraftphone.testBackend=${project.property('testBackend')}"
+        // Port where the test answers for Mojang, see NearbyPhoneCheck.
+        if (project.hasProperty('testSession')) jvmArgs "-Dcraftphone.testSession=${project.property('testSession')}"
         // Folder where the test asks an outside script to kill and restart the backend during a call.
         if (project.hasProperty('restartDir')) jvmArgs "-Dcraftphone.restartDir=${project.property('restartDir')}"
         // Folder with e2ee-test.sh's recording of what the backend sees.

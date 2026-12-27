@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.net.BackendClient;
 import dev.craftphone.net.LocalServer;
+import dev.craftphone.net.MinecraftLink;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.TextInput;
 import dev.craftphone.ui.Ui;
@@ -93,14 +94,24 @@ public final class AccountApp extends PhoneApp {
         if (!b.sessionSaved() && b.sessionProblem() != null) // no secure store: say so instead of writing the token to a file
             y += ui.wrapped(b.sessionProblem() + ", so you will need to sign in again after restarting Minecraft.", x, y, w, ui.theme.danger()) + 3;
         boolean mc = me.has("minecraftVerified") && me.get("minecraftVerified").getAsBoolean();
-        ui.fit(mc ? "Minecraft: " + str(me, "minecraftName") + " \u2714" : "Minecraft account not linked", x, y, w, ui.theme.muted()); y += 12;
-        ui.button(new Rect(x, y, w, 15), "Discover players", () -> os.open("discover")); y += 18;
+        if (mc) { ui.fit("Minecraft: " + str(me, "minecraftName") + " \u2714", x, y, w, ui.theme.muted()); y += 12; }
+        else { // without the link, players on servers without the mod can't see each other's phones
+            ui.button(new Rect(x, y, w, 15), "Link Minecraft account", true, () -> {
+                message = "Asking Mojang to confirm...";
+                MinecraftLink.link().whenComplete((r, e) -> message = e != null ? BackendClient.message(e) : "Linked and verified.");
+            });
+            y += 18;
+            if (message != null) y += ui.wrapped(message, x, y, w, ui.theme.accent()) + 3;
+            else { ui.fit("Players then see your phone", x, y, w, ui.theme.muted()); y += 12; }
+        }
+        int half = (w - 3) / 2;
+        ui.button(new Rect(x, y, half, 15), "Discover", () -> os.open("discover"));
+        ui.button(new Rect(x + half + 3, y, half, 15), "Friends", () -> os.open("friends")); y += 18;
         ui.button(new Rect(x, y, w, 15), "Privacy & Minecraft link", () -> os.open("settings", "privacy")); y += 18;
-        ui.button(new Rect(x, y, w, 15), "Friends", () -> os.open("friends")); y += 18;
         ui.button(new Rect(x, y, w, 15), "Server: " + os.settings().backendUrl, () -> os.open("settings", "account")); y += 18;
         ui.button(new Rect(x, y, w, 15), "Sign out", () -> { b.logout(); message = "Signed out."; });
         y += 20;
-        if (message != null) ui.wrapped(message, x, y, w, ui.theme.accent());
+        if (mc && message != null) ui.wrapped(message, x, y, w, ui.theme.accent());
     }
 
     private void renderSignIn(Ui ui, Rect a) {

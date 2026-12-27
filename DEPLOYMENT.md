@@ -66,6 +66,8 @@ java -jar dist\craftphone-backend.jar
 Updating: stop the old jar, back up the database, start the new jar. It upgrades the database by itself. Going back to an older version needs the backup.
 
 ## Going public
+On a VPS with Ubuntu 24.04, one script does all of this: [deployment/vps/README.md](deployment/vps/README.md). By hand:
+
 Put a TLS reverse proxy in front (it must pass WebSocket upgrades on `/ws` and `/voice`), e.g. Caddy:
 ```
 phone.example.com {
