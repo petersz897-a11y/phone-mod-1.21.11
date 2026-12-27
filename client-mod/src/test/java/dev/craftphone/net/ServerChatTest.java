@@ -30,7 +30,7 @@ class ServerChatTest {
         assertEquals(7, ServerChat.arrived(json(members.formatted(3, ",'bridge':true", "")), 1));
         assertEquals(0, ServerChat.arrived(json(members.formatted(7, ",'bridge':true", "")), 1), "already confirmed");
         assertEquals(0, ServerChat.arrived(json(members.formatted(3, ",'bridge':true", ",'unreadable':true")), 1));
-        assertEquals(0, ServerChat.arrived(json(members.formatted(3, "", "")), 1), "friends are not told when this phone is on");
+        assertEquals(7, ServerChat.arrived(json(members.formatted(3, "", "")), 1), "friends too; the server hides it for invisible players");
         assertEquals(0, ServerChat.arrived(json("{'members':[{'id':9,'bridge':true}],'lastMessage':null}"), 1));
     }
 }

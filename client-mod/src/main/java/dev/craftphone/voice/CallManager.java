@@ -2,6 +2,7 @@ package dev.craftphone.voice;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.craftphone.e2ee.CallCrypto;
 import dev.craftphone.e2ee.E2eeException;
 import dev.craftphone.net.ApiException;
@@ -12,7 +13,12 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.sound.SoundEvents;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
@@ -24,11 +30,17 @@ import java.util.function.BooleanSupplier;
 public final class CallManager {
     public enum State { IDLE, OUTGOING, INCOMING, IN_CALL }
 
+    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final String SIGNAL = "voice-1";
+
     private final PhoneOS os;
     private volatile State state = State.IDLE; // the recorder's audio thread reads it too
     private JsonObject call;
     private AudioEngine engine;
     private VoiceConnection voice;
+    private volatile DirectVoice direct; // null until the server named the STUN and TURN servers, or when switched off
+    private volatile Set<Long> others = Set.of();
+    private CompletableFuture<?> signals = CompletableFuture.completedFuture(null);
     private long joinedAt;
     private long lastRing;
     private String lastError;
@@ -45,7 +57,9 @@ public final class CallManager {
     public String lastError() { return lastError != null ? lastError : engine != null ? engine.error() : null; }
     public AudioEngine engine() { return engine; }
     public boolean active() { return state != State.IDLE; }
-    public boolean audioConnected() { return svcRoute || voice != null && voice.ready(); }
+    public boolean audioConnected() { return svcRoute || voice != null && voice.ready() || directAudio(); }
+    /** True while every other participant is reached without the server carrying the sound. */
+    public boolean directAudio() { DirectVoice d = direct; return d != null && d.reaches(others); }
     public void setPushToTalk(BooleanSupplier held) { this.pushToTalkHeld = held; }
     public void setTestSource(AudioEngine.FrameSource source) { this.testSource = source; }
 
@@ -56,16 +70,18 @@ public final class CallManager {
 
     // ---- audio route: CraftPhone relay, or a Simple Voice Chat group formed by the server companion (dev.craftphone.svc) ----
     private boolean muted, audioWanted, svcRoute;
-    private volatile long relaySent, relayReceived;
+    private volatile long sent, received, directReceived;
 
     /** Which path carries this call's audio now (voice and video calls alike; video itself always goes over WebRTC). */
     public dev.craftphone.video.AudioRoute audioRoute() {
         return !active() ? dev.craftphone.video.AudioRoute.NONE : svcRoute ? dev.craftphone.video.AudioRoute.SVC_GROUP : dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE;
     }
 
-    /** Opus packets this client actually handed to / got from the CraftPhone relay (all calls since start). */
-    public long relayPacketsSent() { return relaySent; }
-    public long relayPacketsReceived() { return relayReceived; }
+    /** Audio packets this client sent and could play from CraftPhone's own voice, directly or over the relay (all calls since start). */
+    public long audioPacketsSent() { return sent; }
+    public long audioPacketsReceived() { return received; }
+    /** Those that came straight from the other player. */
+    public long directPacketsReceived() { return directReceived; }
 
     public int joinedCount() { return call == null || !call.has("participants") ? 0 : call.getAsJsonArray("participants").size(); }
 
@@ -197,6 +213,10 @@ public final class CallManager {
         boolean m = muted = !muted;
         if (engine != null) engine.setMuted(m); // stop sending at once; the server also drops our audio once it knows
         // in a voice chat group, the companion drops our microphone packets (announced by SvcClient)
+        if (call != null) sendMute(m); // else update() does it once the call exists
+    }
+
+    private void sendMute(boolean m) {
         JsonObject b = new JsonObject();
         b.addProperty("muted", m);
         os.backend().post("/api/v1/calls/" + callId() + "/mute", b);
@@ -212,6 +232,7 @@ public final class CallManager {
     // ---- server events ----
     public void onEvent(JsonObject ev) {
         String type = ev.get("type").getAsString();
+        if (type.equals("rtc.signal")) { onSignal(ev.getAsJsonObject("data")); return; }
         if (!type.startsWith("call.")) {
             if (type.equals("ready") && call != null) refreshActive(); // reconnected: resync call state
             return;
@@ -219,8 +240,11 @@ public final class CallManager {
         JsonObject d = ev.getAsJsonObject("data");
         switch (type) {
             case "call.incoming" -> {
-                if (active()) return; // busy: the caller keeps ringing until timeout; we don't interrupt this call
                 if (starter(d) == os.backend().myId()) return; // our own calls never ring here, so this is made up
+                if (active()) { // busy: the caller keeps ringing until timeout; we don't interrupt this call
+                    if (d.get("id").getAsLong() != callId()) os.notify("phone", "Missed call", d.getAsJsonObject("startedBy").get("displayName").getAsString() + " called while you were in a call", null);
+                    return;
+                }
                 call = d;
                 lastError = null;
                 chosenChat = conversation(d);
@@ -283,7 +307,13 @@ public final class CallManager {
         boolean joined = false;
         for (JsonElement p : c.getAsJsonArray("participants")) if (p.getAsJsonObject().getAsJsonObject("user").get("id").getAsLong() == me) joined = true;
         if (state == State.INCOMING && joined && !answering) { reset(); return; } // answered on another device
+        if (call == null && muted) { call = c; sendMute(true); } // muted while it was still being set up
         call = c;
+        Set<Long> now = new HashSet<>();
+        for (JsonElement p : c.getAsJsonArray("participants")) now.add(p.getAsJsonObject().getAsJsonObject("user").get("id").getAsLong());
+        now.remove(me);
+        others = Set.copyOf(now);
+        if (direct != null) direct.sync(others);
         String status = c.get("status").getAsString();
         if (status.equals("ended")) { reset(); return; }
         if (joined) loadKeys();
@@ -303,8 +333,12 @@ public final class CallManager {
         CallCrypto keys = crypto;
         engine = new AudioEngine(options(os.settings()), (seq, opus, len) -> {
             VoiceConnection v = voice;
+            DirectVoice d = direct;
             byte[] frame = v == null ? null : keys.seal(seq, Arrays.copyOf(opus, len));
-            if (frame != null) { v.send(seq, frame, frame.length); relaySent++; } // without keys nothing is sent, never plain audio
+            if (frame == null) return; // without keys nothing is sent, never plain audio
+            if (d != null) d.send(seq, frame);
+            if (d == null || !d.reaches(others)) v.send(seq, frame, frame.length);
+            sent++;
         }, testSource);
         engine.setPushToTalk(pushToTalkHeld);
         engine.setMuted(muted);
@@ -312,16 +346,58 @@ public final class CallManager {
                 (sender, seq, frame) -> {
                     AudioEngine e = engine;
                     byte[] opus = e == null ? null : keys.open(sender, seq, frame);
-                    if (opus != null) { e.receive(sender, seq, opus); relayReceived++; }
+                    if (opus != null) { e.receive(sender, seq, opus); received++; }
                 });
+        if (os.settings().directVoice) startDirect(id, keys);
         voice.onLost(() -> MinecraftClient.getInstance().execute(this::voiceLost));
         voice.connect();
-        engine.start();
+        engine.startLater();
+    }
+
+    private void startDirect(long id, CallCrypto keys) {
+        AudioEngine mine = engine;
+        long conversation = conversation(call);
+        os.backend().get("/api/v1/calls/ice").whenComplete((ice, e) -> {
+            if (e != null || engine != mine || direct != null) return; // the relay carries the sound alone
+            direct = new DirectVoice(os.backend().myId(), ice.getAsJsonObject(), (to, payload) -> MinecraftClient.getInstance().execute(() -> signal(conversation, id, to, payload)),
+                    (sender, seq, frame) -> {
+                        byte[] opus = keys.open(sender, seq, frame);
+                        if (opus != null) { mine.receive(sender, seq, opus); received++; directReceived++; }
+                    });
+            direct.sync(others);
+        });
+    }
+
+    /**
+     * Sealed under a name of its own: phones from before 1.0 can't open these, so they never mistake them for video signals.
+     */
+    private void signal(long conversation, long id, long to, JsonObject payload) {
+        BackendClient b = os.backend();
+        signals = signals.handle((r, e) -> null).thenCompose(x -> id != callId() ? CompletableFuture.<String>completedFuture(null) : b.encrypted(k -> k.sealSignal(conversation, id, to, SIGNAL, payload.toString()))).thenCompose(sealed -> {
+            if (sealed == null) return CompletableFuture.<JsonElement>completedFuture(null);
+            JsonObject body = new JsonObject();
+            body.addProperty("to", to);
+            body.addProperty("kind", "voice");
+            body.add("payload", JsonParser.parseString(sealed));
+            return b.post("/api/v1/calls/" + id + "/signal", body);
+        }).handle((r, e) -> { if (e != null) LOG.debug("[CraftPhone] voice signal to {} failed: {}", to, BackendClient.message(e)); return null; });
+    }
+
+    private void onSignal(JsonObject d) {
+        DirectVoice v = direct;
+        if (v == null || !d.get("kind").getAsString().equals("voice") || d.get("callId").getAsLong() != callId() || !d.get("payload").isJsonObject()) return;
+        long from = d.get("from").getAsLong(), conversation = conversation(call), id = callId();
+        os.backend().encrypted(k -> k.openSignal(conversation, id, from, SIGNAL, d.get("payload").toString())).whenComplete((payload, e) -> {
+            if (e != null) LOG.warn("[CraftPhone] A voice signal was refused: {}", BackendClient.message(e));
+            else if (v == direct) v.onSignal(from, JsonParser.parseString(payload).getAsJsonObject());
+        });
     }
 
     private void stopAudio() {
         if (voice != null) voice.close();
-        if (engine != null) engine.stop();
+        if (direct != null) direct.close();
+        direct = null;
+        if (engine != null) engine.stopLater();
         voice = null;
         engine = null;
     }
@@ -336,6 +412,7 @@ public final class CallManager {
         crypto = new CallCrypto();
         keyProblem = null;
         call = null;
+        others = Set.of();
         state = State.IDLE;
         joinedAt = 0;
     }

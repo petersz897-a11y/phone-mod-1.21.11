@@ -38,7 +38,7 @@ public final class SvcDiagnostics {
         AudioRoute r = cm.audioRoute();
         return switch (r) {
             case NONE -> "no call";
-            case CRAFTPHONE_VOICE -> "CraftPhone relay";
+            case CRAFTPHONE_VOICE -> cm.directAudio() ? "direct connection" : "CraftPhone server";
             case SVC_GROUP -> "Simple Voice Chat group";
         };
     }

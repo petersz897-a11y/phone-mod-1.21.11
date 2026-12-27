@@ -89,6 +89,18 @@ public final class E2ee implements AutoCloseable {
     /** Loads or creates the device's keys and registers them. Call again after every reconnect. */
     public CompletableFuture<Void> start() { return run(() -> { registered = false; ready(); return null; }); }
 
+    private SecretFiles files() { if (files == null) files = new SecretFiles(dir, store, target); return files; }
+
+    /** Small encrypted files for the rest of the phone (unsent texts, the last list of chats). They also work without the server. */
+    public CompletableFuture<Void> keep(String name, String json) { return run(() -> { files().write("app-" + name, json.getBytes(StandardCharsets.UTF_8)); return null; }); }
+
+    public CompletableFuture<String> kept(String name) {
+        return run(() -> {
+            try { byte[] b = files().read("app-" + name); return b == null ? null : new String(b, StandardCharsets.UTF_8); }
+            catch (E2eeException e) { if (files != null) files.setAside("app-" + name); throw e; }
+        });
+    }
+
     /** Why encrypted chats and calls are off, or null. */
     public String problem() { return problem; }
     /** Something the user should know once (a new identity had to be made), or null. */
@@ -100,7 +112,7 @@ public final class E2ee implements AutoCloseable {
     private void ready() throws Exception {
         if (registered) return;
         try {
-            if (files == null) files = new SecretFiles(dir, store, target);
+            files();
             if (state == null) loadState();
             register();
             registered = true;

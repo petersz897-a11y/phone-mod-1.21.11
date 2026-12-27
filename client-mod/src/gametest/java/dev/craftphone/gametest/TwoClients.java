@@ -60,14 +60,20 @@ final class TwoClients {
     static void surviveBackendRestart(ClientGameTestContext ctx, String who, java.util.function.BiConsumer<Boolean, String> check) {
         long id = ctx.computeOnClient(c -> PhoneOS.get().calls().callId()), key = ctx.computeOnClient(c -> PhoneOS.get().calls().audioKeyId());
         check.accept(waitFor(ctx, () -> PhoneOS.get().backend().state() != BackendClient.State.ONLINE, 1200), who + " notices the killed backend");
+        long chat = ctx.computeOnClient(c -> PhoneOS.get().calls().call().get("conversationId").getAsLong());
+        String text = "Written by " + who + " without a server";
+        ctx.runOnClient(c -> PhoneOS.get().backend().outbox().add(chat, text, null, null));
+        ctx.waitTicks(20);
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().backend().outbox().waiting()) == 1, who + "'s text waits while the server is away");
         check.accept(waitFor(ctx, () -> PhoneOS.get().backend().state() == BackendClient.State.ONLINE, 2400), who + " reconnects to the restarted backend");
-        long t0 = System.nanoTime(), before = ctx.computeOnClient(c -> PhoneOS.get().calls().relayPacketsReceived());
-        check.accept(waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > before + 50, 1200), who + " hears the other side again after the restart");
+        check.accept(waitFor(ctx, () -> PhoneOS.get().backend().outbox().waiting() == 0 && PhoneOS.get().backend().outbox().of(chat).isEmpty(), 600), who + "'s waiting text was sent by itself afterwards");
+        long t0 = System.nanoTime(), before = ctx.computeOnClient(c -> PhoneOS.get().calls().audioPacketsReceived());
+        check.accept(waitFor(ctx, () -> PhoneOS.get().calls().audioPacketsReceived() > before + 50, 1200), who + " hears the other side again after the restart");
         long ms = (System.nanoTime() - t0) / 1_000_000;
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().callId() == id && PhoneOS.get().calls().state() == dev.craftphone.voice.CallManager.State.IN_CALL),
                 who + " is still in the same call " + id + " (audio back " + ms + " ms after reconnecting)");
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().joinedCount()) == 2, who + ": two participants, no duplicates");
-        // relayPacketsReceived counts only frames that decrypted, so what is heard above was encrypted.
+        // audioPacketsReceived counts only frames that decrypted, so what is heard above was encrypted.
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().endToEnd() && PhoneOS.get().calls().protection().startsWith("End-to-end encrypted")),
                 who + "'s call screen after the restart says: " + ctx.computeOnClient(c -> PhoneOS.get().calls().protection()));
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioKeyId()) != key, who + " sends with a new random key id after the restart");
@@ -98,7 +104,7 @@ final class TwoClients {
     static void encryptedCall(ClientGameTestContext ctx, String who, long other, java.util.function.BiConsumer<Boolean, String> check) {
         check.accept(waitFor(ctx, () -> PhoneOS.get().calls().endToEnd() && PhoneOS.get().calls().protection().startsWith("End-to-end encrypted"), 300),
                 who + "'s call screen says: " + ctx.computeOnClient(c -> PhoneOS.get().calls().protection()));
-        check.accept(waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > 50 && PhoneOS.get().calls().engine() != null
+        check.accept(waitFor(ctx, () -> PhoneOS.get().calls().audioPacketsReceived() > 50 && PhoneOS.get().calls().engine() != null
                 && PhoneOS.get().calls().engine().speakerLevel(other) > 0.05, 400), who + " hears the other side's tone in the encrypted call");
     }
 

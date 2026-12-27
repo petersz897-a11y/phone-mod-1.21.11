@@ -225,17 +225,20 @@ public final class SettingsApp extends PhoneApp {
             String conflict = dev.craftphone.voice.PushToTalk.conflict();
             if (conflict != null) y += ui.wrapped(conflict, c.x(), y, c.w(), ui.theme.danger()) + 4;
         }
+        ui.toggle(new Rect(c.x(), y, c.w(), 18), "Direct connection", s.directVoice, () -> { s.directVoice = !s.directVoice; os.saveSettings(); });
+        y += 21;
+        y += ui.wrapped(s.directVoice ? "Sound goes straight to the other players when their network allows it: less delay. They could see your IP address." : "Sound always goes through the server: a little more delay, and voice calls don't show your IP address to the others.", c.x(), y, c.w(), ui.theme.muted()) + 4;
         y = DuckingSection.render(ui, c, y);
         boolean testing = micTest != null && micTest.running();
         ui.button(new Rect(c.x(), y, c.w(), 16), testing ? "Stop microphone test" : "Test microphone (hear yourself)", testing ? false : true, () -> {
-            if (micTest != null && micTest.running()) { micTest.stop(); micTest = null; return; }
+            if (micTest != null && micTest.running()) { micTest.stopLater(); micTest = null; return; }
             if (os.calls().active()) { message = "Finish your call first."; return; }
             dev.craftphone.voice.AudioEngine[] self = new dev.craftphone.voice.AudioEngine[1];
             // Loopback: your encoded voice is decoded and played back locally. Nothing leaves this computer.
             self[0] = new dev.craftphone.voice.AudioEngine(new dev.craftphone.voice.AudioEngine.Options(s.micDevice, s.speakerDevice, s.callVolume / 100f, false, false, false, s.noiseSuppression, s.autoGain),
                     (seq, opus, len) -> self[0].receive(-1, seq, java.util.Arrays.copyOf(opus, len)), null);
             micTest = self[0];
-            micTest.start();
+            micTest.startLater();
         });
         y += 19;
         if (testing) {
@@ -246,7 +249,7 @@ public final class SettingsApp extends PhoneApp {
             if (micTest.error() != null) y += ui.wrapped(micTest.error(), c.x(), y, c.w(), ui.theme.danger()) + 2;
         }
         y = dev.craftphone.svc.SvcDiagnostics.render(ui, c, y + 4);
-        y += ui.wrapped("Calls use Opus audio relayed by your CraftPhone server over the encrypted connection. Echo cancellation removes what your speakers play (the call, Minecraft, other apps) from your mic. Headphones are still best.", c.x(), y + 2, c.w(), ui.theme.muted());
+        y += ui.wrapped("Calls are end-to-end encrypted, whichever way the sound goes. A changed connection setting counts from the next call. Echo cancellation removes what your speakers play (the call, Minecraft, other apps) from your mic. Headphones are still best.", c.x(), y + 2, c.w(), ui.theme.muted());
         return y + 6;
     }
 
@@ -256,9 +259,9 @@ public final class SettingsApp extends PhoneApp {
         return i + 1 >= options.size() ? "" : options.get(i + 1); // "" = system default, then each device in turn
     }
 
-    private void audioChanged() { os.saveSettings(); os.calls().settingsChanged(); if (micTest != null) { micTest.stop(); micTest = null; } }
+    private void audioChanged() { os.saveSettings(); os.calls().settingsChanged(); if (micTest != null) { micTest.stopLater(); micTest = null; } }
 
-    @Override public void onClose() { if (micTest != null) { micTest.stop(); micTest = null; } }
+    @Override public void onClose() { if (micTest != null) { micTest.stopLater(); micTest = null; } }
 
     private int general(Ui ui, Rect c) {
         Settings s = os.settings();
@@ -309,7 +312,7 @@ public final class SettingsApp extends PhoneApp {
     }
 
     @Override public boolean back() {
-        if (micTest != null) { micTest.stop(); micTest = null; }
+        if (micTest != null) { micTest.stopLater(); micTest = null; }
         if (section != null) { section = null; scroll.toTop(); return true; }
         return false;
     }

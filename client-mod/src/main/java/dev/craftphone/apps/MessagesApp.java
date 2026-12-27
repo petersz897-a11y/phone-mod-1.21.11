@@ -3,9 +3,11 @@ package dev.craftphone.apps;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.app.Scroll;
 import dev.craftphone.net.BackendClient;
+import dev.craftphone.net.Outbox;
 import dev.craftphone.net.ServerChat;
 import dev.craftphone.ui.Gfx;
 import dev.craftphone.ui.PhoneScreen;
@@ -23,7 +25,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -38,13 +39,7 @@ public final class MessagesApp extends PhoneApp {
                 && "messages".equals(dev.craftphone.os.PhoneOS.get().currentId());
     }
 
-    /** One message in the open chat. pending/failed are local states for messages not yet confirmed. */
-    private static final class Msg {
-        JsonObject data;
-        String clientId;
-        boolean pending, failed;
-        long seq() { return data.has("seq") ? data.get("seq").getAsLong() : Long.MAX_VALUE; }
-    }
+    private static final int PAGE = 60, CATCH_UP = 100;
 
     private final Scroll listScroll = new Scroll(), chatScroll = new Scroll();
     private final TextInput compose = new TextInput(2000, false).placeholder("Message").onSubmit(s -> send());
@@ -52,20 +47,23 @@ public final class MessagesApp extends PhoneApp {
     private final Consumer<JsonObject> listener = this::onEvent;
     private JsonArray conversations = new JsonArray();
     private JsonObject open; // open conversation
-    private final List<Msg> messages = new ArrayList<>();
-    private final Set<Long> seenIds = new HashSet<>();
+    private final List<JsonObject> messages = new ArrayList<>(); // stored ones, oldest first; what is still to be sent is in the outbox
     private final Map<Long, Long> typing = new HashMap<>(); // userId -> until
     private final Set<Long> groupPick = new HashSet<>();
     private JsonObject replyTo, editing, menu;
     private boolean picking, creatingGroup, loadingList;
+    private boolean moreAbove, loadingAbove; // older messages than the ones shown
     private long lastTypingSent;
+    private boolean stickToBottom; // after sending, once the new bubble has been measured
     private String error;
     private String pendingTarget;
     private boolean focusCompose;
+    private final Set<JsonObject> addedAbove = new HashSet<>(); // just loaded: their height is added to the scroll position when it is known
     private final EncryptionPanel encryption = new EncryptionPanel();
 
     @Override public void onOpen() {
         os.backend().addListener(listener);
+        os.backend().outbox().onSent((i, m) -> { if (open != null && i.conversation == openId()) add(m); });
         if (os.backend().signedIn()) { loadList(); FriendsApp.loadFriends(null); }
     }
 
@@ -84,10 +82,15 @@ public final class MessagesApp extends PhoneApp {
 
     private void loadList() {
         loadingList = true;
+        if (conversations.isEmpty()) os.backend().kept("chats").thenAccept(saved -> { // shown until, or unless, the server answers
+            if (saved != null && conversations.isEmpty()) { conversations = JsonParser.parseString(saved).getAsJsonArray(); tryOpenPending(); }
+        });
         os.backend().get("/api/v1/conversations").whenComplete((r, e) -> {
             loadingList = false;
-            if (e != null) { error = BackendClient.message(e); return; }
+            if (e != null) { error = conversations.isEmpty() ? BackendClient.message(e) : null; return; } // the banner says that it is offline
             conversations = r.getAsJsonArray();
+            os.backend().keep("chats", conversations.toString());
+            if (open != null) for (JsonElement c : conversations) if (c.getAsJsonObject().get("id").getAsLong() == openId()) open = c.getAsJsonObject();
             error = null;
             tryOpenPending();
         });
@@ -127,48 +130,72 @@ public final class MessagesApp extends PhoneApp {
         long id = c.get("id").getAsLong();
         os.backend().encrypted(e -> e.prepare(id)); // the status line under the title shows how it went
         messages.clear();
-        seenIds.clear();
+        typing.clear();
+        moreAbove = loadingAbove = false;
         replyTo = editing = menu = null;
         error = null;
         focusCompose = true;
         encryption.close();
         os.notifications().markAppRead("messages");
-        os.backend().get("/api/v1/conversations/" + viewing + "/messages?limit=60").whenComplete((r, e) -> {
-            if (e != null) { error = BackendClient.message(e); return; }
-            for (JsonElement m : r.getAsJsonArray()) add(m.getAsJsonObject(), null);
+        os.backend().kept("chat-" + id).thenAccept(saved -> {
+            if (saved == null || !isOpen(id) || !messages.isEmpty()) return;
+            for (JsonElement m : JsonParser.parseString(saved).getAsJsonArray()) add(m.getAsJsonObject());
+            chatScroll.toBottom();
+        });
+        loadLatest(id);
+    }
+
+    private long openId() { return open.get("id").getAsLong(); }
+    /** Answers can arrive after the user went on to another chat. */
+    private boolean isOpen(long id) { return open != null && openId() == id; }
+
+    private void loadLatest(long id) {
+        os.backend().get("/api/v1/conversations/" + id + "/messages?limit=" + PAGE).whenComplete((r, e) -> {
+            if (!isOpen(id)) return;
+            if (e != null) { if (messages.isEmpty()) error = BackendClient.message(e); return; }
+            messages.clear(); // the saved ones may be from long ago and leave a gap
+            for (JsonElement m : r.getAsJsonArray()) add(m.getAsJsonObject());
+            moreAbove = r.getAsJsonArray().size() == PAGE;
+            os.backend().keep("chat-" + id, r.toString());
+            error = null;
             chatScroll.toBottom();
             markRead();
         });
     }
 
-    private long lastSeq() {
-        long s = 0;
-        for (Msg m : messages) if (!m.pending && !m.failed) s = Math.max(s, m.seq());
-        return s;
-    }
+    private static long seq(JsonObject m) { return m.get("seq").getAsLong(); }
+    private long lastSeq() { return messages.isEmpty() ? 0 : seq(messages.get(messages.size() - 1)); }
 
-    /** Adds or replaces a confirmed message; ignores duplicates. Keeps sequence order. */
-    private void add(JsonObject m, String clientId) {
-        long id = m.get("id").getAsLong();
-        String cid = clientId != null ? clientId : AccountApp.str(m, "clientId");
-        for (Msg x : messages) {
-            if ((x.clientId != null && x.clientId.equals(cid)) && (x.pending || x.failed)) { x.data = m; x.pending = x.failed = false; seenIds.add(id); sort(); return; }
-            if (!x.pending && !x.failed && x.data.get("id").getAsLong() == id) { x.data = m; return; } // edit/delete update
-        }
-        if (!seenIds.add(id)) return;
-        Msg n = new Msg();
-        n.data = m;
-        n.clientId = cid;
-        messages.add(n);
-        sort();
+    /** Adds a stored message or replaces its older version. */
+    private void add(JsonObject m) {
+        messages.removeIf(x -> seq(x) == seq(m));
+        messages.add(m);
+        messages.sort(java.util.Comparator.comparingLong(MessagesApp::seq));
     }
-
-    private void sort() { messages.sort((a, b) -> Long.compare(a.seq(), b.seq())); }
 
     private void fillGap() {
         if (open == null) return;
-        os.backend().get("/api/v1/conversations/" + viewing + "/messages?after=" + lastSeq() + "&limit=100").whenComplete((r, e) -> {
-            if (e == null) for (JsonElement m : r.getAsJsonArray()) add(m.getAsJsonObject(), null);
+        long id = openId();
+        if (messages.isEmpty()) { loadLatest(id); return; }
+        os.backend().get("/api/v1/conversations/" + id + "/messages?after=" + lastSeq() + "&limit=" + CATCH_UP).whenComplete((r, e) -> {
+            if (e != null || !isOpen(id)) return;
+            boolean bottom = chatScroll.atBottom();
+            for (JsonElement m : r.getAsJsonArray()) add(m.getAsJsonObject());
+            if (bottom) chatScroll.toBottom();
+            if (r.getAsJsonArray().size() == CATCH_UP) fillGap();
+        });
+    }
+
+    private void loadAbove() {
+        if (!moreAbove || loadingAbove || messages.isEmpty()) return;
+        loadingAbove = true;
+        long id = openId();
+        os.backend().get("/api/v1/conversations/" + id + "/messages?before=" + seq(messages.get(0)) + "&limit=" + PAGE).whenComplete((r, e) -> {
+            if (!isOpen(id)) return;
+            loadingAbove = false;
+            if (e != null) { error = BackendClient.message(e); return; }
+            moreAbove = r.getAsJsonArray().size() == PAGE;
+            for (JsonElement m : r.getAsJsonArray()) { add(m.getAsJsonObject()); addedAbove.add(m.getAsJsonObject()); }
         });
     }
 
@@ -176,13 +203,14 @@ public final class MessagesApp extends PhoneApp {
         String type = ev.get("type").getAsString();
         JsonObject d = ev.has("data") && ev.get("data").isJsonObject() ? ev.getAsJsonObject("data") : null;
         switch (type) {
-            case "ready" -> { if (open != null) fillGap(); loadList(); }
+            case "ready" -> { if (open != null) { fillGap(); markRead(); } loadList(); }
+            case "conversation.new", "conversation.updated" -> loadList();
             case "message.new", "message.updated" -> {
                 if (open != null && d.get("conversationId").getAsString().equals(viewing)) {
                     boolean bottom = chatScroll.atBottom();
                     long seq = d.get("seq").getAsLong();
                     if (type.equals("message.new") && seq > lastSeq() + 1 && lastSeq() > 0) fillGap();
-                    add(d, null);
+                    add(d);
                     if (d.getAsJsonObject("sender").get("id").getAsLong() != os.backend().myId()) typing.remove(d.getAsJsonObject("sender").get("id").getAsLong());
                     if (bottom) chatScroll.toBottom();
                     if (isViewing(viewing)) markRead();
@@ -208,49 +236,33 @@ public final class MessagesApp extends PhoneApp {
         if (open == null || seq == 0) return;
         JsonObject b = new JsonObject();
         b.addProperty("seq", seq);
-        os.backend().post("/api/v1/conversations/" + viewing + "/read", b);
+        os.backend().post("/api/v1/conversations/" + openId() + "/read", b);
     }
 
     private void send() {
         String text = compose.get().strip();
         if (text.isEmpty() || open == null) return;
         if (editing != null) {
-            long id = editing.get("id").getAsLong(), conv = open.get("id").getAsLong();
-            os.backend().encrypted(x -> x.edit(conv, id, text)).whenComplete((r, e) -> { if (e != null) error = BackendClient.message(e); else add(r, null); });
+            JsonObject before = editing;
+            long id = editing.get("id").getAsLong(), conv = openId();
+            os.backend().encrypted(x -> x.edit(conv, id, text)).whenComplete((r, e) -> {
+                if (!isOpen(conv)) return;
+                if (e == null) { add(r); return; }
+                error = "Not changed: " + BackendClient.message(e);
+                if (compose.isEmpty() && editing == null) { editing = before; compose.set(text); } // nothing typed is lost
+            });
             editing = null;
             compose.clear();
             return;
         }
-        Msg m = new Msg();
-        m.clientId = UUID.randomUUID().toString();
-        m.pending = true;
-        m.data = new JsonObject();
-        m.data.addProperty("body", text);
-        JsonObject me = os.backend().me();
-        m.data.add("sender", me == null ? new JsonObject() : me);
-        if (replyTo != null) {
-            JsonObject rp = new JsonObject();
-            rp.addProperty("id", replyTo.get("id").getAsLong());
-            rp.addProperty("body", AccountApp.str(replyTo, "body"));
-            m.data.add("replyTo", rp);
+        if (!os.backend().outbox().add(openId(), text, replyTo == null ? null : (Long) replyTo.get("id").getAsLong(), replyTo == null ? null : AccountApp.str(replyTo, "body"))) {
+            error = "Too many texts are waiting to be sent.";
+            return;
         }
-        messages.add(m);
+        error = null;
         compose.clear();
-        chatScroll.toBottom();
-        post(m);
         replyTo = null;
-    }
-
-    private void post(Msg m) {
-        Long reply = m.data.has("replyTo") ? m.data.getAsJsonObject("replyTo").get("id").getAsLong() : null;
-        m.pending = true;
-        m.failed = false;
-        String conv = viewing;
-        os.backend().encrypted(x -> x.send(Long.parseLong(conv), m.clientId, m.data.get("body").getAsString(), reply)).whenComplete((r, e) -> {
-            if (!conv.equals(viewing)) return;
-            if (e != null) { m.pending = false; m.failed = true; error = BackendClient.message(e); }
-            else add(r, m.clientId);
-        });
+        stickToBottom = true;
     }
 
     // ---------------- rendering ----------------
@@ -270,6 +282,8 @@ public final class MessagesApp extends PhoneApp {
 
     private void renderList(Ui ui, Rect a) {
         Rect body = AppHeader.draw(ui, a, "Messages", null, "+ New", () -> { picking = true; creatingGroup = false; error = null; });
+        int banner = AppHeader.offline(ui, body);
+        body = new Rect(body.x(), body.y() + banner, body.w(), body.h() - banner);
         if (error != null) ui.fit(error, body.x() + 8, body.bottom() - 10, body.w() - 16, ui.theme.muted());
         if (conversations.isEmpty()) { AppHeader.empty(ui, body, loadingList ? "Loading..." : "No conversations", loadingList ? null : "Start one with + New. You can message friends."); return; }
         ui.setClip(body);
@@ -325,7 +339,7 @@ public final class MessagesApp extends PhoneApp {
         boolean group = open.get("type").getAsString().equals("group");
         long convId = open.get("id").getAsLong();
         JsonObject server = ServerChat.server(open);
-        long reached = server != null && server.has("deliveredSeq") ? server.get("deliveredSeq").getAsLong() : 0;
+        long reached = deliveredTo();
         Rect body = AppHeader.draw(ui, a, title(open), () -> { open = null; viewing = null; loadList(); },
                 server != null || os.calls().active() ? null : "Call", () -> os.calls().start(convId),
                 server != null || os.calls().active() ? null : "Video", () -> os.calls().start(convId, true));
@@ -335,17 +349,22 @@ public final class MessagesApp extends PhoneApp {
         ui.mark("Encryption status", lock);
         ui.scaledCentered(ui.trim(EncryptionPanel.status(info, os.backend().myId(), server), (int) (lock.w() / 0.75f)), lock.cx(), lock.y() + 2, 0.75f, info.problem() != null || !info.changed().isEmpty() || !info.added().isEmpty() ? t.danger() : t.muted());
         ui.onClick(lock, () -> encryption.show(open));
-        Rect list = new Rect(body.x(), body.y() + 12, body.w(), body.h() - inputH - 20 - extra);
+        int top = 12 + AppHeader.offline(ui, new Rect(body.x(), body.y() + 12, body.w(), 0));
+        Rect list = new Rect(body.x(), body.y() + top, body.w(), body.h() - inputH - 8 - top - extra);
         int maxBubble = Math.round(list.w() * 0.74f);
         long myId = os.backend().myId();
 
         ui.setClip(list);
-        int y = list.y() + 2 - chatScroll.offset();
-        for (Msg m : new ArrayList<>(messages)) {
-            JsonObject d = m.data;
-            boolean mine = m.pending || m.failed || d.getAsJsonObject("sender").get("id").getAsLong() == myId;
+        int scrolled = chatScroll.offset(), y = list.y() + 2 - scrolled, above = 0;
+        List<JsonObject> shown = new ArrayList<>(messages);
+        Map<JsonObject, Outbox.Item> unsent = new java.util.IdentityHashMap<>();
+        for (Outbox.Item i : os.backend().outbox().of(convId)) { JsonObject d = bubble(i); unsent.put(d, i); shown.add(d); }
+        for (JsonObject d : shown) {
+            Outbox.Item waiting = unsent.get(d);
+            boolean failed = waiting != null && waiting.refused != null;
+            boolean mine = waiting != null || d.getAsJsonObject("sender").get("id").getAsLong() == myId;
             boolean deleted = d.has("deleted") && d.get("deleted").getAsBoolean();
-            String text = deleted ? "Message deleted" : m.pending || m.failed ? dev.craftphone.record.RecordingRegions.message(AccountApp.str(d, "body")) : shown(d);
+            String text = deleted ? "Message deleted" : waiting != null ? dev.craftphone.record.RecordingRegions.message(AccountApp.str(d, "body")) : shown(d);
             List<OrderedText> lines = ui.font.wrapLines(Text.literal(text), maxBubble - 10);
             int w = 0;
             for (OrderedText l : lines) w = Math.max(w, ui.font.getWidth(l));
@@ -358,28 +377,32 @@ public final class MessagesApp extends PhoneApp {
             int bx = mine ? list.right() - 8 - w - 10 : list.x() + 8;
             Rect bubble = new Rect(bx, y, w + 10, bh);
             if (bubble.bottom() > list.y() && bubble.y() < list.bottom()) {
-                int bg = mine ? (m.failed ? Theme.mix(t.danger(), t.card(), 0.4f) : t.accent()) : t.card();
-                int fg = mine && !m.failed ? Ui.contrastOn(t.accent()) : t.text();
-                Gfx.round(ui.ctx, bubble, 6, m.pending ? Theme.alpha(bg, 0xA0) : bg);
+                int bg = mine ? (failed ? Theme.mix(t.danger(), t.card(), 0.4f) : t.accent()) : t.card();
+                int fg = mine && !failed ? Ui.contrastOn(t.accent()) : t.text();
+                Gfx.round(ui.ctx, bubble, 6, waiting != null && !failed ? Theme.alpha(bg, 0xA0) : bg);
                 int ty = y + 3;
                 if (name != null) { ui.fit(name, bx + 5, ty, w, t.accent()); ty += 10; }
                 if (reply != null) { ui.fit(reply, bx + 5, ty, w, Theme.alpha(fg, 0x99)); ty += 10; }
                 for (OrderedText l : lines) { ui.ctx.drawText(ui.font, l, bx + 5, ty, deleted ? Theme.alpha(fg, 0x90) : fg, false); ty += 10; }
                 boolean plain = !deleted && !(d.has("encrypted") && d.get("encrypted").getAsBoolean());
-                String meta = m.failed ? "Not sent - click to retry" : m.pending ? "Sending..." : (plain ? "Not encrypted, " : !deleted && d.has("unknownKey") ? "New safety number, " : "") + (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong())
-                        + (server == null || !mine || deleted ? "" : m.seq() <= reached ? ", delivered" : ", waiting");
+                String meta = failed ? "Not sent - click for options" : waiting != null ? (waiting.sending && os.backend().state() == BackendClient.State.ONLINE ? "Sending..." : "Waiting for a connection") : (plain ? "Not encrypted, " : !deleted && d.has("unknownKey") ? "New safety number, " : "") + (d.has("editedAt") && !d.get("editedAt").isJsonNull() ? "edited " : "") + PhoneScreen.ago(d.get("createdAt").getAsLong())
+                        + (!mine || deleted ? "" : seq(d) <= reached ? ", delivered" : ", sent");
                 meta = ui.trim(meta, body.w() - 16);
                 if (mine) ui.right(meta, bubble.right(), bubble.bottom() + 1, t.muted()); else ui.muted(meta, bubble.x(), bubble.bottom() + 1);
-                ui.mark("message:" + m.seq(), bubble);
+                ui.mark(waiting != null ? "message:unsent" : "message:" + seq(d), bubble);
                 ui.onClick(bubble, () -> {
-                    if (m.failed) { post(m); return; }
-                    if (!m.pending && !deleted) menu = menu == d ? null : d;
+                    if (waiting != null) { if (failed) refused = waiting; }
+                    else if (!deleted) menu = menu == d ? null : d;
                 });
             }
             y += bh + 13;
+            if (addedAbove.remove(d)) above += bh + 13;
         }
-        chatScroll.measure(y + chatScroll.offset() - list.y(), list.h());
-        if (messages.isEmpty()) ui.centered("Say hello!", list.cx(), list.cy(), t.muted());
+        chatScroll.measure(y + scrolled - list.y(), list.h());
+        if (above > 0) chatScroll.shift(above);
+        if (stickToBottom) { stickToBottom = false; chatScroll.toBottom(); }
+        if (loadingAbove) ui.centered("Loading older messages...", list.cx(), list.y() + 2, t.muted());
+        if (shown.isEmpty()) ui.centered("Say hello!", list.cx(), list.cy(), t.muted());
         long now = System.currentTimeMillis();
         typing.values().removeIf(until -> until < now);
         if (!typing.isEmpty()) ui.muted("typing...", list.x() + 10, list.bottom() - 10);
@@ -405,6 +428,39 @@ public final class MessagesApp extends PhoneApp {
         }
         if (error != null) ui.fit(error, a.x() + 8, list.y(), a.w() - 16, ui.theme.muted());
         if (menu != null) renderMenu(ui, a, myId);
+        if (refused != null) renderRefused(ui, a);
+    }
+
+    /** Up to where every other member's phone has the messages, as far as they let others see that. */
+    private long deliveredTo() {
+        long all = Long.MAX_VALUE;
+        for (JsonElement e : open.getAsJsonArray("members")) {
+            JsonObject m = e.getAsJsonObject();
+            if (m.get("id").getAsLong() != os.backend().myId()) all = Math.min(all, m.has("deliveredSeq") ? m.get("deliveredSeq").getAsLong() : 0);
+        }
+        return all == Long.MAX_VALUE ? 0 : all;
+    }
+
+    private static JsonObject bubble(Outbox.Item i) {
+        JsonObject d = new JsonObject();
+        d.addProperty("body", i.text);
+        if (i.replyTo != null) { JsonObject r = new JsonObject(); r.addProperty("body", i.replyText); d.add("replyTo", r); }
+        return d;
+    }
+
+    private Outbox.Item refused; // its options are open
+
+    private void renderRefused(Ui ui, Rect a) {
+        Outbox.Item i = refused;
+        Rect p = new Rect(a.x() + 20, a.cy() - 48, a.w() - 40, 96);
+        Gfx.shadow(ui.ctx, p, 8, 0x50);
+        Gfx.round(ui.ctx, p, 8, ui.theme.surface());
+        ui.onClick(a, () -> refused = null);
+        ui.wrapped(i.refused, p.x() + 8, p.y() + 6, p.w() - 16, ui.theme.muted());
+        Rect b = new Rect(p.x() + 5, p.bottom() - 56, p.w() - 10, 15);
+        ui.button(b, "Try again", true, () -> { os.backend().outbox().retry(i); refused = null; });
+        ui.button(b.offset(0, 18), "Delete", () -> { os.backend().outbox().discard(i); refused = null; });
+        ui.button(b.offset(0, 36), "Cancel", () -> refused = null);
     }
 
     private void renderMenu(Ui ui, Rect a, long myId) {
@@ -424,7 +480,7 @@ public final class MessagesApp extends PhoneApp {
         if (mine) {
             if (editable) ui.button(b.offset(0, 36), "Edit", () -> { editing = d; replyTo = null; compose.set(text); menu = null; ui.focus(compose); });
             ui.button(b.offset(0, editable ? 54 : 36), "Delete for everyone", () -> {
-                os.backend().delete("/api/v1/messages/" + id).whenComplete((r, e) -> { if (e != null) error = BackendClient.message(e); else add(r.getAsJsonObject(), null); });
+                os.backend().delete("/api/v1/messages/" + id).whenComplete((r, e) -> { if (e != null) error = BackendClient.message(e); else if (isOpen(r.getAsJsonObject().get("conversationId").getAsLong())) add(r.getAsJsonObject()); });
                 menu = null;
             });
             ui.button(b.offset(0, editable ? 72 : 54), "Cancel", () -> menu = null);
@@ -450,7 +506,7 @@ public final class MessagesApp extends PhoneApp {
     }
 
     @Override public boolean back() {
-        if (menu != null) { menu = null; return true; }
+        if (menu != null || refused != null) { menu = null; refused = null; return true; }
         if (open != null && encryption.open()) { encryption.close(); return true; }
         if (open != null) { open = null; viewing = null; loadList(); return true; }
         if (picking) { picking = false; return true; }
@@ -460,6 +516,7 @@ public final class MessagesApp extends PhoneApp {
     @Override public boolean mouseScrolled(double x, double y, double amount) {
         if (encryption.open()) encryption.scroll(amount);
         else (open != null ? chatScroll : listScroll).scroll(amount);
+        if (open != null && amount > 0 && chatScroll.atTop()) loadAbove();
         return true;
     }
 }

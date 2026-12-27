@@ -39,9 +39,9 @@ public final class ServerChat {
 
     public static String key(String author) { return author.toLowerCase(Locale.ROOT); }
 
-    /** What this phone can confirm to a server as received, or 0: the chat's last message, once it could be read here. */
+    /** What this phone can confirm as received, or 0: the chat's last message, once it could be read here. */
     static long arrived(JsonObject conversation, long me) {
-        if (server(conversation) == null || !conversation.has("lastMessage") || !conversation.get("lastMessage").isJsonObject()) return 0;
+        if (!conversation.has("lastMessage") || !conversation.get("lastMessage").isJsonObject()) return 0;
         JsonObject last = conversation.getAsJsonObject("lastMessage");
         long seq = last.get("seq").getAsLong();
         for (JsonElement e : conversation.getAsJsonArray("members")) {

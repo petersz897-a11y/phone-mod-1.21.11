@@ -46,6 +46,7 @@ public final class BackendClient {
     }
 
     private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final int BEAT_S = 20, SILENT_S = 50;
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     private final PhoneOS os;
@@ -55,7 +56,7 @@ public final class BackendClient {
         t.setDaemon(true);
         return t;
     });
-    private final List<Consumer<JsonObject>> listeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<Consumer<JsonObject>> listeners = new CopyOnWriteArrayList<>();
     private JsonStore<Account> account;
     private TokenVault vault;
     private volatile String refreshToken; // in memory; persisted only through the vault
@@ -63,6 +64,18 @@ public final class BackendClient {
     private volatile State state = State.SIGNED_OUT;
     private volatile String lastError;
     private volatile WebSocket socket;
+    private volatile int connection; // counts up with every connection, so that events of an older one are ignored
+    private volatile long heard;     // System.nanoTime() of the last sign of life from the server
+    private CompletableFuture<?> sends = CompletableFuture.completedFuture(null); // one text at a time, or the socket refuses it
+    private CompletableFuture<Void> refreshing; // shared, because a refresh token works only once
+    private java.util.concurrent.ScheduledFuture<?> reconnect;
+    private final Outbox outbox = new Outbox(new Outbox.Link() {
+        @Override public void send(Outbox.Item i, java.util.function.BiConsumer<JsonObject, Throwable> done) {
+            encrypted(x -> x.send(i.conversation, i.clientId, i.text, i.replyTo)).whenComplete((r, e) -> done.accept(r, e == null ? null : unwrap(e)));
+        }
+        @Override public void save(String json) { keep("outbox", json); }
+        @Override public void later(Runnable r) { scheduler.schedule(() -> onClient(r), 30, TimeUnit.SECONDS); }
+    });
     private volatile int reconnectAttempt;
     private volatile boolean wantSocket;
     private volatile E2ee e2ee; // of the signed-in account
@@ -70,7 +83,14 @@ public final class BackendClient {
 
     public BackendClient(PhoneOS os) { this(os, null); }
 
-    BackendClient(PhoneOS os, TokenVault vault) { this.os = os; this.vault = vault; }
+    BackendClient(PhoneOS os, TokenVault vault) {
+        this.os = os;
+        this.vault = vault;
+        scheduler.scheduleWithFixedDelay(this::heartbeat, BEAT_S, BEAT_S, TimeUnit.SECONDS);
+    }
+
+    /** Texts that still have to be sent. */
+    public Outbox outbox() { return outbox; }
 
     private TokenVault vault() {
         // One saved session per game folder and server, like account.json was.
@@ -108,11 +128,12 @@ public final class BackendClient {
 
     /** Called once the game has started: resumes a saved session if there is one. */
     public void start() {
-        if (!signedIn()) return;
+        if (!signedIn() || wantSocket) return;
         state = State.CONNECTING;
+        openE2ee(me()); // the saved chats and unsent texts are there before the server answers
         refresh().whenComplete((ok, err) -> {
             if (err == null) connectSocket();
-            else if (err.getCause() instanceof ApiException ae && ae.status == 401) clearAccount("Session expired. Sign in again.");
+            else if (unwrap(err) instanceof ApiException ae && ae.status == 401) clearAccount("Session expired. Sign in again.");
             else { state = State.OFFLINE; lastError = message(err); scheduleRetryStart(); }
         });
     }
@@ -154,11 +175,24 @@ public final class BackendClient {
         return onClientThread(f);
     }
 
-    private CompletableFuture<Void> refresh() {
+    private synchronized CompletableFuture<Void> refresh() {
+        if (refreshing != null && !refreshing.isDone()) return refreshing;
         JsonObject b = new JsonObject();
         account();
-        b.addProperty("refreshToken", refreshToken);
-        return send("POST", "/api/v1/auth/refresh", b, false).thenAccept(res -> acceptTokens(res.getAsJsonObject()));
+        String token = refreshToken;
+        if (token == null) return CompletableFuture.failedFuture(new ApiException(401, "signed_out", "Not signed in"));
+        b.addProperty("refreshToken", token);
+        return refreshing = send("POST", "/api/v1/auth/refresh", b, false).thenAccept(res -> {
+            synchronized (this) { if (token.equals(refreshToken)) acceptTokens(res.getAsJsonObject()); } // else signed out in the meantime
+        });
+    }
+
+    /** Before the access token ends, so that long calls and reconnects always have a valid one. */
+    private synchronized void refreshIn(long seconds) {
+        if (refreshTimer != null) refreshTimer.cancel(false);
+        refreshTimer = scheduler.schedule(() -> {
+            if (signedIn()) refresh().whenComplete((v, e) -> { if (e != null && unwrap(e) instanceof ApiException a && a.temporary()) refreshIn(30); });
+        }, seconds, TimeUnit.SECONDS);
     }
 
     /** Current access token (kept fresh by a background refresh), for the call audio socket. */
@@ -168,10 +202,7 @@ public final class BackendClient {
 
     synchronized void acceptTokens(JsonObject res) {
         accessToken = res.get("accessToken").getAsString();
-        // Refresh two minutes before expiry so long calls and socket reconnects always have a valid token.
-        long expires = res.has("expiresIn") ? res.get("expiresIn").getAsLong() : 900;
-        if (refreshTimer != null) refreshTimer.cancel(false);
-        refreshTimer = scheduler.schedule(() -> { if (signedIn()) refresh(); }, Math.max(30, expires - 120), TimeUnit.SECONDS);
+        refreshIn(Math.max(30, (res.has("expiresIn") ? res.get("expiresIn").getAsLong() : 900) - 120));
         Account a = account().get();
         refreshToken = res.get("refreshToken").getAsString();
         vault().save(refreshToken); // write + read back; if no secure store works, the session ends with the game
@@ -184,7 +215,7 @@ public final class BackendClient {
 
     // ---- end-to-end encryption ----
 
-    private void openE2ee(JsonObject user) {
+    private synchronized void openE2ee(JsonObject user) {
         if (user == null || e2ee != null && e2eeUser == user.get("id").getAsLong()) return;
         if (e2ee != null) e2ee.close();
         e2eeUser = user.get("id").getAsLong();
@@ -197,7 +228,14 @@ public final class BackendClient {
                     catch (ExecutionException e) { throw unwrap(e) instanceof RuntimeException r ? r : e; }
                     catch (TimeoutException e) { throw new ApiException(0, "network", "The CraftPhone server did not answer"); }
                 }, conv -> onClient(() -> os.calls().keysChanged(conv)));
+        onClient(outbox::clear);
+        kept("outbox").whenComplete((json, e) -> outbox.restore(json));
     }
+
+    /** Saves something of this account encrypted on this computer. Without a secure store it is only kept while the game runs. */
+    public void keep(String name, String json) { encrypted(x -> x.keep(name, json)).exceptionally(e -> { LOG.debug("[CraftPhone] {} was not saved: {}", name, message(e)); return null; }); }
+    /** What {@link #keep} saved, or null. */
+    public CompletableFuture<String> kept(String name) { return encrypted(x -> x.kept(name)).exceptionally(e -> null); }
 
     /** Runs something on this account's encryption; completes on the client thread. */
     public <T> CompletableFuture<T> encrypted(Function<E2ee, CompletableFuture<T>> action) {
@@ -219,8 +257,10 @@ public final class BackendClient {
         clearAccount(null);
     }
 
-    private void clearAccount(String reason) {
+    private synchronized void clearAccount(String reason) {
         wantSocket = false;
+        connection++;
+        if (refreshTimer != null) refreshTimer.cancel(false);
         WebSocket ws = socket;
         if (ws != null) ws.abort();
         socket = null;
@@ -236,6 +276,7 @@ public final class BackendClient {
         account().save();
         state = State.SIGNED_OUT;
         lastError = reason;
+        onClient(() -> { if (!signedIn()) { outbox.clear(); os.signedOut(); } });
     }
 
     /** Writes account.json now (tests). */
@@ -262,12 +303,13 @@ public final class BackendClient {
     /** Authenticated call; refreshes the access token once on 401. */
     private CompletableFuture<JsonElement> request(String method, String path, JsonObject body) {
         if (!signedIn()) return CompletableFuture.failedFuture(new ApiException(401, "signed_out", "Not signed in"));
-        CompletableFuture<JsonElement> first = accessToken == null
+        String used = accessToken;
+        CompletableFuture<JsonElement> first = used == null
                 ? refresh().thenCompose(v -> send(method, path, body, true))
                 : send(method, path, body, true);
         return first.exceptionallyCompose(err -> {
             if (unwrap(err) instanceof ApiException ae && ae.status == 401) {
-                return refresh().exceptionallyCompose(re -> {
+                return (used != null && !used.equals(accessToken) && accessToken != null ? CompletableFuture.<Void>completedFuture(null) : refresh()).exceptionallyCompose(re -> { // another request may have renewed it already
                     // The session itself is gone (revoked or expired): sign out cleanly instead of failing forever.
                     if (unwrap(re) instanceof ApiException rae && rae.status == 401) {
                         clearAccount("Session expired. Sign in again.");
@@ -294,7 +336,13 @@ public final class BackendClient {
             if (err != null) throw new ApiException(0, "network", Settings.onThisComputer(base())
                     ? "No CraftPhone server is running on this computer. Start it and try again." : "Cannot reach the CraftPhone server");
             String text = res.body();
-            JsonElement json = text == null || text.isBlank() ? new JsonObject() : JsonParser.parseString(text);
+            JsonElement json;
+            try { json = text == null || text.isBlank() ? new JsonObject() : JsonParser.parseString(text); }
+            catch (com.google.gson.JsonParseException e) { // a web page, from a proxy in front of the server or from something else entirely
+                if (res.statusCode() < 400) throw new ApiException(0, "not_craftphone", "There is no CraftPhone server at this address");
+                json = new JsonObject();
+            }
+            if (res.statusCode() >= 502 && res.statusCode() <= 504) throw new ApiException(res.statusCode(), "unavailable", "The CraftPhone server is not available right now");
             if (res.statusCode() >= 400) {
                 String code = "http_" + res.statusCode(), msg = "Request failed (" + res.statusCode() + ")";
                 if (json.isJsonObject() && json.getAsJsonObject().has("error")) {
@@ -341,33 +389,66 @@ public final class BackendClient {
 
     // ---- live events ----
 
-    public void addListener(Consumer<JsonObject> l) { listeners.add(l); }
+    /** Adding one twice changes nothing. */
+    public void addListener(Consumer<JsonObject> l) { listeners.addIfAbsent(l); }
     public void removeListener(Consumer<JsonObject> l) { listeners.remove(l); }
 
     /** Sends a client event over the socket if connected (typing indicators). Dropped silently when offline by design. */
     public void sendEvent(JsonObject event) {
         WebSocket ws = socket;
-        if (ws != null && state == State.ONLINE) ws.sendText(event.toString(), true);
+        if (ws != null && state == State.ONLINE) sendText(ws, event);
     }
 
-    private void connectSocket() {
+    private synchronized void sendText(WebSocket ws, JsonObject o) {
+        sends = sends.handle((r, e) -> null).thenCompose(x -> ws.sendText(o.toString(), true));
+    }
+
+    /** A lost network says nothing: without a sign of life for a while the connection counts as gone. */
+    private void heartbeat() {
+        WebSocket ws = socket;
+        if (ws == null) return;
+        if (System.nanoTime() - heard > SILENT_S * 1_000_000_000L) { int n = connection; ws.abort(); lost(n, "Connection lost"); }
+        else ws.sendPing(java.nio.ByteBuffer.allocate(0));
+    }
+
+    private synchronized void lost(int which, String why) {
+        if (which != connection || !wantSocket) return; // an older connection, or signed out
+        connection++;
+        socket = null;
+        state = State.OFFLINE;
+        lastError = why;
+        scheduleReconnect();
+    }
+
+    private synchronized void connectSocket() {
+        if (!signedIn()) return;
         wantSocket = true;
+        int mine = ++connection;
+        WebSocket old = socket;
+        socket = null;
+        if (old != null) old.abort();
         String wsUrl = base().replaceFirst("^http", "ws") + "/ws";
-        http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(5)).buildAsync(URI.create(wsUrl), new Listener())
+        http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(5)).buildAsync(URI.create(wsUrl), new Listener(mine))
                 .whenComplete((ws, err) -> {
-                    if (err != null) { state = State.OFFLINE; lastError = "Live connection failed"; scheduleReconnect(); return; }
-                    socket = ws;
+                    if (err != null) { lost(mine, "Live connection failed"); return; }
+                    synchronized (this) {
+                        if (mine != connection) { ws.abort(); return; }
+                        heard = System.nanoTime();
+                        socket = ws;
+                        sends = CompletableFuture.completedFuture(null);
+                    }
                     JsonObject auth = new JsonObject();
                     auth.addProperty("type", "auth");
                     auth.addProperty("token", accessToken);
-                    ws.sendText(auth.toString(), true);
+                    sendText(ws, auth);
                 });
     }
 
-    private void scheduleReconnect() {
+    private synchronized void scheduleReconnect() {
         if (!wantSocket) return;
         long delay = backoff();
-        scheduler.schedule(() -> {
+        if (reconnect != null) reconnect.cancel(false);
+        reconnect = scheduler.schedule(() -> {
             if (!wantSocket) return;
             refresh().whenComplete((v, e) -> {
                 if (e == null) connectSocket();
@@ -378,11 +459,19 @@ public final class BackendClient {
     }
 
     private final class Listener implements WebSocket.Listener {
+        private final int mine;
         private final StringBuilder buf = new StringBuilder();
 
+        Listener(int mine) { this.mine = mine; }
+
+        @Override public CompletionStage<?> onPing(WebSocket ws, java.nio.ByteBuffer m) { heard = System.nanoTime(); ws.request(1); return null; } // answered by the JDK
+        @Override public CompletionStage<?> onPong(WebSocket ws, java.nio.ByteBuffer m) { heard = System.nanoTime(); ws.request(1); return null; }
+
         @Override public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
+            heard = System.nanoTime();
             buf.append(data);
-            if (last) {
+            if (last && mine != connection) buf.setLength(0); // replaced in the meantime
+            else if (last) {
                 String text = buf.toString();
                 buf.setLength(0);
                 try {
@@ -399,14 +488,12 @@ public final class BackendClient {
         }
 
         @Override public CompletionStage<?> onClose(WebSocket ws, int status, String reason) {
-            socket = null;
-            if (wantSocket) { state = State.OFFLINE; scheduleReconnect(); }
+            lost(mine, "Connection lost");
             return null;
         }
 
         @Override public void onError(WebSocket ws, Throwable error) {
-            socket = null;
-            if (wantSocket) { state = State.OFFLINE; lastError = "Connection lost"; scheduleReconnect(); }
+            lost(mine, "Connection lost");
         }
     }
 
@@ -414,17 +501,17 @@ public final class BackendClient {
         E2ee e = e2ee;
         if (type.startsWith("message.")) { reveal(ev.get("data")).whenComplete((r, x) -> {
             JsonObject m = ev.getAsJsonObject("data");
-            if (type.equals("message.new") && ServerChat.isServer(m.getAsJsonObject("sender")) && !m.has("unreadable")) confirm(m.get("conversationId").getAsLong(), m.get("seq").getAsLong());
+            if (type.equals("message.new") && m.getAsJsonObject("sender").get("id").getAsLong() != myId() && !m.has("unreadable")) confirm(m.get("conversationId").getAsLong(), m.get("seq").getAsLong());
             onClient(() -> dispatch(ev));
         }); return; }
-        if (type.equals("ready")) confirmMissed();
+        if (type.equals("ready")) { confirmMissed(); onClient(outbox::flush); }
         if (e != null && type.equals("ready")) e.start().whenComplete((r, x) -> { if (x != null) LOG.warn("[CraftPhone] End-to-end encryption is not available: {}", message(x)); });
         if (e != null && type.equals("e2ee.changed")) e.changed(ev.getAsJsonObject("data").get("conversationId").getAsLong())
                 .whenComplete((r, x) -> { if (x != null) LOG.info("[CraftPhone] Encryption keys were not updated yet: {}", message(x)); }); // tried again before the next message
         onClient(() -> dispatch(ev));
     }
 
-    /** Tells a Minecraft server that its players' messages are on this phone. */
+    /** Tells the sender that a message is on this phone. */
     private void confirm(long conversation, long seq) {
         JsonObject b = new JsonObject();
         b.addProperty("seq", seq);

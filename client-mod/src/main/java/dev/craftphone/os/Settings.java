@@ -62,6 +62,7 @@ public final class Settings {
     public String micDevice = "";
     public String speakerDevice = "";
     public int callVolume = 100; // percent, 0..200
+    public boolean directVoice = true; // sound straight between the players; off: always through the server, so nobody sees your IP address
     public boolean noiseGate = true;
     public boolean pushToTalk = false;
     public String pushToTalkMode = "hold"; // hold | toggle

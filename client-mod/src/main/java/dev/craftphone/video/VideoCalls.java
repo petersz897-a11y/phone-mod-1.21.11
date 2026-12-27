@@ -169,6 +169,7 @@ public final class VideoCalls {
     private void onEvent(JsonObject ev) {
         if (!"rtc.signal".equals(ev.has("type") ? ev.get("type").getAsString() : "")) return;
         JsonObject d = ev.getAsJsonObject("data");
+        if (d.get("kind").getAsString().equals("voice")) return; // for CallManager
         long callId = d.get("callId").getAsLong();
         VideoCall v = current;
         if (v != null && v.callId() == callId) deliver(v, d);

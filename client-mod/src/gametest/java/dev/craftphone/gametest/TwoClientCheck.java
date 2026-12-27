@@ -60,6 +60,7 @@ final class TwoClientCheck {
                 PhoneOS.get().settings().shareServerAddress = true;
                 PhoneOS.get().settings().noiseSuppression = false; // the test tone is steady: noise to it
                 PhoneOS.get().settings().callVolume = 0;
+                PhoneOS.get().settings().directVoice = LeakCheck.captureDir() == null; // that test listens at the server
                 PhoneOS.get().calls().setTestSource(TwoClients.TONE);
             });
             long aId = ctx.computeOnClient(c -> PhoneOS.get().backend().myId());
@@ -129,13 +130,18 @@ final class TwoClientCheck {
                 ctx.waitTicks(40);
                 // Different servers: the call stays on the CraftPhone relay even though A's server has Simple Voice Chat.
                 check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE,
-                        "A and B on different servers: A's call audio uses the CraftPhone relay");
+                        "A and B on different servers: A's call audio uses CraftPhone's own voice");
+                if (LeakCheck.captureDir() == null) {
+                    check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().directAudio(), 400), "A's sound goes straight to B, not through the server");
+                    long direct = ctx.computeOnClient(c -> PhoneOS.get().calls().directPacketsReceived());
+                    check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().directPacketsReceived() > direct + 50, 200), "A hears B over the direct connection");
+                }
                 TwoClients.encryptedCall(ctx, "A", bId, check);
                 ctx.takeScreenshot("craftphone-two-a-04c-encrypted-call");
                 if (LeakCheck.captureDir() != null) leaks.addKeys(chat, ctx.computeOnClient(c -> PhoneOS.get().calls().callId()));
                 if (early != null) RecordingConsentCheck.runA(ctx, sync, check, early);
                 if (TwoClients.restartDir() != null) {
-                    check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().relayPacketsReceived() > 50, 400), "A hears B before the restart");
+                    check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().audioPacketsReceived() > 50, 400), "A hears B before the restart");
                     sync.put("a-restart", "1");
                     check.accept(sync.await(ctx, "b-restart-ready", 400) != null, "B is ready for the backend restart");
                     new TwoClients.Sync(TwoClients.restartDir()).put("kill", "1");

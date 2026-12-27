@@ -22,6 +22,8 @@ public final class FriendsApp extends PhoneApp {
     /** Last loaded friend list, for search and pickers. Empty when signed out. */
     public static List<JsonElement> cachedFriends() { return dev.craftphone.os.PhoneOS.get().backend().signedIn() ? List.copyOf(CACHE) : List.of(); }
 
+    public static void forget() { CACHE.clear(); }
+
     private final Scroll scroll = new Scroll();
     private final TextInput query = new TextInput(40, false).placeholder("Search by username").onSubmit(this::search);
     private final Consumer<JsonObject> listener = this::onEvent;

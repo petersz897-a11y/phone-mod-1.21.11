@@ -37,6 +37,20 @@ final class AppHeader {
         return new Rect(a.x(), a.y() + 22, a.w(), a.h() - 22);
     }
 
+    /** A strip that says there is no connection; returns the height it took, 0 while everything works. */
+    static int offline(Ui ui, Rect below) {
+        dev.craftphone.net.BackendClient b = dev.craftphone.os.PhoneOS.get().backend();
+        if (!b.signedIn() || b.state() == dev.craftphone.net.BackendClient.State.ONLINE) return 0;
+        int waiting = b.outbox().waiting();
+        String text = b.state() == dev.craftphone.net.BackendClient.State.CONNECTING ? "Connecting..."
+                : waiting == 0 ? "Offline - trying to reconnect" : "Offline - " + waiting + (waiting == 1 ? " text waits" : " texts wait");
+        Rect r = new Rect(below.x() + 8, below.y(), below.w() - 16, 12);
+        ui.mark("Offline", r);
+        Gfx.round(ui.ctx, r, 4, ui.theme.card());
+        ui.fit(text, new Rect(r.x() + 4, r.y() + 2, r.w() - 8, 8), ui.theme.muted());
+        return 15;
+    }
+
     static void empty(Ui ui, Rect area, String line1, String line2) {
         ui.centered(line1, area.cx(), area.cy() - 10, ui.theme.text());
         if (line2 != null) ui.wrapped(line2, area.x() + 15, area.cy() + 2, area.w() - 30, ui.theme.muted());

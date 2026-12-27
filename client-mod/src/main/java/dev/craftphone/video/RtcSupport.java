@@ -39,7 +39,7 @@ public final class RtcSupport {
             for (VideoCodecInfo c : new HardwareVideoEncoderFactory().getHardwareCodecs()) if (!hw.contains(c.getName())) hw.add(c.getName());
             hardwareEncoders = List.copyOf(hw);
             available = true;
-            LOG.info("[CraftPhone] WebRTC video ready; hardware encoders: {}", hw.isEmpty() ? "none (software)" : hw);
+            LOG.info("[CraftPhone] WebRTC ready; hardware encoders: {}", hw.isEmpty() ? "none (software)" : hw);
         } catch (Throwable t) { // UnsatisfiedLinkError, ExceptionInInitializerError, ...: never take the game down
             available = false;
             error = "Video calls are unavailable on this system: the WebRTC library could not be loaded (" + t.getClass().getSimpleName()

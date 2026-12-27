@@ -34,6 +34,10 @@ public final class Scroll {
         clamp();
     }
 
+    /** After measuring, when content was added above: what is on screen stays where it is. */
+    public void shift(int pixels) { target += pixels; shown += pixels; }
+    public boolean atTop() { return target <= 2; }
+
     public void toTop() { target = shown = 0; }
     public void toBottom() { target = shown = Math.max(0, content - view); }
     public boolean atBottom() { return target >= Math.max(0, content - view) - 2; }

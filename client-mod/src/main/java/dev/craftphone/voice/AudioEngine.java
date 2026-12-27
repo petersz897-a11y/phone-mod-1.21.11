@@ -60,8 +60,9 @@ public final class AudioEngine {
     private volatile float micLevel;
     private volatile String error;
     private volatile long packetsSent, packetsReceived, framesPlayed;
-    private TargetDataLine mic;
-    private SourceDataLine out;
+    private volatile TargetDataLine mic;
+    private volatile SourceDataLine out;
+    private volatile boolean stopped; // for good: a start that comes late must not switch the microphone on again
     private Thread captureThread, playbackThread;
     private volatile VoiceProcessor processor;
 
@@ -91,8 +92,13 @@ public final class AudioEngine {
     }
 
     // ---- lifecycle ----
+    /** Opening and closing sound devices can take long, so the game never waits for it. */
+    public void startLater() { later("CraftPhone-AudioStart", this::start); }
+    public void stopLater() { stopped = true; later("CraftPhone-AudioStop", this::stop); }
+    private static void later(String name, Runnable r) { Thread t = new Thread(r, name); t.setDaemon(true); t.start(); }
+
     public synchronized void start() {
-        if (running) return;
+        if (running || stopped) return;
         running = true;
         error = null;
         Mixer.Info speaker = find(options.speakerDevice());
@@ -126,6 +132,7 @@ public final class AudioEngine {
 
     public void stop() {
         Thread c, p;
+        stopped = true;
         synchronized (this) {
             if (!running) return;
             running = false;
@@ -195,13 +202,14 @@ public final class AudioEngine {
         while (running) {
             boolean got;
             long arrived;
+            TargetDataLine line;
             if (testSource != null) {
                 got = testSource.read(pcm);
                 nextTestFrame = Math.max(nextTestFrame + 20_000_000L, System.nanoTime() - 100_000_000L); // on time like a sound card: sleeping 20 ms each takes longer and leaves gaps
                 LockSupport.parkNanos(nextTestFrame - System.nanoTime());
                 arrived = System.nanoTime();
-            } else if (mic != null) {
-                arrived = readFrame(mic, raw, () -> running);
+            } else if ((line = mic) != null) {
+                arrived = readFrame(line, raw, () -> running);
                 for (int i = 0; i < FRAME; i++) pcm[i] = (short) ((raw[2 * i] & 0xFF) | (raw[2 * i + 1] << 8));
                 got = arrived != 0;
             } else { sleepFrame(); continue; }
@@ -272,8 +280,9 @@ public final class AudioEngine {
             processor.playback(played, System.nanoTime());
             java.util.function.Consumer<short[]> tap = recordingTap;
             if (tap != null) tap.accept(played.clone()); // Recording Studio: the call mix, only while a consented recording runs
-            if (out != null && out.isOpen()) {
-                out.write(bytes, 0, FRAME_BYTES); // blocks: the sound card paces this loop
+            SourceDataLine line = out; // stop() may clear it at any moment
+            if (line != null && line.isOpen()) {
+                line.write(bytes, 0, FRAME_BYTES); // blocks: the sound card paces this loop
             } else {
                 nextFrameAt += 20_000_000L;
                 long wait = nextFrameAt - System.nanoTime();

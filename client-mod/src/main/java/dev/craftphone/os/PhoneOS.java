@@ -114,6 +114,14 @@ public final class PhoneOS {
         if (appId.equals(current)) current = null;
     }
 
+    /** Nothing of the account that signed out may stay on the screen or in an app. */
+    public void signedOut() {
+        String shown = current;
+        for (String id : new ArrayList<>(running.keySet())) if ("Account".equals(AppRegistry.byId(id).requirement())) closeApp(id);
+        dev.craftphone.apps.FriendsApp.forget();
+        if (shown != null && current == null) open(shown); // starts again, now asking to sign in
+    }
+
     public void closeAll() { for (String id : new ArrayList<>(running.keySet())) closeApp(id); }
 
     /** Most recent first. */

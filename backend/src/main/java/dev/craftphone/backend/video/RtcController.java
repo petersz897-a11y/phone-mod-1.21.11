@@ -15,14 +15,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * WebRTC signalling for video calls. Media never passes through here: peers exchange offers, answers and ICE
+ * WebRTC signalling for video calls and for direct voice (kind "voice"). Media never passes through here: peers exchange offers, answers and ICE
  * candidates through the backend, then send DTLS-SRTP media directly (or via TURN). A signal is relayed only
  * between two users who have both joined the same live call.
  */
 @RestController
 @RequestMapping("/api/v1/calls")
 public class RtcController {
-    static final Set<String> KINDS = Set.of("offer", "answer", "candidate", "renegotiate", "state");
+    static final Set<String> KINDS = Set.of("offer", "answer", "candidate", "renegotiate", "state", "voice");
     static final int MAX_PAYLOAD_CHARS = 32 * 1024;
 
     private final CallService calls;
