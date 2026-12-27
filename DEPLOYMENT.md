@@ -1,8 +1,8 @@
 # Installing and deploying
 
 ## The mod (players)
-1. Install Fabric Loader (0.17 or newer) for Minecraft **1.21.11** and Java 21.
-2. Put `dist/CraftPhone-0.7.1-1.21.11.jar` and Fabric API (1.21.11 build) in `.minecraft/mods`.
+1. Install Fabric Loader (0.17 or newer) for your Minecraft version and Java 21 (17 is enough up to Minecraft 1.20.4).
+2. Put the [release](https://github.com/petersz897-a11y/phoneOS/releases) for exactly that version and Fabric API for the same version in `.minecraft/mods`.
 3. Launch. Press **M** (**K** with Simple Voice Chat). The first unlock needs no PIN; set one in Settings > Lock & privacy.
 4. For friends and chat: Settings > Account server, enter your server's address (e.g. `https://phone.example.com`), then Account > Create account.
 

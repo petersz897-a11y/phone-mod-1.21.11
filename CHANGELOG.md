@@ -8,6 +8,7 @@
 **Fixed**
 - The account server on your own computer worked only after starting it by hand before every session. With `craftphone-backend.jar` in the folder `phoneOS-server` of your home folder, the phone now starts it when it needs it, and it closes with the game.
 - Scrolled pages no longer run over the title above them.
+- The file for Minecraft 1.21.8 has the fix for the crash with Fabric API older than 0.131.0.
 
 ## 0.7.3 - 2026-12-26
 **Fixed**

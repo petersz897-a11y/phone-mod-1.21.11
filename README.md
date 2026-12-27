@@ -26,4 +26,4 @@ Start with [DEPLOYMENT.md](DEPLOYMENT.md) to install, [FEATURE_STATUS.md](FEATUR
 1. Copy the [release](https://github.com/petersz897-a11y/phoneOS/releases) for your Minecraft version and [Fabric API](https://modrinth.com/mod/fabric-api) for the same version into `.minecraft/mods`, launch with Fabric Loader 0.17+.
 2. Local apps (notes, calculator, clock, calendar, to-do, weather, browser, waypoints, servers, gallery, settings) work with no server.
 3. Optional: FFmpeg for the Recording Studio, Simple Voice Chat for calls inside its groups. See [DEPLOYMENT.md](DEPLOYMENT.md).
-4. For friends, chat and calls, run a backend (`java -jar dist/craftphone-backend.jar`, port 8080) and set its address in Settings > Account server.
+4. For friends, chat and calls, you need a backend. On your own computer the phone starts it by itself, see [DEPLOYMENT.md](DEPLOYMENT.md); for another server set its address in Settings > Account server.
