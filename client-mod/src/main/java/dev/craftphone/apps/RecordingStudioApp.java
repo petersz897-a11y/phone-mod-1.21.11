@@ -2,6 +2,7 @@ package dev.craftphone.apps;
 
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.app.Scroll;
+import dev.craftphone.os.PhoneClock;
 import dev.craftphone.record.Ffmpeg;
 import dev.craftphone.record.FrameGrabber;
 import dev.craftphone.record.Recorder;
@@ -24,9 +25,6 @@ import net.minecraft.util.Util;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +33,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Recording Studio: record the game, the phone or a video call; presets, library, settings, live performance. */
 public final class RecordingStudioApp extends PhoneApp {
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(ZoneId.systemDefault());
     private static final String[] MODES = {"FULL", "FULL_WITH_PHONE", "PHONE", "CALL"};
     private int tab;
     private final Scroll scroll = new Scroll();
@@ -198,7 +195,7 @@ public final class RecordingStudioApp extends PhoneApp {
             if (thumb != null) ui.ctx.drawTexture(RenderPipelines.GUI_TEXTURED, thumb, x + 2, y + 2, 0, 0, 39, 22, 39, 22, 39, 22);
             else Gfx.round(ui.ctx, x + 2, y + 2, 39, 22, 3, 0xFF000000);
             ui.fit(it.name(), x + 45, y + 3, w - 48, t.text());
-            ui.fit((it.recovered() ? "recovered  " : "") + mb(it.size()) + "  " + WHEN.format(Instant.ofEpochMilli(it.modified())), x + 45, y + 14, w - 48, ui.theme.muted());
+            ui.fit((it.recovered() ? "recovered  " : "") + mb(it.size()) + "  " + PhoneClock.format("d MMM HH:mm", it.modified()), x + 45, y + 14, w - 48, ui.theme.muted());
             ui.onClick(row, () -> { selected = it; confirmDelete = false; rename.set(it.name().replaceAll("\\.(mp4|mkv)$", "")); });
             y += 29;
             if (sel) y = details(ui, it, x, y, w);

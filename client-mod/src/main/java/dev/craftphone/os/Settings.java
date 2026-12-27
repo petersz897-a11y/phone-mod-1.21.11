@@ -12,6 +12,7 @@ public final class Settings {
     public int sleepTimeoutSec = 60;
     public boolean pauseInSingleplayer = false;
     public boolean reducedMotion = false;
+    public boolean clock12h = false; // 9:05 PM instead of 21:05, see PhoneClock
     public boolean hudToasts = true;
     public boolean doNotDisturb = false;
     public boolean notificationSound = true;

@@ -3,6 +3,7 @@ package dev.craftphone.apps;
 import com.google.gson.JsonObject;
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.net.BackendClient;
+import dev.craftphone.net.LocalServer;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.TextInput;
 import dev.craftphone.ui.Ui;
@@ -78,7 +79,7 @@ public final class AccountApp extends PhoneApp {
             ui.scaled(ui.trim(str(me, "displayName"), w / 2), x, y, 1.5f, ui.theme.text()); y += 15;
             ui.muted("@" + str(me, "username"), x, y); y += 12;
             if (!str(me, "bio").isEmpty()) y += ui.wrapped(str(me, "bio"), x, y, w, ui.theme.text()) + 3;
-            String state = switch (b.state()) { case ONLINE -> "Connected"; case CONNECTING -> "Connecting..."; default -> "Offline - " + (b.lastError() == null ? "retrying" : b.lastError()); };
+            String state = switch (b.state()) { case ONLINE -> "Connected"; case CONNECTING -> LocalServer.starting() ? "Starting the server..." : "Connecting..."; default -> "Offline - " + (b.lastError() == null ? "retrying" : b.lastError()); };
             ui.fit(state, x, y, w, ui.theme.muted()); y += 14;
             ui.muted("Status", x, y); y += 10;
             int sw = (w - 9) / 4;
@@ -110,7 +111,7 @@ public final class AccountApp extends PhoneApp {
         if (registering) { ui.input(new Rect(x, y, w, 16), displayName); y += 19; }
         if (registering) { ui.input(new Rect(x, y, w, 16), invite); y += 19; }
         ui.input(new Rect(x, y, w, 16), password); y += 21;
-        ui.button(new Rect(x, y, w, 17), busy ? "Please wait..." : registering ? "Create account" : "Sign in", true, this::submit); y += 21;
+        ui.button(new Rect(x, y, w, 17), LocalServer.starting() ? "Starting the server..." : busy ? "Please wait..." : registering ? "Create account" : "Sign in", true, this::submit); y += 21;
         ui.button(new Rect(x, y, w, 15), registering ? "I have an account" : "Create an account", () -> { registering = !registering; message = null; }); y += 19;
         ui.fit("Server: " + os.settings().backendUrl, x, y, w, ui.theme.muted());
         ui.onClick(new Rect(x, y - 2, w, 11), () -> os.open("settings", "account"));

@@ -106,7 +106,9 @@ tasks.withType(JavaCompile).configureEach {
     it.options.compilerArgs += ['-Xlint:deprecation', '-Xlint:unchecked', '-Xmaxerrs', '1000']
 }
 
-test { useJUnitPlatform() }
+// Tests don't start the server the player has in the home folder; -PserverDir=<folder with craftphone-backend.jar> lets the game test start one.
+def noServer = '-Dcraftphone.serverDir=' + file(project.findProperty('serverDir') ?: 'build/no-server')
+test { useJUnitPlatform(); jvmArgs noServer }
 
 java {
     sourceCompatibility = JavaVersion.toVersion(javaVersion)
@@ -115,6 +117,7 @@ java {
 
 // ./gradlew runClientGameTest -PtestBackend=http://localhost:18080 also runs the live backend checks.
 tasks.matching { it.name == 'runClientGameTest' }.configureEach {
+    jvmArgs noServer
     // -PgametestOnly=model runs only the 3D phone model checks (quick visual iteration).
     // -PgametestOnly=live (with -PtestBackend) leaves out the checks that need no backend.
     if (project.hasProperty('gametestOnly')) jvmArgs "-Dcraftphone.gametestOnly=${project.property('gametestOnly')}"
@@ -176,7 +179,7 @@ tasks.register('prodClientGameTest', net.fabricmc.loom.task.prod.ClientProductio
     mods.from remapGametestJar
     runDir = file('build/run/prodClientGameTest')
     doFirst { delete runDir } // like runClientGameTest: files of an earlier run must not decide this one
-    jvmArgs.addAll '-Dfabric.client.gametest', '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+    jvmArgs.addAll '-Dfabric.client.gametest', '-Dfabric.client.gametest.disableNetworkSynchronizer=true', noServer
     for (String option : ['gametestOnly', 'testBackend']) if (project.hasProperty(option)) jvmArgs.add "-Dcraftphone.${option}=${project.property(option)}"
     if (project.hasProperty('browserTest')) jvmArgs.add '-Dcraftphone.browserTest=true'
 }

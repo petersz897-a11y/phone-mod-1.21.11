@@ -54,6 +54,9 @@ public final class Ui {
 
     public Ui() { this(true); }
 
+    private Rect whole; // the screen, which is already cut to its shape
+    private boolean cut;
+
     /** @param publish whether this Ui's button positions are published for game tests ({@link #lastButton}) */
     public Ui(boolean publish) { this.publish = publish; }
 
@@ -63,7 +66,8 @@ public final class Ui {
         this.font = PhoneFont.get();
         this.mouseX = mouseX;
         this.mouseY = mouseY;
-        this.clip = clip;
+        this.clip = whole = clip;
+        cut = false;
         long t = System.currentTimeMillis();
         blend = PhoneOS.get().settings().reducedMotion ? 1 : (float) (1 - Math.exp(-Math.min(100, t - now) / EASE_MS));
         this.now = t;
@@ -89,7 +93,13 @@ public final class Ui {
         hits.addAll(pending);
     }
 
-    public void setClip(Rect r) { this.clip = r; }
+    /** Limits clicks and drawing to an area, so that a scrolled list doesn't run over the title above it. Apps end with their whole area. */
+    public void setClip(Rect r) {
+        if (cut) ctx.disableScissor();
+        cut = r.w() > 0 && !r.equals(whole); // an empty area only takes no clicks
+        if (cut) ctx.enableScissor(r.x(), r.y(), r.right(), r.bottom());
+        clip = r;
+    }
 
     public boolean hovered(Rect r) { return r.contains(mouseX, mouseY) && (clip == null || clip.contains(mouseX, mouseY)); }
 
@@ -261,6 +271,7 @@ public final class Ui {
         m.translate(p * (pw - 12), 0);
         Gfx.circle(ctx, px + 6, py + 6, 5, 0xFFFFFFFF);
         m.popMatrix();
+        mark(label, r);
         onClick(r, flip);
     }
 

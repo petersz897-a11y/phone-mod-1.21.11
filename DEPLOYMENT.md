@@ -26,6 +26,8 @@ java -jar dist\craftphone-backend.jar
 ```
 Or put `deployment/start-server.bat` beside the jar and double-click it: that server is reachable from this computer only. Its address is `http://localhost:8080` (http, not https).
 
+From 0.7.4 on you don't have to start it: when the jar is `phoneOS-server/craftphone-backend.jar` in your home folder (`C:\Users\you` on Windows) and the phone's account server is an address on this computer where nothing answers, the phone starts it with the game's own Java, or with `java` when the game runs on an older one than 21. It writes `server.log` in that folder and closes with the game; the jar has to be from 0.7.4 or newer for that.
+
 Listens on port 8080 and keeps data in `.\data\craftphone.mv.db` (H2). Change the port with `$env:PORT = "9090"` before starting.
 
 ## The backend with PostgreSQL (Docker)

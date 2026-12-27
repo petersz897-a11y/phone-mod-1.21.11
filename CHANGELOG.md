@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.4 - 2026-12-27
+**New**
+- Drawn icons for all apps instead of letters and symbols.
+- 12-hour clock: Settings, Appearance. It changes every time of day on the phone.
+
+**Fixed**
+- The account server on your own computer worked only after starting it by hand before every session. With `craftphone-backend.jar` in the folder `phoneOS-server` of your home folder, the phone now starts it when it needs it, and it closes with the game.
+
 ## 0.7.3 - 2026-12-26
 **Fixed**
 - The phone no longer locks itself after a minute while a video or a video call is playing on it.

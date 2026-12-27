@@ -2,6 +2,7 @@ package dev.craftphone.apps;
 
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.app.Scroll;
+import dev.craftphone.os.PhoneClock;
 import dev.craftphone.os.JsonStore;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.ui.Rect;
@@ -9,9 +10,6 @@ import dev.craftphone.ui.TextArea;
 import dev.craftphone.ui.TextInput;
 import dev.craftphone.ui.Ui;
 
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -40,7 +38,6 @@ public final class NotesApp extends PhoneApp {
         return drafts;
     }
 
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(ZoneId.systemDefault());
     private final Scroll scroll = new Scroll();
     private final TextArea editor = new TextArea(100_000).placeholder("Start typing...");
     private final TextInput filter = new TextInput(60, false).placeholder("Search notes");
@@ -84,7 +81,7 @@ public final class NotesApp extends PhoneApp {
         int y = list.y() + 2 - scroll.offset();
         for (Note n : notes) {
             Rect r = new Rect(list.x() + 8, y, list.w() - 16, 28);
-            if (r.bottom() > list.y() && r.y() < list.bottom()) ui.row(r, title(n), preview(n), WHEN.format(Instant.ofEpochMilli(n.updated)), () -> open(n));
+            if (r.bottom() > list.y() && r.y() < list.bottom()) ui.row(r, title(n), preview(n), PhoneClock.format("d MMM HH:mm", n.updated), () -> open(n));
             y += 31;
         }
         scroll.measure(notes.size() * 31 + 4, list.h());
@@ -112,7 +109,7 @@ public final class NotesApp extends PhoneApp {
         Rect body = AppHeader.draw(ui, a, "Notes", null, null, null);
         int x = body.x() + 8, w = body.w() - 16, y = body.y() + 4;
         ui.text("Unsaved changes found", x, y, ui.theme.text()); y += 13;
-        y += ui.wrapped("Notes closed before your last edits were saved (" + WHEN.format(Instant.ofEpochMilli(recovered.savedAt)) + ").", x, y, w, ui.theme.muted()) + 4;
+        y += ui.wrapped("Notes closed before your last edits were saved (" + PhoneClock.format("d MMM HH:mm", recovered.savedAt) + ").", x, y, w, ui.theme.muted()) + 4;
         String preview = recovered.text.strip().replace('\n', ' ');
         y += ui.wrapped("\"" + ui.trim(preview, w * 2) + "\"", x, y, w, ui.theme.text()) + 6;
         ui.button(new Rect(x, y, w, 16), "Restore", true, this::restoreDraft); y += 19;

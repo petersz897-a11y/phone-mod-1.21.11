@@ -2,6 +2,7 @@ package dev.craftphone.ui;
 
 import dev.craftphone.app.AppInfo;
 import dev.craftphone.app.AppRegistry;
+import dev.craftphone.os.PhoneClock;
 import dev.craftphone.os.Notification;
 import dev.craftphone.os.PhoneOS;
 import net.minecraft.client.input.CharInput;
@@ -35,7 +36,8 @@ final class LockScreen {
         Gfx.vGradient(ui.ctx, s, t.wallpaperTop(), t.wallpaperBottom());
         int fg = Ui.contrastOn(t.wallpaperTop());
         LocalDateTime now = LocalDateTime.now();
-        ui.scaledCentered(now.format(DateTimeFormatter.ofPattern("HH:mm")), s.cx(), s.y() + 28, 3.4f, fg);
+        String time = PhoneClock.time(now);
+        ui.scaledCentered(time, s.cx(), s.y() + 28, Math.min(3.4f, (s.w() - 20f) / ui.font.getWidth(time)), fg);
         String date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH));
         if (ui.font.getWidth(date) > s.w() - 12) date = now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH));
         ui.centered(date, s.cx(), s.y() + 62, Theme.alpha(fg, 0xC0));

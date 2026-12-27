@@ -4,6 +4,7 @@ import dev.craftphone.app.AppInfo;
 import dev.craftphone.app.AppRegistry;
 import dev.craftphone.app.Scroll;
 import dev.craftphone.net.BackendClient;
+import dev.craftphone.os.PhoneClock;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
 import net.minecraft.client.input.CharInput;
@@ -30,7 +31,7 @@ import java.util.Map;
 public final class HomeScreen {
     private static final long LONG_PRESS_MS = 450, EDGE_FLIP_MS = 550, REFLOW_MS = 180;
     private static final int DRAG_START_PX = 4, SWIPE_PX = 25, EDGE_PX = 7;
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm"), DATE = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
 
     private enum Kind { GRID, DOCK, FOLDER }
     private record Drop(Kind kind, int index, String target, boolean valid) {}
@@ -276,13 +277,7 @@ public final class HomeScreen {
 
     /** App icon: rounded tile in the app colour with its glyph. */
     static void icon(Ui ui, AppInfo info, int x, int y, int size, boolean hot) {
-        int c = hot ? Theme.mix(info.color(), 0xFFFFFFFF, 0.15f) : info.color();
-        int radius = Math.max(4, size / 4);
-        Gfx.round(ui.ctx, x, y, size, size, radius, Theme.mix(c, 0xFF000000, 0.25f));
-        Gfx.round(ui.ctx, x, y, size, size - 1, radius, c);
-        float scale = size / 16f;
-        int gw = Math.round(ui.font.getWidth(info.glyph()) * scale);
-        ui.scaled(info.glyph(), x + (size - gw) / 2, y + Math.round((size - 8 * scale) / 2f), scale, Ui.contrastOn(c));
+        if (!Gfx.appIcon(ui.ctx, info.id(), x, y, size, hot ? 0xFFD0D0D0 : 0xFFFFFFFF)) Gfx.round(ui.ctx, x, y, size, size, size / 4, info.color());
     }
 
     private void folderTile(Ui ui, HomeLayout.Model m, String id, Rect r, boolean target) {
@@ -292,14 +287,14 @@ public final class HomeScreen {
         for (int i = 0; i < Math.min(4, apps.size()); i++) {
             AppInfo a = AppRegistry.byId(apps.get(i));
             int x = r.x() + 3 + (i % 2) * (mini + 2), y = r.y() + 3 + (i / 2) * (mini + 2);
-            Gfx.round(ui.ctx, x, y, mini, mini, Math.max(2, mini / 4), a.color());
+            icon(ui, a, x, y, mini, false);
         }
     }
 
     private void clockWidget(Ui ui, Rect w, Theme t) {
         Gfx.round(ui.ctx, w, 9, Theme.alpha(t.surface(), 0x90));
         LocalDateTime now = LocalDateTime.now();
-        String time = now.format(TIME), date = now.format(DATE);
+        String time = PhoneClock.time(now), date = now.format(DATE);
         int timeH = Math.max(8, Math.min(22, w.h() - 16));
         float scale = Math.min(timeH / 8f, (w.w() * 0.55f) / ui.font.getWidth(time));
         ui.scaled(time, w.x() + 7, w.y() + 4, scale, t.text());

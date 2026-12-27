@@ -1,6 +1,8 @@
 package dev.craftphone.render;
 
 import dev.craftphone.hold.PhoneCosmetics;
+import dev.craftphone.app.AppInfo;
+import dev.craftphone.app.AppRegistry;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -117,5 +119,17 @@ class PhoneMeshTest {
             if (l > 1e-12) return new double[]{nx / l, ny / l, nz / l};
         }
         return null;
+    }
+
+    @Test
+    void everyAppHasAnIconWithRoundCorners() {
+        for (AppInfo app : AppRegistry.all()) {
+            int[] px = PhoneTextures.iconPixels(app.id());
+            assertNotNull(px, app.id());
+            assertEquals(256 * 256, px.length, app.id());
+            assertEquals(0, px[0] >>> 24, app.id());
+            assertEquals(255, px[128 * 256 + 128] >>> 24, app.id());
+        }
+        assertNull(PhoneTextures.iconPixels("no-such-app"));
     }
 }

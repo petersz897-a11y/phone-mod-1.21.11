@@ -7,6 +7,7 @@ import dev.craftphone.app.AppInfo;
 import dev.craftphone.app.AppRegistry;
 import dev.craftphone.companion.CraftPhoneCommon;
 import dev.craftphone.companion.HeldC2S;
+import dev.craftphone.os.PhoneClock;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
 import dev.craftphone.render.LiveScreen;
@@ -44,7 +45,7 @@ import java.util.UUID;
  */
 public final class HeldPhoneController {
     private static final HeldPhoneController INSTANCE = new HeldPhoneController();
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm"), DATE = DateTimeFormatter.ofPattern("EEE d MMM");
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("EEE d MMM");
 
     public static HeldPhoneController get() { return INSTANCE; }
 
@@ -258,7 +259,7 @@ public final class HeldPhoneController {
         }
         LocalDateTime now = LocalDateTime.now();
         float pulse = (float) (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 180.0));
-        return new ScreenPainter.Snapshot(mode, now.format(TIME), now.format(DATE), t.wallpaperTop(), t.wallpaperBottom(), t.accent(),
+        return new ScreenPainter.Snapshot(mode, PhoneClock.time(now), now.format(DATE), t.wallpaperTop(), t.wallpaperBottom(), t.accent(),
                 Ui.contrastOn(t.wallpaperTop()), icons, dock, app == null ? "" : app.name(), app == null ? "" : app.glyph(),
                 app == null ? t.accent() : app.color(), callName, callStatus, ringing, os.notifications().unreadCount(),
                 aod ? 1 : wake, unlock, pulse, glow, Math.max(0.2f, Math.min(1, s.screenBrightness / 100f)));

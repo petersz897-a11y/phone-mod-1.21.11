@@ -6,6 +6,7 @@ import dev.craftphone.app.AppRegistry;
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.hold.Walking;
 import dev.craftphone.net.BackendClient;
+import dev.craftphone.os.PhoneClock;
 import dev.craftphone.os.Notification;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.voice.CallManager;
@@ -16,7 +17,6 @@ import net.minecraft.client.input.KeyInput;
 import org.lwjgl.glfw.GLFW;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 
@@ -30,7 +30,6 @@ public final class PhoneDisplay {
     /** What to show: the real phone, or a stand-in view for privacy (third person). */
     public enum View { LIVE, LOCK, HOME }
 
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     static final int STATUS_H = 14, NAV_H = 16;
     private static final PhoneDisplay LIVE = new PhoneDisplay(true);
 
@@ -155,7 +154,7 @@ public final class PhoneDisplay {
             Gfx.round(ui.ctx, pill, 5, t.success());
             ui.text(label, pill.x() + 5, pill.y() + 1, 0xFF000000);
             ui.onClick(pill, () -> callHidden = false);
-        } else ui.text(LocalDateTime.now().format(TIME), r.x() + 12, r.y() + 4, fg);
+        } else ui.text(PhoneClock.bare(LocalDateTime.now()), r.x() + 12, r.y() + 4, fg);
         BackendClient.State s = os.backend().state();
         int dot = switch (s) { case ONLINE -> t.success(); case CONNECTING -> 0xFFF0B429; case OFFLINE -> t.danger(); default -> t.muted(); };
         int x = r.right() - 12;

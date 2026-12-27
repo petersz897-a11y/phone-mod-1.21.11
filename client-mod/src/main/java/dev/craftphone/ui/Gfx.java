@@ -31,6 +31,13 @@ public final class Gfx {
 
     public static void round(DrawContext ctx, Rect r, int radius, int color) { round(ctx, r.x(), r.y(), r.w(), r.h(), radius, color); }
 
+    /** An app's icon; false when there is no picture (yet). */
+    public static boolean appIcon(DrawContext ctx, String app, int x, int y, int size, int tint) {
+        Identifier texture = PhoneTextures.icon(app);
+        if (texture != null) part(ctx, texture, x, y, size, size, 0, 0, DISC, tint);
+        return texture != null;
+    }
+
     /** Paints over the corners of a rectangle so that it looks rounded, whatever was drawn in it. */
     public static void roundOff(DrawContext ctx, Rect b, int r, int color) {
         var outside = PhoneTextures.outside();

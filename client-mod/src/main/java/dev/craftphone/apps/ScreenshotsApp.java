@@ -2,6 +2,7 @@ package dev.craftphone.apps;
 
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.app.Scroll;
+import dev.craftphone.os.PhoneClock;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.Ui;
 import net.minecraft.client.MinecraftClient;
@@ -10,9 +11,6 @@ import net.minecraft.util.Util;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -22,7 +20,6 @@ import java.util.stream.Stream;
 /** Lists the game's screenshots folder. Files stay on disk; opening uses the system image viewer. */
 public final class ScreenshotsApp extends PhoneApp {
     private record Shot(Path path, long modified, long size) {}
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm").withZone(ZoneId.systemDefault());
     private final Scroll scroll = new Scroll();
     private volatile List<Shot> shots = List.of();
     private volatile boolean loading;
@@ -60,7 +57,7 @@ public final class ScreenshotsApp extends PhoneApp {
         for (Shot s : list) {
             if (y + 28 > area.y() && y < area.bottom())
                 ui.row(new Rect(area.x() + 8, y, area.w() - 16, 28), s.path().getFileName().toString(),
-                        WHEN.format(Instant.ofEpochMilli(s.modified())) + "  " + (s.size() / 1024) + " KB", null,
+                        PhoneClock.format("d MMM yyyy HH:mm", s.modified()) + "  " + (s.size() / 1024) + " KB", null,
                         () -> Util.getOperatingSystem().open(s.path()));
             y += 31;
         }

@@ -9,13 +9,19 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.AbstractTexture;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.util.Identifier;
+import org.slf4j.LoggerFactory;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
 
 /**
- * Phone materials generated once at runtime (no image files): grayscale case patterns and brushed metal (tinted with
+ * Phone materials generated once at runtime (image files only for the app icons, see icons/make.py): grayscale case patterns and brushed metal (tinted with
  * the body / frame colour when drawn) and a camera lens. Tileable, 128 px, mipmapped with trilinear filtering so they
  * stay calm when the phone is small on screen. The pixel functions are pure and unit-tested.
  */
@@ -24,6 +30,7 @@ public final class PhoneTextures {
 
     public static final int SIZE = 128;
     private static final Map<String, Identifier> CACHE = new HashMap<>();
+    private static final Map<String, CompletableFuture<int[]>> ICONS = new HashMap<>();
 
     /** Case pattern (also "white" for untextured parts). Render thread only. */
     public static Identifier get(String pattern) { return texture("case_" + pattern, () -> casePixels(pattern)); }
@@ -37,6 +44,12 @@ public final class PhoneTextures {
 
     /** The opposite: what lies outside the disc, to round off the corners of something already drawn. */
     public static Identifier outside() { return texture("outside", () -> discPixels(true)); }
+
+    /** An app's icon in its rounded shape; null while its file is still being read, and when it has none. */
+    public static Identifier icon(String app) {
+        CompletableFuture<int[]> pixels = ICONS.computeIfAbsent(app, a -> CompletableFuture.supplyAsync(() -> iconPixels(a)));
+        return pixels.isDone() && pixels.join() != null ? texture("icon_" + app, pixels::join) : null;
+    }
 
     private static Identifier texture(String name, java.util.function.Supplier<int[]> pixels) {
         return CACHE.computeIfAbsent(name, n -> {
@@ -57,6 +70,26 @@ public final class PhoneTextures {
             px[y * SIZE + x] = (int) Math.round(255 * (outside ? 1 - alpha : alpha)) << 24 | 0xFFFFFF;
         }
         return px;
+    }
+
+    /** The icon's square picture, cut to a shape whose sides run into its corners without a visible seam (a superellipse). */
+    static int[] iconPixels(String app) {
+        try (InputStream in = PhoneTextures.class.getResourceAsStream("/assets/craftphone/icons/" + app + ".png")) {
+            if (in == null) return null;
+            BufferedImage img = ImageIO.read(in);
+            int n = img.getWidth();
+            int[] px = img.getRGB(0, 0, n, n, null, 0, n);
+            double c = n / 2.0, half = c - 1; // one clear pixel around it, so that its edges are smooth too
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+                double u = Math.abs(x + 0.5 - c) / half, v = Math.abs(y + 0.5 - c) / half;
+                double inside = (1 - Math.pow(Math.pow(u, 5) + Math.pow(v, 5), 0.2)) * half + 0.5;
+                px[y * n + x] = (int) Math.round(255 * Math.max(0, Math.min(1, inside))) << 24 | px[y * n + x] & 0xFFFFFF;
+            }
+            return px;
+        } catch (IOException e) {
+            LoggerFactory.getLogger("CraftPhone").warn("[CraftPhone] No icon for {}: {}", app, e.toString());
+            return null;
+        }
     }
 
     static int[] casePixels(String pattern) {
@@ -177,13 +210,13 @@ public final class PhoneTextures {
     /** A repeating, trilinear-filtered texture with a full mip chain built from the pixels. */
     private static final class MipTexture extends AbstractTexture {
         MipTexture(String name, int[] pixels) {
-            int levels = Integer.numberOfTrailingZeros(SIZE) + 1;
+            int full = (int) Math.sqrt(pixels.length), levels = Integer.numberOfTrailingZeros(full) + 1;
             GpuDevice device = RenderSystem.getDevice();
             //? if >=1.21.6
-            glTexture = device.createTexture(name, GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8, SIZE, SIZE, 1, levels);
+            glTexture = device.createTexture(name, GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8, full, full, 1, levels);
             glTextureView = device.createTextureView(glTexture);
             //? else
-            //- glTexture = device.createTexture(name, TextureFormat.RGBA8, SIZE, SIZE, levels);
+            //- glTexture = device.createTexture(name, TextureFormat.RGBA8, full, full, levels);
             //? end
             //? if >=1.21.11
             sampler = RenderSystem.getSamplerCache().getRepeated(FilterMode.LINEAR, true);
@@ -192,7 +225,7 @@ public final class PhoneTextures {
             //- glTexture.setAddressMode(com.mojang.blaze3d.textures.AddressMode.REPEAT);
             //? end
             int[] level = pixels;
-            for (int l = 0, size = SIZE; l < levels; l++, size /= 2) {
+            for (int l = 0, size = full; l < levels; l++, size /= 2) {
                 try (NativeImage img = new NativeImage(size, size, false)) {
                     for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) img.setColorArgb(x, y, level[y * size + x]);
                     //? if >=1.21.6

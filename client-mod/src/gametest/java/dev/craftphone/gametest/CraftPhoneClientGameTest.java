@@ -55,6 +55,11 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (steady checks only)");
                 return;
             }
+            if ("look".equals(System.getProperty("craftphone.gametestOnly"))) { // icons, 12-hour clock, the server that starts by itself
+                new LookCheck(ctx, this::check, this::log).run();
+                log("RESULT: ALL CHECKS PASSED (look checks only)");
+                return;
+            }
             if ("motion".equals(System.getProperty("craftphone.gametestOnly"))) { // opening and closing, frame by frame
                 try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
                     sp.getClientWorld().waitForChunksRender();
@@ -138,6 +143,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         new HomeScreenCheck(ctx, this::check, this::log).run();
         pinLock(ctx);
         themes(ctx);
+        new LookCheck(ctx, this::check, this::log).run();
         inWorld(ctx);
         if (Boolean.getBoolean("craftphone.browserTest")) new OnlineCheck(ctx, this::check, this::log).run();
         if (Boolean.getBoolean("craftphone.browserTest")) new BrowserCheck(ctx, this::check, this::log).run();

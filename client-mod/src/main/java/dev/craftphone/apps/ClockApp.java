@@ -1,6 +1,7 @@
 package dev.craftphone.apps;
 
 import dev.craftphone.app.PhoneApp;
+import dev.craftphone.os.PhoneClock;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.ui.Gfx;
 import dev.craftphone.ui.Rect;
@@ -9,14 +10,12 @@ import dev.craftphone.ui.Ui;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Clock, world clock, stopwatch and timer. The timer keeps running and notifies with the phone closed. */
 public final class ClockApp extends PhoneApp {
     private static final String[] ZONES = {"UTC", "Europe/London", "America/New_York", "America/Los_Angeles", "Asia/Tokyo", "Australia/Sydney"};
-    private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm");
 
     // Static so they survive the app being closed from the switcher.
     private static long swStart, swAccum;
@@ -57,15 +56,17 @@ public final class ClockApp extends PhoneApp {
 
     private void clock(Ui ui, Rect c) {
         ZonedDateTime now = ZonedDateTime.now();
-        ui.scaledCentered(now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), c.cx(), c.y() + 6, 2.2f, ui.theme.text());
+        String time = PhoneClock.format("HH:mm:ss", now);
+        ui.scaledCentered(time, c.cx(), c.y() + 6, Math.min(2.2f, (c.w() - 16f) / ui.font.getWidth(time)), ui.theme.text());
         ui.centered(now.getZone().getId(), c.cx(), c.y() + 28, ui.theme.muted());
         int y = c.y() + 44;
         for (String z : ZONES) {
             if (y + 20 > c.bottom()) break;
             ZonedDateTime t = ZonedDateTime.now(ZoneId.of(z));
             long diffH = (t.getOffset().getTotalSeconds() - now.getOffset().getTotalSeconds()) / 3600;
-            ui.row(new Rect(c.x() + 8, y, c.w() - 16, 18), z.substring(z.indexOf('/') + 1).replace('_', ' '), null,
-                    t.format(HM) + "  " + (diffH >= 0 ? "+" : "") + diffH + "h", null);
+            Rect r = new Rect(c.x() + 8, y, c.w() - 16, 18);
+            String city = z.substring(z.indexOf('/') + 1).replace('_', ' '), there = PhoneClock.time(t), both = there + "  " + (diffH >= 0 ? "+" : "") + diffH + "h";
+            ui.row(r, city, null, ui.font.getWidth(city) + ui.font.getWidth(both) + 20 <= r.w() ? both : there, null); // the city matters more than the difference
             y += 21;
         }
     }

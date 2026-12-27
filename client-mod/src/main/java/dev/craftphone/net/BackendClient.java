@@ -11,6 +11,7 @@ import net.minecraft.client.MinecraftClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -289,7 +290,7 @@ public final class BackendClient {
         if (auth && accessToken != null) rb.header("Authorization", "Bearer " + accessToken);
         if (body != null) rb.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body.toString()));
         else rb.method(method, HttpRequest.BodyPublishers.noBody());
-        return http.sendAsync(rb.build(), HttpResponse.BodyHandlers.ofString()).handle((res, err) -> {
+        return exchange(rb.build()).handle((res, err) -> {
             if (err != null) throw new ApiException(0, "network", Settings.onThisComputer(base())
                     ? "No CraftPhone server is running on this computer. Start it and try again." : "Cannot reach the CraftPhone server");
             String text = res.body();
@@ -305,6 +306,14 @@ public final class BackendClient {
             }
             if (state != State.ONLINE && auth && socket != null) state = State.ONLINE;
             return json;
+        });
+    }
+
+    /** Sends it; when nothing is running at an address on this computer, starts the server there and sends it again. */
+    private CompletableFuture<HttpResponse<String>> exchange(HttpRequest r) {
+        return http.sendAsync(r, HttpResponse.BodyHandlers.ofString()).exceptionallyCompose(err -> {
+            if (!(unwrap(err) instanceof ConnectException) || !Settings.onThisComputer(base())) return CompletableFuture.failedFuture(err);
+            return LocalServer.start(base()).thenCompose(up -> up ? http.sendAsync(r, HttpResponse.BodyHandlers.ofString()) : CompletableFuture.failedFuture(err));
         });
     }
 

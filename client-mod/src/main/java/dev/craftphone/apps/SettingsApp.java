@@ -120,6 +120,8 @@ public final class SettingsApp extends PhoneApp {
         ui.button(new Rect(c.x(), y, c.w(), 18), "Phone size: " + sizes[s.phoneSize] + " (reopen to apply)", () -> { s.phoneSize = (s.phoneSize + 1) % 3; os.saveSettings(); });
         y += 21;
         ui.toggle(new Rect(c.x(), y, c.w(), 18), "Reduced motion", s.reducedMotion, () -> { s.reducedMotion = !s.reducedMotion; os.saveSettings(); });
+        y += 21;
+        ui.toggle(new Rect(c.x(), y, c.w(), 18), "12-hour clock", s.clock12h, () -> { s.clock12h = !s.clock12h; os.saveSettings(); });
         return y + 22;
     }
 
@@ -174,8 +176,10 @@ public final class SettingsApp extends PhoneApp {
                     ? "Saved. Warning: http is not encrypted; use https for anything but local testing." : "Saved.";
         });
         y += 20;
-        ui.button(new Rect(c.x(), y, c.w(), 16), "Open Account", () -> os.open("profile"));
-        return y + 20;
+        ui.button(new Rect(c.x(), y, c.w(), 16), "Open Account", () -> os.open("profile")); y += 20;
+        if (Settings.onThisComputer(os.settings().backendUrl) && dev.craftphone.net.LocalServer.installed())
+            y += ui.wrapped("The server on this computer starts by itself when the phone needs it, and stops with the game.", c.x(), y, c.w(), ui.theme.muted()) + 4;
+        return y;
     }
 
     private dev.craftphone.voice.AudioEngine micTest;
@@ -288,7 +292,7 @@ public final class SettingsApp extends PhoneApp {
 
     private static void copy(Settings from, Settings to) {
         to.themeId = from.themeId; to.accentOverride = from.accentOverride; to.sleepTimeoutSec = from.sleepTimeoutSec;
-        to.pauseInSingleplayer = from.pauseInSingleplayer; to.reducedMotion = from.reducedMotion; to.hudToasts = from.hudToasts;
+        to.pauseInSingleplayer = from.pauseInSingleplayer; to.reducedMotion = from.reducedMotion; to.clock12h = from.clock12h; to.hudToasts = from.hudToasts;
         to.doNotDisturb = from.doNotDisturb; to.notificationSound = from.notificationSound; to.privatePreviews = from.privatePreviews;
         to.phoneSize = from.phoneSize; to.appOrder = from.appOrder; to.dock = from.dock;
         to.homeItems = from.homeItems; to.folders = from.folders; to.folderNames = from.folderNames; to.homeLayout = from.homeLayout;
