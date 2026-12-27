@@ -2,7 +2,8 @@
 # (see deployment/.env.example) to use PostgreSQL.
 server:
   port: ${PORT:8080}
-  forward-headers-strategy: framework
+  # native: the visitor's address in X-Forwarded-For counts only when a proxy on this machine or private network sent it.
+  forward-headers-strategy: native
 spring:
   application.name: craftphone-backend
   datasource:

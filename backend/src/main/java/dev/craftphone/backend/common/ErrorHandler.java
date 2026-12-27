@@ -40,6 +40,10 @@ public class ErrorHandler {
         return ResponseEntity.badRequest().body(body("invalid_request", "Malformed request"));
     }
 
+    /** Two requests did the same thing at the same moment and the other one was first. */
+    @ExceptionHandler(org.springframework.dao.DuplicateKeyException.class)
+    ResponseEntity<Map<String, Object>> twice(Exception e) { return ResponseEntity.status(409).body(body("conflict", "That was already done")); }
+
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<Map<String, Object>> noRoute(Exception e) { return ResponseEntity.status(404).body(body("not_found", "No such endpoint")); }
 

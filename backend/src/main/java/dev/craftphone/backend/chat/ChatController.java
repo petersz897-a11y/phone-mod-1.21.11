@@ -62,6 +62,7 @@ public class ChatController {
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> group(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestBody Map<String, Object> body) {
         if (!(body.get("memberIds") instanceof List<?> ids)) throw ApiException.badRequest("invalid_request", "memberIds is required");
+        limiter.check("group:" + uid, 10, 60_000);
         List<Long> members = ids.stream().filter(Number.class::isInstance).map(o -> ((Number) o).longValue()).toList();
         long id = chat.group(uid, body.get("name") instanceof String s ? s : null, members, props.maxGroupMembers());
         Map<String, Object> c = chat.conversation(id, uid);
@@ -74,16 +75,19 @@ public class ChatController {
         String role = chat.role(id, uid);
         if (!role.equals("owner") && !role.equals("admin")) throw ApiException.forbidden("not_admin", "Only group admins can rename");
         db.sql("UPDATE conversations SET name = ? WHERE id = ? AND type = 'group'").params(text(body, "name", 40), id).update();
+        for (Long m : chat.members(id)) presence.send(m, "conversation.updated", chat.conversation(id, m));
         return chat.conversation(id, uid);
     }
 
     @PostMapping("/conversations/{id}/members")
+    @org.springframework.transaction.annotation.Transactional
     public Map<String, Object> addMember(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id, @RequestBody Map<String, Object> body) {
         String role = chat.role(id, uid);
         long add = num(body, "userId");
         if (!role.equals("owner") && !role.equals("admin")) throw ApiException.forbidden("not_admin", "Only group admins can add members");
         users.requirePerson(add);
         if (!users.areFriends(uid, add)) throw ApiException.forbidden("not_friends", "You can only add friends");
+        db.sql("SELECT id FROM conversations WHERE id = ? FOR UPDATE").param(id).query(Long.class).single(); // two adds at once must not pass the size limit
         if (chat.members(id).contains(add)) throw ApiException.conflict("already_member", "Already in the group");
         if (chat.members(id).size() >= props.maxGroupMembers()) throw ApiException.badRequest("too_many_members", "Group is full");
         chat.addMember(id, add, "member", System.currentTimeMillis());
@@ -162,16 +166,16 @@ public class ChatController {
         delivered(uid, id, body);
     }
 
-    /** A device has received everything up to seq. The others are told in chats with a connected Minecraft server. */
+    /** A device has received everything up to seq. The others are told, unless this player is invisible or hides their status. */
     @PostMapping("/conversations/{id}/delivered")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delivered(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id, @RequestBody Map<String, Object> body) {
         long seq = num(body, "seq");
         chat.role(id, uid);
-        if (!log.watched(id)) return;
         long upTo = chat.markDelivered(uid, id, seq);
         if (upTo == 0) return;
-        log.delivered(id, uid, upTo);
+        if (log.watched(id)) log.delivered(id, uid, upTo);
+        if (!chat.receipts(uid)) return;
         presence.sendAll(chat.members(id).stream().filter(m -> m != uid).toList(), "receipt.delivered", Map.of("conversationId", id, "userId", uid, "seq", upTo));
     }
 }

@@ -50,6 +50,7 @@ public class MinecraftController {
     private record Challenge(String serverId, long expires) {}
     private record Sighting(Set<String> uuids, long at) {}
 
+    private final org.springframework.transaction.support.TransactionTemplate transaction;
     private final JdbcClient db;
     private final UserService users;
     private final Presence presence;
@@ -61,7 +62,8 @@ public class MinecraftController {
     private final Map<Long, Challenge> challenges = new ConcurrentHashMap<>();
     private final Map<Long, Sighting> sightings = new ConcurrentHashMap<>();
 
-    public MinecraftController(JdbcClient db, UserService users, Presence presence, RateLimiter limiter, Props props, JsonMapper json) {
+    public MinecraftController(JdbcClient db, UserService users, Presence presence, RateLimiter limiter, Props props, JsonMapper json, org.springframework.transaction.support.TransactionTemplate transaction) {
+        this.transaction = transaction;
         this.db = db;
         this.users = users;
         this.presence = presence;
@@ -76,12 +78,12 @@ public class MinecraftController {
         byte[] b = new byte[20];
         random.nextBytes(b);
         String serverId = HexFormat.of().formatHex(b);
+        challenges.values().removeIf(c -> c.expires() < System.currentTimeMillis());
         challenges.put(uid, new Challenge(serverId, System.currentTimeMillis() + CHALLENGE_MS));
         return Map.of("serverId", serverId);
     }
 
     @PostMapping("/link/verify")
-    @Transactional
     public Map<String, Object> verify(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestBody Map<String, Object> body) {
         limiter.check("mcverify:" + uid, 5, 60_000);
         Challenge c = challenges.remove(uid);
@@ -93,10 +95,12 @@ public class MinecraftController {
         if (profile == null) throw ApiException.forbidden("not_verified", "Mojang did not confirm this Minecraft account");
         String uuid = dashed(profile.path("id").asString(""));
         String confirmedName = profile.path("name").asString(name);
-        // The newest proof wins: a Minecraft account can only be linked to one CraftPhone account.
-        db.sql("UPDATE users SET mc_uuid = NULL, mc_name = NULL, mc_verified_at = NULL WHERE mc_uuid = ? AND id <> ?").params(uuid, uid).update();
-        try {
-            db.sql("UPDATE users SET mc_uuid = ?, mc_name = ?, mc_verified_at = ? WHERE id = ?").params(uuid, confirmedName, System.currentTimeMillis(), uid).update();
+        try { // only now: Mojang can take seconds to answer, and an open transaction would keep a database connection from the others
+            transaction.executeWithoutResult(t -> {
+                // The newest proof wins: a Minecraft account can only be linked to one CraftPhone account.
+                db.sql("UPDATE users SET mc_uuid = NULL, mc_name = NULL, mc_verified_at = NULL WHERE mc_uuid = ? AND id <> ?").params(uuid, uid).update();
+                db.sql("UPDATE users SET mc_uuid = ?, mc_name = ?, mc_verified_at = ? WHERE id = ?").params(uuid, confirmedName, System.currentTimeMillis(), uid).update();
+            });
         } catch (DuplicateKeyException e) {
             throw ApiException.conflict("link_conflict", "Try again");
         }
@@ -121,15 +125,16 @@ public class MinecraftController {
         Set<String> seen = new HashSet<>();
         for (Object o : list) if (o instanceof String s && UUID_RE.matcher(s).matches()) seen.add(dashed(s));
         long now = System.currentTimeMillis();
+        sightings.values().removeIf(s -> now - s.at() > SIGHTING_MS);
         sightings.put(uid, new Sighting(Set.copyOf(seen), now));
         Map<String, Object> me = users.row(uid);
         String myUuid = me.get("mc_verified_at") == null ? null : (String) me.get("mc_uuid");
         Map<String, Object> holding = new LinkedHashMap<>();
         if (myUuid == null) return Map.of("players", holding, "linked", false);
-        for (String uuid : seen) {
-            Map<String, Object> r = db.sql("SELECT id, show_held_phone, allow_encounters FROM users WHERE mc_uuid = ? AND mc_verified_at IS NOT NULL")
-                    .param(uuid).query().listOfRows().stream().findFirst().orElse(null);
-            if (r == null) continue;
+        if (seen.isEmpty()) return Map.of("players", holding, "linked", true);
+        for (Map<String, Object> r : db.sql("SELECT id, mc_uuid, show_held_phone, allow_encounters FROM users WHERE mc_uuid IN (:seen) AND mc_verified_at IS NOT NULL")
+                .param("seen", seen).query().listOfRows()) {
+            String uuid = (String) r.get("mc_uuid");
             long other = ((Number) r.get("id")).longValue();
             Sighting theirs = sightings.get(other);
             if (other == uid || theirs == null || now - theirs.at() > SIGHTING_MS || !theirs.uuids().contains(myUuid)) continue;

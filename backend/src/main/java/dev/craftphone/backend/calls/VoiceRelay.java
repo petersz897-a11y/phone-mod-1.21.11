@@ -1,14 +1,17 @@
 package dev.craftphone.backend.calls;
 
 import dev.craftphone.backend.auth.TokenService;
+import dev.craftphone.backend.realtime.Outbox;
+import dev.craftphone.backend.realtime.Presence;
 import dev.craftphone.backend.shared.SharedState;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.AbstractWebSocketHandler;
-import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -33,7 +36,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class VoiceRelay extends AbstractWebSocketHandler {
     static final int MAX_PAYLOAD = 1275 + 17 + 16; // largest legal Opus packet, SFrame header and tag
     static final int MAX_PACKETS_PER_SECOND = 100;
-    private static final String UID = "uid", CALL = "call", WINDOW = "win", COUNT = "cnt";
+    private static final long AUTH_MS = 10_000, SILENT_MS = 60_000;
+    private static final String UID = "uid", SID = "sid", CALL = "call";
     static final String AUDIO = "cp:audio";
 
     private final TokenService tokens;
@@ -51,6 +55,31 @@ public class VoiceRelay extends AbstractWebSocketHandler {
         this.shared = shared;
         shared.subscribe(CallService.VOICE_CONTROL, this::control);
         shared.subscribe(AUDIO, this::remote);
+        shared.subscribe(Presence.EVENTS, this::signedOut);
+    }
+
+    /** Connections that have not said yet which call they belong to. */
+    private final Map<String, WebSocketSession> strangers = new ConcurrentHashMap<>();
+
+    @Override
+    public void afterConnectionEstablished(WebSocketSession s) { Outbox.heard(s); strangers.put(s.getId(), s); }
+
+    @Override
+    protected void handlePongMessage(WebSocketSession s, PongMessage message) { Outbox.heard(s); }
+
+    /** Drops connections that never signed in and those whose player is gone without a word. */
+    @Scheduled(fixedDelay = 5_000)
+    void tidy() {
+        for (WebSocketSession s : strangers.values()) if (!s.isOpen()) strangers.remove(s.getId()); else if (Outbox.silentFor(s) > AUTH_MS) close(s, CloseStatus.POLICY_VIOLATION.withReason("auth timeout"));
+        for (Map<Long, WebSocketSession> room : rooms.values()) for (WebSocketSession s : room.values()) Outbox.alive(s, SILENT_MS);
+    }
+
+    /** A session was signed out: its call audio stops too, not only its events. */
+    private void signedOut(byte[] raw) {
+        if (raw.length < 2 || raw[0] != 'C' || raw[1] != ' ') return;
+        String frame = new String(raw, StandardCharsets.UTF_8);
+        for (Map<Long, WebSocketSession> room : rooms.values()) for (WebSocketSession s : room.values())
+            if (Presence.closes(frame, s.getAttributes().get(UID), s.getAttributes().get(SID))) close(s, CloseStatus.POLICY_VIOLATION.withReason("signed out"));
     }
 
     @Override
@@ -62,22 +91,31 @@ public class VoiceRelay extends AbstractWebSocketHandler {
         long callId = ev.path("callId").asLong(-1);
         if (session.isEmpty() || !calls.isJoined(callId, session.get().userId())) { close(s, CloseStatus.POLICY_VIOLATION.withReason("not in call")); return; }
         long uid = session.get().userId();
+        strangers.remove(s.getId());
+        s.getAttributes().put(SID, session.get().id());
         s.getAttributes().put(UID, uid);
         s.getAttributes().put(CALL, callId);
-        WebSocketSession wrapped = new ConcurrentWebSocketSessionDecorator(s, 1000, 64 * 1024, ConcurrentWebSocketSessionDecorator.OverflowStrategy.DROP);
-        WebSocketSession old = rooms.computeIfAbsent(callId, k -> new ConcurrentHashMap<>()).put(uid, wrapped);
+        WebSocketSession wrapped = new Outbox(s, 25, true);
+        WebSocketSession[] before = {null};
+        rooms.compute(callId, (k, room) -> { // in one step, or a room that is just being removed would take it along
+            Map<Long, WebSocketSession> r = room == null ? new ConcurrentHashMap<>() : room;
+            before[0] = r.put(uid, wrapped);
+            return r;
+        });
+        WebSocketSession old = before[0];
         if (old != null) close(old, CloseStatus.NORMAL.withReason("replaced"));
         try { wrapped.sendMessage(new TextMessage("{\"type\":\"ready\"}")); } catch (Exception ignored) {}
     }
 
     @Override
     protected void handleBinaryMessage(WebSocketSession s, BinaryMessage message) {
+        Outbox.heard(s);
         Object uidAttr = s.getAttributes().get(UID);
         if (uidAttr == null) { close(s, CloseStatus.POLICY_VIOLATION); return; }
         long uid = (Long) uidAttr, callId = (Long) s.getAttributes().get(CALL);
         ByteBuffer in = message.getPayload();
         int len = in.remaining();
-        if (len < 3 || len > 2 + MAX_PAYLOAD || !allow(s)) return;
+        if (len < 3 || len > 2 + MAX_PAYLOAD || !Outbox.allow(s, MAX_PACKETS_PER_SECOND, 1000)) return;
         if (!calls.canSpeak(callId, uid)) return;
         ByteBuffer out = ByteBuffer.allocate(8 + len);
         out.putLong(uid).put(in.duplicate()).flip();
@@ -116,25 +154,15 @@ public class VoiceRelay extends AbstractWebSocketHandler {
         } catch (NumberFormatException ignored) { }
     }
 
-    /** Simple per-connection packet rate limit (one-second windows). */
-    private static boolean allow(WebSocketSession s) {
-        long now = System.currentTimeMillis() / 1000;
-        Map<String, Object> a = s.getAttributes();
-        if (!Long.valueOf(now).equals(a.get(WINDOW))) { a.put(WINDOW, now); a.put(COUNT, 0); }
-        int c = (Integer) a.get(COUNT) + 1;
-        a.put(COUNT, c);
-        return c <= MAX_PACKETS_PER_SECOND;
-    }
-
     @Override
     public void afterConnectionClosed(WebSocketSession s, CloseStatus status) {
+        strangers.remove(s.getId());
         Object uid = s.getAttributes().get(UID), call = s.getAttributes().get(CALL);
         if (uid == null) return;
-        Map<Long, WebSocketSession> room = rooms.get((Long) call);
-        if (room != null) {
+        rooms.computeIfPresent((Long) call, (c, room) -> {
             room.computeIfPresent((Long) uid, (k, v) -> v.getId().equals(s.getId()) ? null : v);
-            if (room.isEmpty()) rooms.remove((Long) call, room);
-        }
+            return room.isEmpty() ? null : room;
+        });
     }
 
     void disconnect(long callId, long uid) {

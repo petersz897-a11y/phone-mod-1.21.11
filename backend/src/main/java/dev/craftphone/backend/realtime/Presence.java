@@ -6,6 +6,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.json.JsonMapper;
@@ -35,7 +37,8 @@ import java.util.stream.Collectors;
 @Component
 public class Presence {
     private static final Logger LOG = LoggerFactory.getLogger(Presence.class);
-    private static final String EVENTS = "cp:events", ONLINE = "cp:online";
+    public static final String EVENTS = "cp:events";
+    private static final String ONLINE = "cp:online";
     private static final long ACTIVITY_TTL_MS = TimeUnit.DAYS.toMillis(1);
 
     private final Map<Long, Set<WebSocketSession>> sessions = new ConcurrentHashMap<>(); // this replica's sockets
@@ -86,7 +89,11 @@ public class Presence {
 
     /** Returns true if this is the user's first live connection anywhere. */
     boolean add(long userId, WebSocketSession s) {
-        sessions.computeIfAbsent(userId, k -> ConcurrentHashMap.newKeySet()).add(s);
+        sessions.compute(userId, (k, set) -> { // in one step, or a set that is just being removed would take it along
+            Set<WebSocketSession> all = set == null ? ConcurrentHashMap.newKeySet() : set;
+            all.add(s);
+            return all;
+        });
         int live = shared.leaseAdd(userKey(userId), leaseId(s), leaseMs);
         shared.leaseAdd(ONLINE, String.valueOf(userId), leaseMs);
         if (live == 1) shared.delete(activityKey(userId)); // a fresh start: never show a previous session's activity
@@ -95,9 +102,9 @@ public class Presence {
 
     /** Returns true if the user has no live connections left anywhere. */
     boolean remove(long userId, WebSocketSession s) {
-        Set<WebSocketSession> set = sessions.get(userId);
-        if (set == null || !set.remove(s)) return false;
-        if (set.isEmpty()) sessions.remove(userId, set);
+        boolean[] had = {false};
+        sessions.computeIfPresent(userId, (k, set) -> { had[0] = set.remove(s); return set.isEmpty() ? null : set; });
+        if (!had[0]) return false;
         if (shared.leaseRemove(userKey(userId), leaseId(s)) > 0) return false;
         shared.leaseRemove(ONLINE, String.valueOf(userId));
         shared.delete(activityKey(userId));
@@ -123,7 +130,28 @@ public class Presence {
     /** Closes the user's sockets on every replica. */
     public void closeAll(long userId) { publish("C " + userId); }
 
+    /** Cuts the live connections (events and call audio) of one signed-out session, or of all but one. */
+    public void closeSession(long userId, long sid) { publish("C " + userId + " only " + sid); }
+    public void closeOthers(long userId, long sid) { publish("C " + userId + " but " + sid); }
+
+    /** Whether a "C" frame of the event channel means this connection. */
+    public static boolean closes(String frame, Object uid, Object sid) {
+        String[] p = frame.strip().split(" ");
+        if (!p[0].equals("C") || !p[1].equals(String.valueOf(uid))) return false;
+        return p.length < 4 || p[3].equals(String.valueOf(sid)) == p[2].equals("only");
+    }
+
+    public int connections(long userId) { Set<WebSocketSession> s = sessions.get(userId); return s == null ? 0 : s.size(); }
+
+    /** Within a transaction the events wait for its end: a phone that is told earlier would still read the old state. */
     private void publish(String frame) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() { publishNow(frame); }
+        });
+        else publishNow(frame);
+    }
+
+    private void publishNow(String frame) {
         try {
             shared.publish(EVENTS, frame.getBytes(StandardCharsets.UTF_8));
         } catch (RuntimeException e) {
@@ -135,8 +163,9 @@ public class Presence {
     private void deliver(byte[] raw) {
         String frame = new String(raw, StandardCharsets.UTF_8);
         if (frame.startsWith("C ")) {
-            Set<WebSocketSession> set = sessions.get(Long.parseLong(frame.substring(2).strip()));
-            if (set != null) for (WebSocketSession s : List.copyOf(set)) try { s.close(); } catch (Exception ignored) { }
+            Set<WebSocketSession> set = sessions.get(Long.parseLong(frame.strip().split(" ")[1]));
+            if (set != null) for (WebSocketSession s : List.copyOf(set)) if (closes(frame, s.getAttributes().get(RealtimeHandler.UID), s.getAttributes().get(RealtimeHandler.SID)))
+                try { s.close(); } catch (Exception ignored) { }
             return;
         }
         int nl = frame.indexOf('\n');
@@ -162,7 +191,7 @@ public class Presence {
             for (Map.Entry<Long, Set<WebSocketSession>> e : sessions.entrySet()) {
                 boolean any = false;
                 for (WebSocketSession s : e.getValue()) {
-                    if (!s.isOpen()) continue;
+                    if (!s.isOpen() || !Outbox.alive(s, 2 * leaseMs)) continue; // gone without a word: no longer online
                     shared.leaseAdd(userKey(e.getKey()), leaseId(s), leaseMs);
                     any = true;
                 }

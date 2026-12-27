@@ -5,9 +5,11 @@ plugins {
 }
 
 group = 'dev.craftphone'
-version = '0.7.0'
+version = '1.0.0'
 
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+
+sourceSets.main.java.srcDir '../shared-contracts/games' // the rules of the games, the same file the mod is built with
 
 repositories { mavenCentral() }
 
@@ -35,6 +37,9 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-tasks.named('test') { useJUnitPlatform() }
+tasks.named('test') {
+    useJUnitPlatform()
+    maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(4)) // each class has its own ports and database
+}
 
 bootJar { archiveFileName = 'craftphone-backend.jar' }

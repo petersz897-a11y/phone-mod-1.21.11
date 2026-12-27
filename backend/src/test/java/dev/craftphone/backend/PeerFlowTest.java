@@ -121,12 +121,14 @@ class PeerFlowTest {
         return fail("not in the list");
     }
 
-    @Test void phoneChatsHaveNoReceipts() throws Exception {
+    @Test void phoneChatsHaveReceiptsUnlessTheReaderIsHidden() throws Exception {
         JsonNode a = phone("ann"), b = phone("ben");
         long conv = connect(a, b);
         send(conv, a, "hi");
         assertEquals(204, call("POST", "/conversations/" + conv + "/delivered", token(b), "{\"seq\":1}").status());
-        assertEquals(-1, delivered(conv, a, b), "it would show when someone invisible is there");
+        assertEquals(1, delivered(conv, a, b));
+        db.sql("UPDATE users SET show_status = 'nobody' WHERE id = ?").param(id(b)).update();
+        assertEquals(-1, delivered(conv, a, b), "it would show when someone hidden is there");
     }
 
     @Test void serversTakeNoCallsAndJoinNoGroups() throws Exception {

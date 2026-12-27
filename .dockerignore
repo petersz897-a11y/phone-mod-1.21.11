@@ -1,0 +1,6 @@
+*
+!backend
+!shared-contracts/games
+backend/build
+backend/.gradle
+backend/data

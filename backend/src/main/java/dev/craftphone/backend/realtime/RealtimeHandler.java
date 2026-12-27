@@ -5,9 +5,9 @@ import dev.craftphone.backend.users.UserService;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
-import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,7 +27,8 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class RealtimeHandler extends TextWebSocketHandler {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(RealtimeHandler.class);
-    private static final String UID = "uid";
+    static final String UID = "uid", SID = "sid";
+    private static final int MAX_CONNECTIONS = 20, FRAMES_PER_TEN_SECONDS = 100;
     private final TokenService tokens;
     private final Presence presence;
     private final UserService users;
@@ -55,7 +56,7 @@ public class RealtimeHandler extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionEstablished(WebSocketSession raw) {
-        WebSocketSession s = new ConcurrentWebSocketSessionDecorator(raw, 5_000, 256 * 1024);
+        WebSocketSession s = new Outbox(raw, 1000, false);
         wrapped.put(raw.getId(), s);
         timer.schedule(() -> {
             if (raw.isOpen() && raw.getAttributes().get(UID) == null) close(raw, CloseStatus.POLICY_VIOLATION.withReason("auth timeout"));
@@ -63,7 +64,11 @@ public class RealtimeHandler extends TextWebSocketHandler {
     }
 
     @Override
+    protected void handlePongMessage(WebSocketSession raw, PongMessage message) { Outbox.heard(raw); }
+
+    @Override
     protected void handleTextMessage(WebSocketSession raw, TextMessage message) {
+        Outbox.heard(raw);
         if (message.getPayloadLength() > 4096) { close(raw, CloseStatus.TOO_BIG_TO_PROCESS); return; }
         JsonNode ev;
         try { ev = json.readTree(message.getPayload()); } catch (Exception e) { close(raw, CloseStatus.BAD_DATA); return; }
@@ -74,6 +79,8 @@ public class RealtimeHandler extends TextWebSocketHandler {
             var session = tokens.resolveAccess(ev.path("token").asString(""));
             if (session.isEmpty()) { close(raw, CloseStatus.POLICY_VIOLATION.withReason("bad token")); return; }
             long uid = session.get().userId();
+            if (presence.connections(uid) >= MAX_CONNECTIONS) { close(raw, CloseStatus.POLICY_VIOLATION.withReason("too many connections")); return; }
+            raw.getAttributes().put(SID, session.get().id());
             raw.getAttributes().put(UID, uid);
             WebSocketSession s = wrapped.get(raw.getId());
             boolean first = presence.add(uid, s);
@@ -81,6 +88,7 @@ public class RealtimeHandler extends TextWebSocketHandler {
             if (first) broadcastPresence(uid, true);
             return;
         }
+        if (!Outbox.allow(raw, FRAMES_PER_TEN_SECONDS, 10_000)) return;
         long uid = (Long) uidAttr;
         switch (type) {
             case "typing" -> {

@@ -38,7 +38,7 @@ class UpgradeTest {
         for (String t : List.of("users", "conversations", "messages")) before.put(t, db.sql("SELECT * FROM " + t + " ORDER BY id").query().listOfRows());
         assertEquals(5, before.get("messages").size());
 
-        assertEquals(2, Flyway.configure().dataSource(source).load().migrate().migrationsExecuted);
+        assertEquals(3, Flyway.configure().dataSource(source).load().migrate().migrationsExecuted);
 
         before.forEach((t, rows) -> {
             List<Map<String, Object>> after = db.sql("SELECT * FROM " + t + " ORDER BY id").query().listOfRows();

@@ -19,7 +19,8 @@ All events: `{"type": "...", "data": {...}}`.
 | `ready` | `{userId}` | auth accepted |
 | `message.new` | Message | a message was stored in a conversation you belong to (also sent to the sender's other devices) |
 | `message.updated` | Message | edited or deleted for everyone (`deleted: true`, `body: ""`) |
-| `receipt.delivered` | `{conversationId, userId, seq}` | in chats with a Minecraft server only: a member's device has everything up to `seq` |
+| `receipt.delivered` | `{conversationId, userId, seq}` | a member's device has everything up to `seq`; not sent for members who are invisible or hide their status |
+| `game.invited`, `game.updated` | a game as in `GET /games/{id}` | to both players: an invitation, an answer, a move, the end |
 | `conversation.new` | Conversation | you were added to a group |
 | `typing` | `{conversationId, userId}` | a member is typing (expires client-side after ~4 s) |
 | `friend.request` | `{id, from: User}` | someone sent you a request |

@@ -19,7 +19,7 @@ import java.util.Optional;
 /**
  * Opaque bearer tokens. Only SHA-256 hashes are stored, so a database leak does not leak usable tokens.
  * Refresh tokens rotate on every use; presenting an already-rotated refresh token revokes that session
- * (it means the token was copied).
+ * (it means the token was copied), unless it was rotated a moment ago: then the answer got lost on a bad connection.
  */
 @Service
 public class TokenService {
@@ -27,6 +27,7 @@ public class TokenService {
     public record Session(long id, long userId) {}
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    static final long LOST_ANSWER_MS = 120_000;
     private final JdbcClient db;
     private final Props props;
 
@@ -77,8 +78,8 @@ public class TokenService {
         if (refreshToken == null || refreshToken.isBlank()) throw ApiException.unauthorized("Session expired");
         String h = hash(refreshToken);
         long now = System.currentTimeMillis();
-        Optional<Map<String, Object>> row = db.sql("SELECT id, user_id, refresh_expires, revoked FROM sessions WHERE refresh_hash = ?")
-                .param(h).query().listOfRows().stream().findFirst();
+        Optional<Map<String, Object>> row = db.sql("SELECT id, user_id, refresh_expires, revoked FROM sessions WHERE refresh_hash = ? OR previous_refresh_hash = ? AND revoked = FALSE AND last_used > ?")
+                .params(h, h, now - LOST_ANSWER_MS).query().listOfRows().stream().findFirst();
         if (row.isEmpty()) {
             // Reuse of a rotated token: kill the session it belonged to.
             int n = db.sql("UPDATE sessions SET revoked = TRUE WHERE previous_refresh_hash = ?").param(h).update();
@@ -89,10 +90,10 @@ public class TokenService {
         if (Boolean.TRUE.equals(s.get("revoked")) || ((Number) s.get("refresh_expires")).longValue() < now) throw ApiException.unauthorized("Session expired");
         long id = ((Number) s.get("id")).longValue();
         String access = newToken(), refresh = newToken();
-        int updated = db.sql("UPDATE sessions SET access_hash = ?, access_expires = ?, previous_refresh_hash = refresh_hash, refresh_hash = ?, "
-                        + "refresh_expires = ?, last_used = ? WHERE id = ? AND refresh_hash = ?")
-                .params(hash(access), now + accessMs(), hash(refresh), now + refreshMs(), now, id, h).update();
-        if (updated != 1) throw ApiException.unauthorized("Session expired"); // lost a concurrent rotation race
+        int updated = db.sql("UPDATE sessions SET access_hash = ?, access_expires = ?, previous_refresh_hash = ?, refresh_hash = ?, "
+                        + "refresh_expires = ?, last_used = ? WHERE id = ? AND revoked = FALSE")
+                .params(hash(access), now + accessMs(), h, hash(refresh), now + refreshMs(), now, id).update();
+        if (updated != 1) throw ApiException.unauthorized("Session expired"); // revoked meanwhile
         return new Tokens(access, refresh, accessMs() / 1000, id);
     }
 

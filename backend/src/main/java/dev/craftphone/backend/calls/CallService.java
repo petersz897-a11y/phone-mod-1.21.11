@@ -187,10 +187,11 @@ public class CallService {
             shared.compareAndSet(convKey, cur.get(), null, 0); // points at a finished call
         }
         if (!locked) throw ApiException.unavailable("Could not start the call, try again");
+        long id = 0;
         try {
             long now = System.currentTimeMillis();
             db.sql("INSERT INTO calls (conversation_id, started_by, status, created_at) VALUES (?, ?, 'ringing', ?)").params(conversationId, uid, now).update();
-            long id = db.sql("SELECT MAX(id) FROM calls WHERE conversation_id = ?").param(conversationId).query(Long.class).single();
+            id = db.sql("SELECT MAX(id) FROM calls WHERE conversation_id = ?").param(conversationId).query(Long.class).single();
             CallState c = new CallState(id, conversationId, uid, direct, video, limit, now, now + TimeUnit.SECONDS.toMillis(props.callRingSeconds()), 0, false,
                     List.copyOf(members), List.of(uid), List.of(), Map.of(), randomKey());
             shared.put(callKey(id), json.writeValueAsString(c), stateTtlMs);
@@ -203,6 +204,7 @@ public class CallService {
             return out;
         } catch (RuntimeException e) {
             shared.compareAndSet(convKey, PENDING, null, 0);
+            if (id != 0) end(id, "failed"); // or it would go on ringing without a caller
             throw e;
         }
     }
@@ -214,9 +216,13 @@ public class CallService {
     /** Joins, or rejoins after a reconnect: joining a call you are already in returns it unchanged (no duplicate participant). */
     public Map<String, Object> join(long uid, long callId) {
         long now = System.currentTimeMillis();
-        Change ch = mutate(callId, s -> {
+        Change ch = mutate(callId, now0 -> {
+            CallState s = now0;
             if (s.ended()) throw ApiException.conflict("call_ended", "The call has ended");
-            if (!s.invited().contains(uid)) throw ApiException.notFound("Call");
+            if (!s.invited().contains(uid)) { // declined before, or new in the group: may still join while it runs
+                if (s.direct() || !chat.members(s.conversationId()).contains(uid)) throw ApiException.notFound("Call");
+                s = s.with(plus(s.invited(), uid), s.joined(), s.muted(), s.away(), s.answeredAt(), false);
+            }
             if (s.joined().contains(uid)) return s.away().containsKey(uid) ? s.with(s.invited(), s.joined(), s.muted(), minus(s.away(), uid), s.answeredAt(), false) : s;
             if (s.joined().size() >= s.limit()) throw ApiException.conflict("call_full", "The call is full");
             List<Long> joined = plus(s.joined(), uid);

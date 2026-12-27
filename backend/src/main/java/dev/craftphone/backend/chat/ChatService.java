@@ -48,8 +48,7 @@ public class ChatService {
             u.put("role", role(conv, m));
             members.add(u);
         }
-        // Receipts would show when somebody invisible is there, so they exist only where a server has to report back to a player.
-        if (members.stream().anyMatch(u -> u.containsKey("bridge"))) for (Map<String, Object> u : members) u.put("deliveredSeq", deliveredSeq(conv, (Long) u.get("id")));
+        for (Map<String, Object> u : members) if (receipts((Long) u.get("id"))) u.put("deliveredSeq", deliveredSeq(conv, (Long) u.get("id")));
         out.put("members", members);
         long lastSeq = ((Number) c.get("last_seq")).longValue();
         out.put("lastMessage", lastSeq == 0 ? null : messageBySeq(conv, lastSeq).orElse(null));
@@ -62,7 +61,8 @@ public class ChatService {
 
     public List<Map<String, Object>> list(long uid) {
         List<Long> ids = db.sql("SELECT c.id FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id "
-                + "WHERE m.user_id = ? ORDER BY c.last_seq DESC, c.id DESC LIMIT 100").param(uid).query(Long.class).list();
+                + "LEFT JOIN messages l ON l.conversation_id = c.id AND l.seq = c.last_seq "
+                + "WHERE m.user_id = ? ORDER BY COALESCE(l.created_at, c.created_at) DESC, c.id DESC LIMIT 100").param(uid).query(Long.class).list();
         List<Map<String, Object>> out = new ArrayList<>();
         for (Long id : ids) out.add(conversation(id, uid));
         out.sort((a, b) -> Long.compare(lastTime(b), lastTime(a)));
@@ -192,7 +192,13 @@ public class ChatService {
 
     public void markRead(long uid, long conv, long seq) {
         role(conv, uid);
-        db.sql("UPDATE conversation_members SET last_read_seq = ? WHERE conversation_id = ? AND user_id = ? AND last_read_seq < ?").params(seq, conv, uid, seq).update();
+        long upTo = Math.min(seq, db.sql("SELECT last_seq FROM conversations WHERE id = ?").param(conv).query(Long.class).single()); // or later messages would never be new
+        db.sql("UPDATE conversation_members SET last_read_seq = ? WHERE conversation_id = ? AND user_id = ? AND last_read_seq < ?").params(upTo, conv, uid, upTo).update();
+    }
+
+    /** A receipt shows that somebody's phone is on, so there are none from people who are invisible or hide their status. */
+    public boolean receipts(long uid) {
+        return db.sql("SELECT COUNT(*) FROM users WHERE id = ? AND (bridge = TRUE OR status <> 'invisible' AND show_status <> 'nobody')").param(uid).query(Long.class).single() > 0;
     }
 
     private long deliveredSeq(long conv, long uid) {

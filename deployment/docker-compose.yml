@@ -5,7 +5,9 @@
 # Put a TLS-terminating reverse proxy (Caddy, nginx, Traefik) in front for anything beyond localhost; with replicas,
 # let it spread /api, /ws and /voice across them (no sticky sessions needed: state and events go through Redis).
 x-backend: &backend
-  build: ../backend
+  build:
+    context: ..
+    dockerfile: backend/Dockerfile
   restart: unless-stopped
   depends_on:
     db:

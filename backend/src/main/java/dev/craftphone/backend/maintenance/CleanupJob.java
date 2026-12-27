@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
  * Periodic, idempotent tidy-up: running it twice changes nothing the second time. With several replicas only one runs
  * it per interval (a lock in the shared state). Covers what the request paths can leave behind: conversations nobody
  * is in, groups without an owner, memberships pointing at missing rows (only possible if foreign keys were bypassed),
- * friend requests older than 90 days, key changes every device has, and call history rows still marked ringing/active for calls no replica has.
+ * friend requests older than 90 days, sessions that ended over a week ago, audit entries older than 90 days, key changes every device has, and call history rows still marked ringing/active for calls no replica has.
  */
 @Component
 public class CleanupJob {
@@ -29,8 +29,10 @@ public class CleanupJob {
 
     static final long KEY_CHANGE_MIN_AGE_MS = TimeUnit.DAYS.toMillis(90);
 
-    public record Result(int orphanedMemberships, int ownersPromoted, int emptyConversations, int friendRequests, int staleCalls, int keyChanges) {
-        int total() { return orphanedMemberships + ownersPromoted + emptyConversations + friendRequests + staleCalls + keyChanges; }
+    static final long ENDED_SESSION_MS = TimeUnit.DAYS.toMillis(7), AUDIT_MAX_AGE_MS = TimeUnit.DAYS.toMillis(90);
+
+    public record Result(int orphanedMemberships, int ownersPromoted, int emptyConversations, int friendRequests, int staleCalls, int keyChanges, int sessions, int auditEntries) {
+        int total() { return orphanedMemberships + ownersPromoted + emptyConversations + friendRequests + staleCalls + keyChanges + sessions + auditEntries; }
     }
 
     private final JdbcClient db;
@@ -70,6 +72,9 @@ public class CleanupJob {
         for (Long id : db.sql("SELECT id FROM calls WHERE status <> 'ended' AND created_at < ?").param(now - CALL_MIN_AGE_MS).query(Long.class).list()) {
             if (calls.closeIfAbandoned(id)) stale++;
         }
-        return new Result(orphans, ownerless.size(), empty, requests, stale, e2ee.trimKeyChanges(now - KEY_CHANGE_MIN_AGE_MS));
+        // A session with an encryption device stays: that phone may come back, and nobody else may take its device id.
+        int sessions = db.sql("DELETE FROM sessions WHERE (refresh_expires < ? OR revoked = TRUE AND last_used < ?) AND id NOT IN (SELECT session_id FROM e2ee_devices)").params(now - ENDED_SESSION_MS, now - ENDED_SESSION_MS).update();
+        int audit = db.sql("DELETE FROM audit_log WHERE created_at < ?").param(now - AUDIT_MAX_AGE_MS).update();
+        return new Result(orphans, ownerless.size(), empty, requests, stale, e2ee.trimKeyChanges(now - KEY_CHANGE_MIN_AGE_MS), sessions, audit);
     }
 }

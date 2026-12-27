@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @ActiveProfiles("test")
 class TwoUserFlowTest {
     @LocalServerPort protected int port;
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.jdbc.core.simple.JdbcClient db;
     protected final HttpClient http = HttpClient.newHttpClient();
     final JsonMapper json = JsonMapper.builder().build();
 
@@ -150,6 +151,7 @@ class TwoUserFlowTest {
         String refresh = a.path("refreshToken").asString();
         Res rotated = call("POST", "/api/v1/auth/refresh", null, "{\"refreshToken\":\"" + refresh + "\"}");
         assertEquals(200, rotated.status());
+        db.sql("UPDATE sessions SET last_used = last_used - 200000 WHERE user_id = ?").param(aliceId).update(); // later than a lost answer would explain
         assertEquals(401, call("POST", "/api/v1/auth/refresh", null, "{\"refreshToken\":\"" + refresh + "\"}").status(), "old refresh token rejected");
         assertEquals(401, call("POST", "/api/v1/auth/refresh", null, "{\"refreshToken\":\"" + rotated.body().path("refreshToken").asString() + "\"}").status(),
                 "reuse of a rotated token revoked the whole session");

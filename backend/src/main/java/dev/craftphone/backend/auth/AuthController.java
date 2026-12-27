@@ -35,8 +35,8 @@ public class AuthController {
                                   @Size(max = 32) String displayName,
                                   @NotBlank @Size(min = 8, max = 64, message = "must be 8-64 characters") String password,
                                   @Size(max = 100) String inviteCode) {}
-    public record LoginRequest(@NotBlank String username, @NotBlank String password) {}
-    public record RefreshRequest(@NotBlank String refreshToken) {}
+    public record LoginRequest(@NotBlank @Size(max = 64) String username, @NotBlank @Size(max = 200) String password) {}
+    public record RefreshRequest(@NotBlank @Size(max = 200) String refreshToken) {}
 
     private static final Logger LOG = LoggerFactory.getLogger(AuthController.class);
     static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder(11);
@@ -61,6 +61,12 @@ public class AuthController {
         this.db = db; this.tokens = tokens; this.users = users; this.gifts = gifts; this.limiter = limiter; this.presence = presence; this.props = props;
     }
 
+    /** bcrypt uses 72 bytes and refuses more; letters outside English take two to four each. */
+    private static String fits(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) throw ApiException.badRequest("invalid_request", "That password is too long. Use fewer special letters");
+        return password;
+    }
+
     /** The others take the signed-out devices out of their encrypted chats now, not only with the next message. */
     private void signedOut(long uid) { for (long[] t : e2ee.toldAboutSignOut(uid)) presence.send(t[1], "e2ee.changed", Map.of("conversationId", t[0])); }
 
@@ -83,7 +89,7 @@ public class AuthController {
         long now = System.currentTimeMillis();
         try {
             db.sql("INSERT INTO users (username, username_lower, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)")
-                    .params(r.username(), r.username().toLowerCase(), display, ENCODER.encode(r.password()), now).update();
+                    .params(r.username(), r.username().toLowerCase(), display, ENCODER.encode(fits(r.password())), now).update();
         } catch (DuplicateKeyException e) {
             throw ApiException.conflict("username_taken", "That username is taken");
         }
@@ -132,6 +138,7 @@ public class AuthController {
     public void logout(@RequestAttribute(AuthInterceptor.SID) long sid, @RequestAttribute(AuthInterceptor.UID) long uid) {
         tokens.revoke(sid);
         tokens.audit(uid, "logout");
+        presence.closeSession(uid, sid);
         signedOut(uid);
     }
 
@@ -144,12 +151,14 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revoke(@RequestAttribute(AuthInterceptor.UID) long uid, @PathVariable long id) {
         if (!tokens.revokeOwn(uid, id)) throw ApiException.notFound("Session");
+        presence.closeSession(uid, id);
         signedOut(uid);
     }
 
     @PostMapping("/sessions/revoke-others")
     public Map<String, Object> revokeOthers(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid) {
         int revoked = tokens.revokeOthers(uid, sid);
+        presence.closeOthers(uid, sid);
         signedOut(uid);
         return Map.of("revoked", revoked);
     }
@@ -159,11 +168,13 @@ public class AuthController {
     public void changePassword(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestAttribute(AuthInterceptor.SID) long sid,
                                @RequestBody Map<String, String> body) {
         String current = body.getOrDefault("currentPassword", ""), next = body.getOrDefault("newPassword", "");
+        limiter.check("password:" + uid, 5, 60_000);
         if (next.length() < 8 || next.length() > 64) throw ApiException.badRequest("invalid_request", "New password must be 8-64 characters");
         String hash = db.sql("SELECT password_hash FROM users WHERE id = ?").param(uid).query(String.class).single();
         if (!ENCODER.matches(current, hash)) throw ApiException.forbidden("wrong_password", "Current password is wrong");
-        db.sql("UPDATE users SET password_hash = ? WHERE id = ?").params(ENCODER.encode(next), uid).update();
+        db.sql("UPDATE users SET password_hash = ? WHERE id = ?").params(ENCODER.encode(fits(next)), uid).update();
         tokens.revokeOthers(uid, sid);
+        presence.closeOthers(uid, sid);
         tokens.audit(uid, "password_changed");
         signedOut(uid);
     }
@@ -173,6 +184,7 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
     public void deleteAccount(@RequestAttribute(AuthInterceptor.UID) long uid, @RequestBody Map<String, String> body) {
+        limiter.check("password:" + uid, 5, 60_000);
         String hash = db.sql("SELECT password_hash FROM users WHERE id = ?").param(uid).query(String.class).single();
         if (!ENCODER.matches(body.getOrDefault("password", ""), hash)) throw ApiException.forbidden("wrong_password", "Password is wrong");
         calls.removeUser(uid); // leave or decline live calls while the user still exists

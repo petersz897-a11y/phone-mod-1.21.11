@@ -140,7 +140,10 @@ public final class InMemorySharedState implements SharedState {
         return n;
     }
 
+    private long purgedAt;
+
     private void purgeIfLarge(long now) {
-        if (kv.size() > PURGE_ABOVE) kv.entrySet().removeIf(e -> !e.getValue().live(now));
+        if (kv.size() > PURGE_ABOVE && now - purgedAt > 1000) purgedAt = now; else return; // not on every request, it walks through all
+        kv.entrySet().removeIf(e -> !e.getValue().live(now));
     }
 }
