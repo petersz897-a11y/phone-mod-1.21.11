@@ -39,7 +39,7 @@ public final class LocalServer {
     /** Completes with whether a server answers at this address now. Never blocks. */
     static synchronized CompletableFuture<Boolean> start(String address) {
         if (starting()) return start;
-        if (!installed()) return CompletableFuture.completedFuture(false);
+        if (!installed() || URI.create(address).getPort() < 0) return CompletableFuture.completedFuture(false);
         int port = URI.create(address).getPort();
         return start = CompletableFuture.supplyAsync(() -> run(port), task -> {
             Thread t = new Thread(task, "CraftPhone-Server");

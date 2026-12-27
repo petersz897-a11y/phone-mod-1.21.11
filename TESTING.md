@@ -1,5 +1,20 @@
 # Testing
 
+## 0.7.4 (2026-12-27): icons, 12-hour clock, the server that starts by itself
+
+Run on Minecraft 1.21.11. The versions 1.21.10, 1.21.8, 1.21.5, 1.21.4, 1.21.1, 1.20.6, 1.20.4, 1.20.1, 1.20, 1.19.4 and 1.19 were compiled only.
+
+| Suite | Command (in `client-mod`) | Result |
+|---|---|---|
+| The packaged mod jar | `.\gradlew.bat prodClientGameTest "-PserverDir=<folder with craftphone-backend.jar>"` | 322 checks passed, then the 4K recording failed, see below |
+| Against a real server program | `./e2ee-test.sh <empty folder> -PgametestOnly=live` | 201 passed, 0 failed; the real camera had no picture |
+| Icons, clock, own server only | `.\gradlew.bat runClientGameTest -PgametestOnly=look` | passed: a new account is online after 5 s with nothing started by hand, and the server closes with the game |
+| Mod unit tests | `.\gradlew.bat test` | 0 failed |
+| Server tests | `.\gradlew.bat test` in `backend` | 58 run, 0 failed |
+
+The recording checks did not pass on 0.7.4. Another game and Medal were using the same graphics card, and "recording finished" timed out. The
+released 0.7.3 failed the same way in 2 of 4 runs under the same load, and the recorder's code is the same in both. To be repeated on a free PC.
+
 ## 0.7.3 (2026-12-27): one file per Minecraft version
 
 Every release file, 1.21.11 down to 1.19 (24 versions), passed the first three tests on its own Minecraft version and is the very file that was tested.
