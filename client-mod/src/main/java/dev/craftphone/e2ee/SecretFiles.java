@@ -129,6 +129,15 @@ final class SecretFiles implements AutoCloseable {
         catch (IOException e) { throw new E2eeException("An encrypted file could not be replaced", e); }
     }
 
+    /** Forgets the key, then deletes everything it opened. Without the key the files are unreadable even if one can't be deleted. */
+    void erase() {
+        try { store.delete(target); }
+        catch (Throwable e) { throw new E2eeException(store.name() + " could not remove the encryption key", e); }
+        java.util.Arrays.fill(key, (byte) 0);
+        key = null;
+        try (var files = Files.newDirectoryStream(dir, "*.{enc,tmp,enc.damaged-*}")) { for (Path p : files) Files.delete(p); }
+        catch (IOException | java.nio.file.DirectoryIteratorException e) { throw new E2eeException("Some encrypted files could not be deleted; their key is gone", e); }
+    }
 
     @Override public void close() {
         if (key != null) java.util.Arrays.fill(key, (byte) 0);

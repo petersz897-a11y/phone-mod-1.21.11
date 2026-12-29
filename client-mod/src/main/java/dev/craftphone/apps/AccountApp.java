@@ -19,6 +19,7 @@ public final class AccountApp extends PhoneApp {
     private final TextInput bio = new TextInput(160, false).placeholder("Bio");
     private final TextInput statusMsg = new TextInput(60, false).placeholder("Status message");
     private boolean registering, busy, editing;
+    private SecurityPage security; // open while not null
     private String message;
 
     private void submit() {
@@ -62,7 +63,8 @@ public final class AccountApp extends PhoneApp {
 
     @Override public void render(Ui ui, Rect a) {
         BackendClient b = os.backend();
-        if (!b.signedIn()) { renderSignIn(ui, a); return; }
+        if (!b.signedIn()) { security = null; renderSignIn(ui, a); return; }
+        if (security != null) { security.render(ui, a, this::back); return; }
         JsonObject me = b.me();
         Rect body = AppHeader.draw(ui, a, "Account", null, editing ? "Save" : "Edit", editing ? this::saveProfile : () -> {
             editing = true;
@@ -107,7 +109,8 @@ public final class AccountApp extends PhoneApp {
         int half = (w - 3) / 2;
         ui.button(new Rect(x, y, half, 15), "Discover", () -> os.open("discover"));
         ui.button(new Rect(x + half + 3, y, half, 15), "Friends", () -> os.open("friends")); y += 18;
-        ui.button(new Rect(x, y, w, 15), "Privacy & Minecraft link", () -> os.open("settings", "privacy")); y += 18;
+        ui.button(new Rect(x, y, half, 15), "Privacy", () -> os.open("settings", "privacy"));
+        ui.button(new Rect(x + half + 3, y, half, 15), "Security", () -> security = new SecurityPage()); y += 18;
         ui.button(new Rect(x, y, w, 15), "Server: " + os.settings().backendUrl, () -> os.open("settings", "account")); y += 18;
         ui.button(new Rect(x, y, w, 15), "Sign out", () -> { b.logout(); message = "Signed out."; });
         y += 20;
@@ -128,6 +131,18 @@ public final class AccountApp extends PhoneApp {
         ui.onClick(new Rect(x, y - 2, w, 11), () -> os.open("settings", "account"));
         y += 13;
         if (message != null) ui.wrapped(message, x, y, w, ui.theme.danger());
+    }
+
+    @Override public boolean back() {
+        if (security == null) return false;
+        security = null;
+        return true;
+    }
+
+    @Override public boolean mouseScrolled(double x, double y, double amount) {
+        if (security == null) return false;
+        security.scroll().scroll(amount);
+        return true;
     }
 
     static String str(JsonObject o, String k) { return o != null && o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : ""; }

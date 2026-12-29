@@ -101,6 +101,9 @@ public final class E2ee implements AutoCloseable {
         });
     }
 
+    /** Removes this account's keys and messages from this computer for good. Nothing else works afterwards. */
+    public CompletableFuture<Void> erase() { return run(() -> { files().erase(); return null; }); }
+
     /** Why encrypted chats and calls are off, or null. */
     public String problem() { return problem; }
     /** Something the user should know once (a new identity had to be made), or null. */

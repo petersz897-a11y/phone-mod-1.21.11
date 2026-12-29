@@ -251,6 +251,9 @@ public final class BackendClient {
     /** Fills in the readable text of encrypted messages before anything else sees them. */
     private CompletableFuture<JsonElement> reveal(JsonElement json) { E2ee e = e2ee; return e == null ? CompletableFuture.completedFuture(json) : e.reveal(json); }
 
+    /** Signs out and removes this account's keys, messages and unsent texts from this computer. */
+    public CompletableFuture<Void> eraseAndSignOut() { return encrypted(E2ee::erase).thenRun(this::logout); }
+
     public void logout() {
         os.calls().shutdown();
         if (accessToken != null) send("POST", "/api/v1/auth/logout", null, true);
@@ -292,6 +295,7 @@ public final class BackendClient {
     public CompletableFuture<JsonElement> get(String path) { return call("GET", path, null); }
     public CompletableFuture<JsonElement> post(String path, JsonObject body) { return call("POST", path, body); }
     public CompletableFuture<JsonElement> patch(String path, JsonObject body) { return call("PATCH", path, body); }
+    public CompletableFuture<JsonElement> delete(String path, JsonObject body) { return call("DELETE", path, body); }
     public CompletableFuture<JsonElement> delete(String path) { return call("DELETE", path, null); }
 
     /** Authenticated call, with encrypted messages in the answer made readable. Completes on the client thread. */

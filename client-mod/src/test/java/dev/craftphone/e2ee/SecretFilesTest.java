@@ -43,6 +43,19 @@ class SecretFilesTest {
         }
     }
 
+    @Test void erasingRemovesTheKeyAndEveryFile() throws Exception {
+        try (SecretFiles f = new SecretFiles(dir, store, "t")) {
+            f.write("state", SECRET);
+            f.write("chat-1", SECRET);
+            f.setAside("chat-1");
+            f.erase();
+            assertTrue(store.data.isEmpty());
+            assertThrows(E2eeException.class, () -> f.write("state", SECRET), "a late step must not bring anything back");
+        }
+        try (var all = Files.list(dir)) { assertEquals(java.util.List.of("lock"), all.map(p -> p.getFileName().toString()).toList()); }
+        try (SecretFiles f = new SecretFiles(dir, store, "t")) { assertNull(f.read("state"), "the next sign-in starts afresh"); }
+    }
+
     @Test void changedSwappedOrForeignFilesAreRefused() throws Exception {
         try (SecretFiles f = new SecretFiles(dir, store, "t")) {
             f.write("state", SECRET);

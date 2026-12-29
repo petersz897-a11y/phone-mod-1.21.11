@@ -68,13 +68,15 @@ public final class VideoCallView {
             lastVideoRect = area;
             label(ui, area.x() + 6, area.y() + 52, cm.state() == CallManager.State.OUTGOING ? "Calling " + title(call, me) + "..." : "Waiting for others...", 0xFFFFFFFF);
         } else if (pinned == null && others.size() >= 2) {
-            // Group grid: everyone the same size.
-            int n = others.size(), cols = 2, rows = (n + 1) / 2, gap = 2;
+            // Group grid with our own picture as the last tile, so that it covers nobody.
+            int n = others.size(), cols = 2, rows = n / 2 + 1, gap = 2;
             int tw = (area.w() - gap) / cols, th = (area.h() - 16 - gap * (rows - 1)) / rows;
             for (int i = 0; i < n; i++) {
                 Rect r = new Rect(area.x() + (i % cols) * (tw + gap), area.y() + 16 + (i / cols) * (th + gap), tw, th);
                 remoteTile(ui, r, others.get(i), v, stats, cm, shown);
             }
+            int left = area.x() + (n % cols) * (tw + gap);
+            drawSelf(ui, new Rect(left, area.y() + 16 + (n / cols) * (th + gap), area.right() - left, th), v, settings, shown, meMuted);
             lastVideoRect = new Rect(area.x(), area.y() + 16, area.w(), area.h() - 16);
         } else {
             Person main = others.stream().filter(p -> pinned != null && p.id() == pinned).findFirst().orElse(others.get(0));
@@ -88,7 +90,7 @@ public final class VideoCallView {
             }
         }
         // Self view (picture in picture).
-        if (!others.isEmpty()) {
+        if (others.size() == 1 || pinned != null) {
             int pw = Math.max(40, area.w() / (fullScreen ? 5 : 3)), ph = pw * 9 / 16;
             Rect pip = new Rect(area.right() - pw - 4, area.bottom() - ph - 4, pw, ph);
             Gfx.round(ui.ctx, pip.inset(-1), 3, 0xFF000000);
