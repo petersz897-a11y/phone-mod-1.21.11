@@ -152,7 +152,7 @@ if [ -n "$oracle" ]; then netfilter-persistent save; else ufw --force enable; fi
 # Caddy gets the certificate, and replaces the X-Forwarded-For header that a visitor sends: the login limits count by it.
 printf '%s {\n\treverse_proxy 127.0.0.1:8080\n}\n' "$domain" > /etc/caddy/Caddyfile
 systemctl enable -q caddy
-systemctl restart caddy
+systemctl restart caddy || { echo "THE HTTPS SERVER DID NOT START. Another program on ports 80 or 443?"; ss -Htanp '( sport = :80 or sport = :443 )'; journalctl -u caddy -n 20 --no-pager; exit 1; }
 
 up() { for _ in $(seq "$2"); do curl -fsS -m 5 "$1" 2>/dev/null | grep -q '"UP"' && return; sleep 2; done; return 1; }
 up http://127.0.0.1:8080/actuator/health/readiness 60 || { echo "THE SERVER DID NOT START:"; journalctl -u craftphone -n 40 --no-pager; exit 1; }

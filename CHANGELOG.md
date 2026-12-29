@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0 - not released yet
+## 1.0.1 - 2026-12-30
+**Fixed**
+- Video calls: a camera that was ready just while the connection was made stayed invisible to the other person for the whole call.
+- Shaders (Iris): with a shader pack the phone in the hand was missing or in the wrong place.
+- PIN: the wait after five wrong PINs ended by closing and opening the phone.
+
+## 1.0.0 - 2026-12-29
 CraftPhone OS is now **PhoneOS**. The mod id, saved data and network names stay `craftphone`, so everything keeps working.
 
 **New**

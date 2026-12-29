@@ -10,7 +10,6 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - **The public server setup with a real address.** `setup.sh`, Docker Compose and the relay run on test machines at GitHub with every change. Nobody can reach those from outside, so the https certificate and a server at a real provider are untested.
 - **Minecraft account linking** with real Microsoft accounts, and seeing each other's phones that way.
 - **macOS and Linux.** Only Windows 11 x64 was run.
-- **Other mods**: only Simple Voice Chat was tested alongside. Sodium, Iris, shader packs and mods that change the first-person hands were not.
 
 ## Other Minecraft versions
 - Each file works on exactly the Minecraft version in its name.
@@ -69,6 +68,12 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - Existing installs keep their saved keys. With Simple Voice Chat, new installs use K, U and Y instead of M, H and N; if you installed an earlier build, check J and N under Controls.
 - Folders can't be nested, and the clock is the only widget (it also shows friends online).
 - A Fabric server with PhoneOS installed, and a world opened to LAN, let only players in who have PhoneOS too, because the mod adds an item. Other servers, also Paper with the plugin, are open to everybody.
+
+## Other mods
+- Tested together on 1.21.11: 97 mods of one player, among them Sodium, Iris, ImmediatelyFast, Entity Culling, C2ME, Xaero's maps, Simple Voice Chat and WorldEdit, and the shader packs Photon 1.4 and Eclipse. Other shader packs, and Iris on older Minecraft versions, were not tried.
+- With so many mods, some use the same keys: K also switches Iris shaders, U is Xaero's waypoint list, and Left Alt belongs to FreeLook. One key press then does both, or only the other mod's part. Change the phone's keys under Options > Controls > Key Binds.
+- With a shader pack the edges of the phone in the hand are not smoothed by the phone itself.
+- Dynamic FPS slows the phone down, calls included, while the game's window is in the background. Its settings can switch that off.
 
 ## Server
 - No password-reset email and no moderator screens yet.

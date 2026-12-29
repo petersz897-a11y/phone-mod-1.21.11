@@ -182,7 +182,8 @@ final class PhoneModelCheck {
                 all++;
                 if (Math.max(p >> 16 & 255, Math.max(p >> 8 & 255, p & 255)) < 80) dark++;
             }
-            check.accept(dark > all * 0.4, "the " + how + " phone is seen where it should be (" + dark * 100 / all + "% of its place is dark home page)");
+            check.accept(dark > all * 0.15, // some shader packs make the page glow; elsewhere it was 4%
+                     "the " + how + " phone is seen where it should be (" + dark * 100 / all + "% of its place is dark home page)");
         } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
     }
 
