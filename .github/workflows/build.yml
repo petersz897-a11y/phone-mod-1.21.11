@@ -117,6 +117,13 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "game-${{ matrix.os }}", path: "client-mod/build/run/prodClientGameTest/*/*.png\nclient-mod/build/run/prodClientGameTest/logs\nclient-mod/build/reports/tests" }
+      # The phone's browser with this computer's own Edge or Chrome.
+      - if: ${{ !cancelled() }}
+        run: ./gradlew prodClientGameTest --rerun -PnoGpu -PbrowserTest -PgametestOnly=browser --console=plain
+        working-directory: client-mod
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: "browser-${{ matrix.os }}", path: "client-mod/build/run/prodClientGameTest/*/*.png\nclient-mod/build/run/prodClientGameTest/logs" }
 
   versions:
     if: startsWith(github.ref, 'refs/tags/v')
