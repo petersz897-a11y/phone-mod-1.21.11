@@ -90,7 +90,7 @@ Wants=network-online.target
 User=craftphone
 EnvironmentFile=$env
 WorkingDirectory=$home
-ExecStart=/usr/bin/java -XX:MaxRAMPercentage=50 -jar $home/craftphone-backend.jar
+ExecStart=/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)/bin/java -XX:MaxRAMPercentage=50 -jar $home/craftphone-backend.jar
 SuccessExitStatus=143
 Restart=always
 RestartSec=5
