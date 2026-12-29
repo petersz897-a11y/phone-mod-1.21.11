@@ -71,7 +71,7 @@ final class PhoneMotionCheck {
             measure("close into the pocket " + round, () -> ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE), PhoneHold.State.STORED);
         }
         double typical = gaps.stream().sorted().skip(gaps.size() / 2).findFirst().orElse(Double.MAX_VALUE);
-        check.accept(typical < TYPICAL_GAP_MS, String.format("opening and closing without hitches (typical longest gap %.1f ms)", typical));
+        if (!CraftPhoneClientGameTest.NO_GPU) check.accept(typical < TYPICAL_GAP_MS, String.format("opening and closing without hitches (typical longest gap %.1f ms)", typical));
         ctx.runOnClient(c -> { c.options.getMaxFps().setValue(cap); c.options.getEnableVsync().setValue(vsync); });
         ctx.getInput().resizeWindow(size[0], size[1]);
         ctx.waitTicks(3);
