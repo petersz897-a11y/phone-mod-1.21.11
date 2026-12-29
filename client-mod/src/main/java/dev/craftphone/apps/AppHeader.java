@@ -18,7 +18,7 @@ public final class AppHeader {
         if (back != null) {
             Rect b = new Rect(a.x() + 4, a.y() + 3, 16, 16);
             if (ui.hovered(b)) Gfx.round(ui.ctx, b, 8, ui.theme.surfaceHover());
-            ui.centered("<", b.cx(), b.y() + 4, ui.theme.accent());
+            Gfx.symbol(ui.ctx, "<", b.cx(), b.cy(), 12, ui.theme.accent());
             ui.onClick(b, back);
             x = b.right() + 2;
         }
@@ -51,8 +51,23 @@ public final class AppHeader {
         return 15;
     }
 
-    public static void empty(Ui ui, Rect area, String line1, String line2) {
-        ui.centered(line1, area.cx(), area.cy() - 10, ui.theme.text());
-        if (line2 != null) ui.wrapped(line2, area.x() + 15, area.cy() + 2, area.w() - 30, ui.theme.muted());
+    /** What an app shows while it has nothing: its icon, a title and a hint, in the middle. Returns where a button may follow. */
+    public static int empty(Ui ui, Rect area, String line1, String line2) { return empty(ui, area, line1, line2, 0); }
+
+    private static int empty(Ui ui, Rect area, String line1, String line2, int below) {
+        int w = area.w() - 24, text = line2 == null ? 0 : ui.wrappedHeight(line2, w), icon = area.h() >= 70 + text + below ? 28 : 0;
+        int y = area.cy() - (icon + (icon > 0 ? 8 : 0) + 13 + text + below) / 2;
+        String app = dev.craftphone.os.PhoneOS.get().currentId();
+        if (icon > 0 && app != null) Gfx.appIcon(ui.ctx, app, area.cx() - icon / 2, y, icon, 0xFFFFFFFF);
+        if (icon > 0) y += icon + 8;
+        ui.fit(line1, new Rect(area.x() + 8, y, area.w() - 16, 8), ui.theme.text());
+        if (line2 != null) ui.wrappedCentered(line2, area.cx(), y + 13, w, ui.theme.muted());
+        return y + 13 + text + 6;
+    }
+
+    /** The same for an app that needs an account, with the way there. */
+    static void signIn(Ui ui, Rect area, String line1, String line2) {
+        int y = empty(ui, area, line1, line2, 22);
+        ui.button(new Rect(area.x() + 20, y, area.w() - 40, 16), "Open Account", true, () -> dev.craftphone.os.PhoneOS.get().open("profile"));
     }
 }

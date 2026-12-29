@@ -7,6 +7,8 @@ import java.util.List;
 public final class GamesData {
     public static final class Solo {
         public List<String> moves = new ArrayList<>();
+        /** Whether there is a game to go on with. */
+        public boolean running;
         /** Whether the player has the first move (white, or X). */
         public boolean first = true;
         /** 0 easy, 1 medium, 2 hard. */

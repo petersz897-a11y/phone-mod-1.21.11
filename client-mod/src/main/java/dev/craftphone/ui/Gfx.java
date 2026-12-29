@@ -45,6 +45,16 @@ public final class Gfx {
         part(ctx, SPRITES, x, y, size, size, column * 16, row * 16, 16, tint);
     }
 
+    private static final java.util.List<String> SYMBOLS = java.util.List.of("<", ">", "x", "R", "\u2302", "\u2606", "\u21F2", "\u2261");
+
+    /** Draws the smooth symbol for a button's one-character label; false when it has none. */
+    public static boolean symbol(DrawContext ctx, String label, int cx, int cy, int size, int color) {
+        int i = label.length() == 1 ? SYMBOLS.indexOf(label) : -1;
+        Identifier texture = i < 0 ? null : PhoneTextures.symbols();
+        if (texture != null) part(ctx, texture, cx - size / 2, cy - size / 2, size, size, i % 4 * 32, i / 4 * 32, 32, color);
+        return texture != null;
+    }
+
     /** Paints over the corners of a rectangle so that it looks rounded, whatever was drawn in it. */
     public static void roundOff(DrawContext ctx, Rect b, int r, int color) {
         var outside = PhoneTextures.outside();

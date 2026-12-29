@@ -38,14 +38,7 @@ public final class ClockApp extends PhoneApp {
     @Override public void render(Ui ui, Rect a) {
         Rect body = AppHeader.draw(ui, a, "Clock", null, null, null);
         String[] tabs = {"Clock", "Stopwatch", "Timer"};
-        int tw = (body.w() - 16) / 3;
-        for (int i = 0; i < 3; i++) {
-            Rect r = new Rect(body.x() + 8 + i * tw, body.y(), tw - 2, 14);
-            int idx = i;
-            if (tab == i) Gfx.round(ui.ctx, r, 7, ui.theme.accent());
-            ui.fit(tabs[i], r, tab == i ? Ui.contrastOn(ui.theme.accent()) : ui.theme.muted());
-            ui.onClick(r, () -> tab = idx);
-        }
+        ui.tabs("clock", new Rect(body.x() + 8, body.y(), body.w() - 16, 14), tabs, tab, i -> tab = i);
         Rect c = new Rect(body.x(), body.y() + 20, body.w(), body.h() - 20);
         switch (tab) {
             case 0 -> clock(ui, c);

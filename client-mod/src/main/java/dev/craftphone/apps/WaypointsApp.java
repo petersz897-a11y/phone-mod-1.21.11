@@ -54,7 +54,7 @@ public final class WaypointsApp extends PhoneApp {
     }
 
     @Override public void render(Ui ui, Rect a) {
-        Rect body = AppHeader.draw(ui, a, "Waypoints", null, showAll ? "This world" : "All worlds", () -> showAll = !showAll);
+        Rect body = AppHeader.draw(ui, a, "Waypoints", null, showAll ? "Here" : "All", () -> showAll = !showAll);
         PlayerEntity p = MinecraftClient.getInstance().player;
         int x = body.x() + 8, w = body.w() - 16;
         if (p != null) ui.muted(String.format("You: %d %d %d", p.getBlockPos().getX(), p.getBlockPos().getY(), p.getBlockPos().getZ()), x + 2, body.y());

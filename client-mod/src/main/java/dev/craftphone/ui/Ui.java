@@ -227,6 +227,13 @@ public final class Ui {
         return lines.size() * 10;
     }
 
+    /** The same with every line centred. */
+    public int wrappedCentered(String s, int cx, int y, int width, int color) {
+        List<OrderedText> lines = font.wrapLines(Text.literal(s), Math.max(10, width));
+        for (int i = 0; i < lines.size(); i++) ctx.drawText(font, lines.get(i), cx - font.getWidth(lines.get(i)) / 2, y + i * 10, color, false);
+        return lines.size() * 10;
+    }
+
     public int wrappedHeight(String s, int width) { return font.wrapLines(Text.literal(s), Math.max(10, width)).size() * 10; }
 
     public void card(Rect r) { Gfx.round(ctx, r, 6, theme.card()); }
@@ -239,9 +246,31 @@ public final class Ui {
         int bg = primary ? (hot ? Theme.mix(theme.accent(), 0xFFFFFFFF, 0.15f) : theme.accent()) : hot ? theme.surfaceHover() : theme.card();
         Gfx.round(ctx, r, Math.min(6, r.h() / 2), bg);
         int fg = primary ? contrastOn(theme.accent()) : theme.text();
-        fit(label, r, fg);
+        if (!Gfx.symbol(ctx, label, r.cx(), r.cy(), Math.min(10, r.h() - 2), fg)) fit(label, r, fg);
         if (action != null) { onClick(r, action); mark(label, r); }
         return hot;
+    }
+
+    /** A row of tabs in one text size, each as wide as its text needs; the marker glides to the chosen one. */
+    public void tabs(String key, Rect r, String[] labels, int selected, java.util.function.IntConsumer choose) {
+        int text = 0;
+        for (String l : labels) text += font.getWidth(l);
+        float k = Math.min(1f, (r.w() - 8f * labels.length) / text), spare = (r.w() - text * k) / labels.length, x = r.x();
+        Gfx.round(ctx, r, r.h() / 2, theme.card());
+        Rect[] places = new Rect[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            float next = x + font.getWidth(labels[i]) * k + spare;
+            places[i] = new Rect(Math.round(x), r.y(), Math.round(next) - Math.round(x), r.h());
+            x = next;
+        }
+        int left = Math.round(ease(key + ":x", places[selected].x() - r.x())) + r.x(), width = Math.round(ease(key + ":w", places[selected].w()));
+        Gfx.round(ctx, left, r.y(), width, r.h(), r.h() / 2, theme.accent());
+        for (int i = 0; i < labels.length; i++) {
+            int tab = i;
+            scaledCentered(labels[i], places[i].cx(), r.cy() - Math.round(4 * k), k, i == selected ? contrastOn(theme.accent()) : hovered(places[i]) ? theme.text() : theme.muted());
+            mark("tab:" + labels[i], places[i]);
+            onClick(places[i], () -> choose.accept(tab));
+        }
     }
 
     /** A full-width list row with a title, optional subtitle and optional right-hand text. */

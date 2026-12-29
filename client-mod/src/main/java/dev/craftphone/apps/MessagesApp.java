@@ -270,8 +270,7 @@ public final class MessagesApp extends PhoneApp {
     @Override public void render(Ui ui, Rect a) {
         if (!os.backend().signedIn()) {
             Rect body = AppHeader.draw(ui, a, "Messages", null, null, null);
-            AppHeader.empty(ui, body, "Sign in to chat", "Messages need a CraftPhone account. Open Account to sign in.");
-            ui.button(new Rect(body.x() + 20, body.bottom() - 30, body.w() - 40, 16), "Open Account", true, () -> os.open("profile"));
+            AppHeader.signIn(ui, body, "Sign in to chat", "Messages need a CraftPhone account. Open Account to sign in.");
             return;
         }
         if (open != null && encryption.open()) encryption.render(ui, a);

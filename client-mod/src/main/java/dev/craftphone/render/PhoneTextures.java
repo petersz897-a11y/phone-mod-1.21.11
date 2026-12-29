@@ -51,6 +51,12 @@ public final class PhoneTextures {
         return pixels.isDone() && pixels.join() != null ? texture("icon_" + app, pixels::join) : null;
     }
 
+    /** The white symbols of the buttons (icons/symbols.py); null while the file is still being read. */
+    public static Identifier symbols() {
+        CompletableFuture<int[]> pixels = ICONS.computeIfAbsent("/symbols", a -> CompletableFuture.supplyAsync(() -> read("textures/gui/symbols.png")));
+        return pixels.isDone() && pixels.join() != null ? texture("symbols", pixels::join) : null;
+    }
+
     private static Identifier texture(String name, java.util.function.Supplier<int[]> pixels) {
         return CACHE.computeIfAbsent(name, n -> {
             Identifier id = Identifier.of("craftphone", "dynamic/" + n);
@@ -74,20 +80,27 @@ public final class PhoneTextures {
 
     /** The icon's square picture, cut to a shape whose sides run into its corners without a visible seam (a superellipse). */
     static int[] iconPixels(String app) {
-        try (InputStream in = PhoneTextures.class.getResourceAsStream("/assets/craftphone/icons/" + app + ".png")) {
+        int[] px = read("icons/" + app + ".png");
+        if (px == null) return null;
+        int n = (int) Math.sqrt(px.length);
+        double c = n / 2.0, half = c - 1; // one clear pixel around it, so that its edges are smooth too
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+            double u = Math.abs(x + 0.5 - c) / half, v = Math.abs(y + 0.5 - c) / half;
+            double inside = (1 - Math.pow(Math.pow(u, 5) + Math.pow(v, 5), 0.2)) * half + 0.5;
+            px[y * n + x] = (int) Math.round(255 * Math.max(0, Math.min(1, inside))) << 24 | px[y * n + x] & 0xFFFFFF;
+        }
+        return px;
+    }
+
+    /** The pixels of a square picture in the mod's assets, or null. */
+    private static int[] read(String file) {
+        try (InputStream in = PhoneTextures.class.getResourceAsStream("/assets/craftphone/" + file)) {
             if (in == null) return null;
             BufferedImage img = ImageIO.read(in);
             int n = img.getWidth();
-            int[] px = img.getRGB(0, 0, n, n, null, 0, n);
-            double c = n / 2.0, half = c - 1; // one clear pixel around it, so that its edges are smooth too
-            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
-                double u = Math.abs(x + 0.5 - c) / half, v = Math.abs(y + 0.5 - c) / half;
-                double inside = (1 - Math.pow(Math.pow(u, 5) + Math.pow(v, 5), 0.2)) * half + 0.5;
-                px[y * n + x] = (int) Math.round(255 * Math.max(0, Math.min(1, inside))) << 24 | px[y * n + x] & 0xFFFFFF;
-            }
-            return px;
+            return img.getRGB(0, 0, n, n, null, 0, n);
         } catch (IOException e) {
-            LoggerFactory.getLogger("CraftPhone").warn("[CraftPhone] No icon for {}: {}", app, e.toString());
+            LoggerFactory.getLogger("CraftPhone").warn("[CraftPhone] No picture {}: {}", file, e.toString());
             return null;
         }
     }

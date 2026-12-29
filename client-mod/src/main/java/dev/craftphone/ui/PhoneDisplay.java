@@ -179,7 +179,7 @@ public final class PhoneDisplay {
         int third = r.w() / 3;
         Rect back = new Rect(r.x(), r.y(), third, r.h()), homeR = new Rect(r.x() + third, r.y(), third, r.h()),
                 rec = new Rect(r.x() + 2 * third, r.y(), r.w() - 2 * third, r.h());
-        ui.centered("<", back.cx(), r.y() + 4, ui.hovered(back) ? t.accent() : fg);
+        Gfx.symbol(ui.ctx, "<", back.cx(), r.y() + 8, 12, ui.hovered(back) ? t.accent() : fg);
         Gfx.round(ui.ctx, homeR.cx() - 16, r.y() + 7, 32, 3, 1, ui.hovered(homeR) ? t.accent() : fg);
         Rect box = new Rect(rec.cx() - 4, r.y() + 4, 8, 8);
         Gfx.round(ui.ctx, box, 2, ui.hovered(rec) ? t.accent() : fg);

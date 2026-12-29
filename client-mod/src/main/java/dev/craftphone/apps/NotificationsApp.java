@@ -31,7 +31,7 @@ public final class NotificationsApp extends PhoneApp {
         }
         List<Notification> all = os.notifications().all();
         int x = body.x() + 8, w = body.w() - 16;
-        ui.button(new Rect(x, body.y(), w / 2 - 2, 14), "Mark all read", () -> os.notifications().markAllRead());
+        ui.button(new Rect(x, body.y(), w / 2 - 2, 14), "Read all", () -> os.notifications().markAllRead());
         ui.button(new Rect(x + w / 2 + 2, body.y(), w / 2 - 2, 14), "Clear all", () -> os.notifications().clear());
         Rect list = new Rect(body.x(), body.y() + 18, body.w(), body.h() - 18);
         if (all.isEmpty()) { AppHeader.empty(ui, list, "No notifications", "Messages, friend requests, gifts and timers show up here."); return; }

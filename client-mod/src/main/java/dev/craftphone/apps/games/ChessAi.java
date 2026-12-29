@@ -11,7 +11,7 @@ import java.util.Random;
 final class ChessAi {
     private static final int MATE = 1_000_000, NEVER = 10_000_000, MAX_DEPTH = 6;
     /** Easy sees one move ahead and often overlooks things, hard uses its whole time. */
-    private static final int[] DEPTH = {1, 2, MAX_DEPTH}, BLUR = {140, 25, 0};
+    private static final int[] DEPTH = {1, 2, MAX_DEPTH}, BLUR = {140, 12, 0};
 
     private final long deadline;
     private final int level;

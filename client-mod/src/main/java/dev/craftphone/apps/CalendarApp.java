@@ -43,7 +43,7 @@ public final class CalendarApp extends PhoneApp {
     }
 
     @Override public void render(Ui ui, Rect a) {
-        Rect body = AppHeader.draw(ui, a, month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)), null, "Today", () -> {
+        Rect body = AppHeader.draw(ui, a, month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)), null, "Today", () -> {
             month = YearMonth.now();
             selected = LocalDate.now();
         });
@@ -53,7 +53,7 @@ public final class CalendarApp extends PhoneApp {
         String[] dn = {"M", "T", "W", "T", "F", "S", "S"};
         int cw = (body.w() - 16) / 7, ch = 14;
         int top = body.y() + 16;
-        for (int i = 0; i < 7; i++) ui.centered(dn[i], body.x() + 8 + i * cw + cw / 2, top, ui.theme.muted());
+        for (int i = 0; i < 7; i++) ui.scaledCentered(dn[i], body.x() + 8 + i * cw + cw / 2, top, 0.85f, ui.theme.muted());
         int first = month.atDay(1).getDayOfWeek().getValue() - 1;
         List<Event> events = store().get().events;
         for (int d = 1; d <= month.lengthOfMonth(); d++) {
@@ -63,7 +63,7 @@ public final class CalendarApp extends PhoneApp {
             boolean sel = date.equals(selected), today = date.equals(LocalDate.now());
             if (sel) Gfx.round(ui.ctx, r, 4, ui.theme.accent());
             else if (ui.hovered(r)) Gfx.round(ui.ctx, r, 4, ui.theme.surfaceHover());
-            ui.centered(String.valueOf(d), r.cx(), r.y() + 3, sel ? Ui.contrastOn(ui.theme.accent()) : today ? ui.theme.accent() : ui.theme.text());
+            ui.scaledCentered(String.valueOf(d), r.cx(), r.y() + 3, 0.85f, sel ? Ui.contrastOn(ui.theme.accent()) : today ? ui.theme.accent() : ui.theme.text());
             String ds = date.toString();
             if (events.stream().anyMatch(e -> e.date.equals(ds))) Gfx.circle(ui.ctx, r.cx(), r.bottom() - 1, 1, sel ? 0xFFFFFFFF : ui.theme.accent());
             ui.onClick(r, () -> selected = date);

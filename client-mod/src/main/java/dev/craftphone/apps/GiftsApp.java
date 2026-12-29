@@ -120,22 +120,13 @@ public final class GiftsApp extends PhoneApp {
         if (!os.backend().signedIn()) {
             Rect body = AppHeader.draw(ui, a, "Gifts", null, null, null);
             String why = os.backend().lastError();
-            AppHeader.empty(ui, body, "Sign in to send gifts", why != null ? why : "Gifts are free cosmetic items you send to friends.");
-            ui.button(new Rect(body.x() + 20, body.bottom() - 24, body.w() - 40, 16), "Open Account", true, () -> os.open("profile"));
+            AppHeader.signIn(ui, body, "Sign in to send gifts", why != null ? why : "Gifts are free cosmetic items you send to friends.");
             return;
         }
         if (selected != null) { renderSend(ui, a); return; }
         Rect body = AppHeader.draw(ui, a, "Gifts", null, nextDaily == null ? "Daily" : null, this::claimDaily);
         String[] tabs = {"Collection", "History"};
-        int tw = (body.w() - 16) / 2;
-        for (int i = 0; i < 2; i++) {
-            Rect r = new Rect(body.x() + 8 + i * tw, body.y(), tw - 2, 14);
-            int idx = i;
-            if (tab == i) Gfx.round(ui.ctx, r, 7, ui.theme.accent());
-            ui.fit(tabs[i], r, tab == i ? Ui.contrastOn(ui.theme.accent()) : ui.theme.muted());
-            ui.onClick(r, () -> { tab = idx; scroll.toTop(); });
-            ui.mark("tab:" + tabs[i], r);
-        }
+        ui.tabs("gifts", new Rect(body.x() + 8, body.y(), body.w() - 16, 14), tabs, tab, i -> { tab = i; scroll.toTop(); });
         Rect list = new Rect(body.x(), body.y() + 18, body.w(), body.h() - 30);
         if (tab == 0) renderCollection(ui, list); else renderHistory(ui, list);
         ui.setClip(a);

@@ -71,6 +71,7 @@ final class MatchScreen {
 
     private void store() {
         solo.moves = new java.util.ArrayList<>(game.moves());
+        solo.running = game.result() == BoardGame.Result.RUNNING;
         switch (game.result()) {
             case RUNNING -> { }
             case DRAW -> solo.drawn++;
@@ -109,6 +110,7 @@ final class MatchScreen {
     private void restart() {
         game = BoardGame.create(type);
         solo.moves = new java.util.ArrayList<>();
+        solo.running = false;
         error = null;
         save.run();
         think();
@@ -194,7 +196,7 @@ final class MatchScreen {
         board.render(ui, square, game, first(), myTurn() && unsent == null, this::play);
         Rect left = new Rect(square.x(), square.bottom() + 5, (side - 4) / 2, 15), right = new Rect(left.right() + 4, left.y(), left.w(), 15);
         if (solo != null) {
-            ui.button(left, "Level: " + LEVELS[solo.level], () -> { solo.level = (solo.level + 1) % LEVELS.length; save.run(); });
+            ui.button(left, LEVELS[solo.level], () -> { solo.level = (solo.level + 1) % LEVELS.length; save.run(); });
             ui.button(right, type.equals("chess") ? solo.first ? "Play black" : "Play white" : solo.first ? "Play second" : "Play first", () -> { solo.first = !solo.first; restart(); });
         } else if (online.invited() && online.invitedMe()) {
             ui.button(left, "Accept", true, () -> act("accept"));

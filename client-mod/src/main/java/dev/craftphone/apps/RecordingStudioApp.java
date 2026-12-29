@@ -71,14 +71,7 @@ public final class RecordingStudioApp extends PhoneApp {
     @Override public void render(Ui ui, Rect a) {
         Rect body = AppHeader.draw(ui, a, "Recording Studio", null, null, null);
         String[] tabs = {"Record", "Library", "Settings"};
-        int tw = (body.w() - 16) / 3;
-        for (int i = 0; i < 3; i++) {
-            Rect r = new Rect(body.x() + 8 + i * tw, body.y(), tw - 2, 14);
-            int idx = i;
-            if (tab == i) Gfx.round(ui.ctx, r, 7, ui.theme.accent());
-            ui.fit(tabs[i], r, tab == i ? Ui.contrastOn(ui.theme.accent()) : ui.theme.muted());
-            ui.onClick(r, () -> { tab = idx; scroll.toTop(); if (idx == 1) reload(); });
-        }
+        ui.tabs("studio", new Rect(body.x() + 8, body.y(), body.w() - 16, 14), tabs, tab, i -> { tab = i; scroll.toTop(); if (i == 1) reload(); });
         Rect area = new Rect(body.x(), body.y() + 18, body.w(), body.h() - 18);
         ui.setClip(area);
         int y = area.y() + 2 - scroll.offset();

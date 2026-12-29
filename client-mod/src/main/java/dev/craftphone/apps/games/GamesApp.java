@@ -158,13 +158,13 @@ public final class GamesApp extends PhoneApp {
     }
 
     private static String record(GamesData.Solo s) {
-        if (!s.moves.isEmpty()) return "Tap to go on";
+        if (s.running) return "Tap to go on";
         return s.won + s.lost + s.drawn == 0 ? "Computer or friend" : s.won + " won, " + s.lost + " lost, " + s.drawn + " drawn";
     }
 
     private int card(Ui ui, Rect body, int y, String type, String text) {
-        Rect r = new Rect(body.x() + 8, y, body.w() - 16, 38), icon = new Rect(r.x() + 5, r.y() + 5, 28, 28);
         boolean board = !type.equals("2048");
+        Rect r = new Rect(body.x() + 8, y, body.w() - 16, board ? 56 : 38), icon = new Rect(r.x() + 5, r.y() + 5, 28, 28);
         Gfx.round(ui.ctx, r, 7, ui.hovered(r) ? ui.theme.surfaceHover() : ui.theme.card());
         if (board) {
             Gfx.sprite(ui.ctx, type.equals("chess") ? 3 : 2, 2, icon.x(), icon.y(), 28, 0xFFFFFFFF);
@@ -173,19 +173,19 @@ public final class GamesApp extends PhoneApp {
             Gfx.round(ui.ctx, icon, 4, 0xFFF9D849);
             ui.fit("2048", icon, 0xFF3A2A00);
         }
-        int button = board ? Math.min(44, r.w() / 3) : 0, room = r.w() - 46 - button;
+        int room = r.w() - 46;
         ui.fit(board ? OnlineGame.name(type) : "2048", icon.right() + 7, r.y() + 9, room, ui.theme.text());
         ui.fit(text, icon.right() + 7, r.y() + 21, room, ui.theme.muted());
         ui.mark("game:" + type, r);
         ui.onClick(r, () -> { error = null; if (board) openSolo(type); else tiles = new Screen2048(store.get(), store::save); });
-        if (!board) return y + 42;
-        Rect invite = new Rect(r.right() - button - 5, r.cy() - 8, button, 16);
+        if (!board) return r.bottom() + 4;
+        Rect invite = new Rect(r.x() + 5, r.y() + 37, r.w() - 10, 15);
         ui.mark("invite:" + type, invite);
-        ui.button(invite, "Invite", true, () -> {
+        ui.button(invite, "Invite a friend", true, () -> {
             error = os.backend().signedIn() ? null : "Sign in in the Account app to play with friends.";
             if (error == null) { inviting = type; FriendsApp.loadFriends(null); }
         });
-        return y + 42;
+        return r.bottom() + 4;
     }
 
     private int onlineRow(Ui ui, Rect body, int y, OnlineGame g) {

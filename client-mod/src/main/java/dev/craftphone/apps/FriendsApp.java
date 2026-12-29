@@ -85,21 +85,13 @@ public final class FriendsApp extends PhoneApp {
     @Override public void render(Ui ui, Rect a) {
         if (!os.backend().signedIn()) {
             Rect body = AppHeader.draw(ui, a, "Friends", null, null, null);
-            AppHeader.empty(ui, body, "Sign in to add friends", "Open the Account app to sign in or create an account.");
-            ui.button(new Rect(body.x() + 20, body.bottom() - 30, body.w() - 40, 16), "Open Account", true, () -> os.open("profile"));
+            AppHeader.signIn(ui, body, "Sign in to add friends", "Open the Account app to sign in or create an account.");
             return;
         }
         if (profile.open()) { profile.render(ui, a); return; }
         Rect body = AppHeader.draw(ui, a, "Friends", null, null, null);
         String[] tabs = {"Friends", "Requests" + (incoming.isEmpty() ? "" : " (" + incoming.size() + ")"), "Find"};
-        int tw = (body.w() - 16) / 3;
-        for (int i = 0; i < 3; i++) {
-            Rect r = new Rect(body.x() + 8 + i * tw, body.y(), tw - 2, 14);
-            int idx = i;
-            if (tab == i) Gfx.round(ui.ctx, r, 7, ui.theme.accent());
-            ui.fit(tabs[i], r, tab == i ? Ui.contrastOn(ui.theme.accent()) : ui.theme.muted());
-            ui.onClick(r, () -> { tab = idx; scroll.toTop(); message = null; });
-        }
+        ui.tabs("friends", new Rect(body.x() + 8, body.y(), body.w() - 16, 14), tabs, tab, i -> { tab = i; scroll.toTop(); message = null; });
         Rect list = new Rect(body.x(), body.y() + 18, body.w(), body.h() - 30);
         if (message != null) ui.fit(message, body.x() + 8, body.bottom() - 10, body.w() - 16, ui.theme.muted());
         switch (tab) {

@@ -502,7 +502,7 @@ public final class HomeScreen {
         Theme t = ui.theme;
         int fg = Ui.contrastOn(t.wallpaperTop());
         Rect back = new Rect(area.x() + 4, area.y() + 3, 16, 16);
-        ui.centered("<", back.cx(), back.y() + 4, fg);
+        Gfx.symbol(ui.ctx, "<", back.cx(), back.cy(), 12, fg);
         ui.onClick(back, () -> allApps = false);
         ui.text("All apps", back.right() + 4, area.y() + 7, fg);
         Rect list = new Rect(area.x() + 6, area.y() + 22, area.w() - 12, area.h() - 24);
