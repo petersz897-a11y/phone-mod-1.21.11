@@ -1,0 +1,128 @@
+# Every push: build and test everything, and set the server up on a fresh Ubuntu 24.04.
+# A pushed tag such as v1.0.0 also builds the mod for every Minecraft version and publishes the release with all files.
+# Repository variable PHONE_SERVER (Settings > Secrets and variables > Actions > Variables), for example https://phone.example.com:
+# the account server that the released mod uses unless a player sets another one. Without it: a server on the player's own computer.
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew build --console=plain
+        working-directory: backend
+      - run: ./gradlew build --console=plain
+        working-directory: server-plugin
+      - run: |
+          mkdir out
+          cp backend/build/libs/craftphone-backend.jar server-plugin/build/libs/*Server-*.jar deployment/vps/setup.sh out/
+      - uses: actions/upload-artifact@v4
+        with: { name: server, path: out, if-no-files-found: error }
+
+  vps:
+    # The real setup script. Nobody can reach this machine from outside, so it gets no certificate and the script ends at that last step.
+    needs: server
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: server, path: vps }
+      - name: Set up a server without a domain
+        run: |
+          sudo bash vps/setup.sh auto TEST-CODE 2>&1 | tee setup.log || true
+          grep -q "The server runs, but https://.*sslip.io does not answer" setup.log
+      - name: The server answers and its relay lets only its own users in
+        run: |
+          curl -fsS http://127.0.0.1:8080/actuator/health/readiness | grep '"UP"'
+          systemctl is-active craftphone coturn caddy postgresql
+          sudo ufw status | grep 3478/udp
+          ip=$(sudo sed -n 's/^listening-ip=//p' /etc/turnserver.conf)
+          secret=$(sudo sed -n 's/^static-auth-secret=//p' /etc/turnserver.conf)
+          turnutils_uclient -y -n 5 -c -W "$secret" "$ip" | tee relay.log
+          grep -Eq 'Total lost packets 0 ' relay.log
+          ! timeout 20 turnutils_uclient -y -n 5 -c -W wrong "$ip" | grep -Eq 'Total lost packets 0 '
+      - name: Running it again keeps the accounts' database and password
+        run: |
+          sudo cp /etc/craftphone.env before.env
+          sudo bash vps/setup.sh auto >/dev/null 2>&1 || true
+          sudo cmp /etc/craftphone.env before.env
+          sudo ls /var/backups/craftphone | grep dump
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: deployment
+        run: |
+          printf 'POSTGRES_PASSWORD=%s\nREDIS_PASSWORD=%s\nTURN_SECRET=%s\nDOMAIN=localhost\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .env
+          docker compose --profile public up -d --build --wait --wait-timeout 300 || { docker compose --profile public logs; exit 1; }
+          curl -kfsS --retry 10 --retry-all-errors https://localhost/actuator/health | grep '"UP"'
+
+  mod:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew.bat build --console=plain
+        working-directory: client-mod
+
+  versions:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          grep -qx "mod_version=${GITHUB_REF_NAME#v}" client-mod/gradle.properties || { echo "The tag is $GITHUB_REF_NAME, but mod_version in client-mod/gradle.properties is another one"; exit 1; }
+          echo "list=$( (echo 1.21.11; basename -s .properties client-mod/versions/1.*.properties) | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  jars:
+    needs: versions
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        mc: ${{ fromJson(needs.versions.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - shell: bash
+        working-directory: client-mod
+        env:
+          MC: ${{ matrix.mc }}
+          SERVER: ${{ vars.PHONE_SERVER }}
+        run: |
+          args=(); [ "$MC" = 1.21.11 ] || args+=("-Pmc=$MC"); [ -z "$SERVER" ] || args+=("-Pserver_url=$SERVER")
+          ./gradlew remapJar --console=plain "${args[@]}"
+          mkdir out; find build -path '*libs/*' -name "*+$MC.jar" -exec cp {} out/ \;
+      - uses: actions/upload-artifact@v4
+        with: { name: "mod-${{ matrix.mc }}", path: client-mod/out, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [server, vps, docker, mod, jars]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd files && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "PhoneOS ${GITHUB_REF_NAME#v}" --notes-file "deployment/release-notes/${GITHUB_REF_NAME#v}.md"
