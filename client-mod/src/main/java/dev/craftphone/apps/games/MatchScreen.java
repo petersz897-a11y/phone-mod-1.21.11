@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture;
 /** A chess or tic-tac-toe board against the computer (kept on this PC) or a friend (kept by the server). */
 final class MatchScreen {
     private static final String[] LEVELS = {"Easy", "Medium", "Hard"};
-    private static final int THINK_MS = 1200;
+    private static final int THINK_MS = 1200, RETRY_MS = 5000;
 
     private final PhoneOS os = PhoneOS.get();
     private final String type;
@@ -31,6 +31,7 @@ final class MatchScreen {
     private CompletableFuture<String> thinking;
     private String unsent, error; // a move the server doesn't have yet
     private boolean sending, sure;
+    private long retryAt; // when a move that did not get through is sent again
 
     MatchScreen(String type, GamesData.Solo solo, Runnable save) {
         this.type = type;
@@ -158,7 +159,11 @@ final class MatchScreen {
         b.addProperty("move", unsent);
         os.backend().post("/api/v1/games/" + online.id() + "/moves", b).whenComplete((r, e) -> {
             sending = false;
-            if (e != null && BackendClient.unwrap(e) instanceof ApiException a && a.temporary()) { error = "Offline: your move goes out when you are back"; return; }
+            if (e != null && BackendClient.unwrap(e) instanceof ApiException a && a.temporary()) {
+                error = "Offline: your move goes out when you are back";
+                retryAt = System.currentTimeMillis() + RETRY_MS;
+                return;
+            }
             unsent = null;
             error = e == null ? null : BackendClient.message(e);
             if (e == null) show(OnlineGame.of(r.getAsJsonObject(), os.backend().myId())); else reload();
@@ -198,6 +203,7 @@ final class MatchScreen {
 
     void render(Ui ui, Rect a, Runnable back) {
         if (solo != null) takeComputerMove();
+        else if (unsent != null && System.currentTimeMillis() >= retryAt) sendMove(); // the live connection may never have noticed
         boolean undo = solo != null && running() && game.moves().size() > (solo.first ? 0 : 1);
         Rect body = AppHeader.draw(ui, a, online == null ? OnlineGame.name(type) : online.other(), back, solo == null ? null : "New", this::restart, undo ? "Undo" : null, this::undo);
         ui.fit(error != null ? error : status(), new Rect(body.x() + 6, body.y() + 1, body.w() - 12, 9), error != null ? ui.theme.danger() : myTurn() ? ui.theme.accent() : ui.theme.muted());
