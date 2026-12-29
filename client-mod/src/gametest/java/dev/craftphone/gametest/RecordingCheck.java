@@ -143,6 +143,8 @@ final class RecordingCheck {
         log.accept("  after the first second: repeated " + early.duplicated() + ", dropped " + early.dropped() + " (FFmpeg and the encoder starting)");
         double fpsRec = fps(9_000);
         Path k4 = stop(r);
+        long still = r.stats().duplicated() - early.duplicated(), pictures = r.stats().framesWritten() - early.framesWritten();
+        check.accept(still < pictures / 4, "the 4K video moves: " + still + " of " + pictures + " pictures after the first second are repeats");
         double fpsIdle2 = fps(5000);
         log.accept(String.format("PERF game FPS at 3840x2160: %.1f / %.1f without recording (before / after), %.1f while recording 4K60 (%s)", fpsIdle, fpsIdle2, fpsRec, r.session().encoder()));
         String info = streams(k4);

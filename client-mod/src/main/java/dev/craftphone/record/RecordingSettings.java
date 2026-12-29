@@ -15,6 +15,7 @@ public final class RecordingSettings {
     public String audioCodec = "aac";         // aac | libopus
     public int audioKbps = 192;
     public String container = "mp4";          // mp4 (remuxed from the crash-safe MKV on stop) | mkv
+    public boolean slowGame = true;           // hold the game near the recording's frame rate while the graphics card encodes
     // Audio sources
     public boolean gameAudio = false;
     public String gameAudioDevice = "";       // "": this game only | "*": everything you hear | a DirectShow device

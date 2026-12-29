@@ -13,6 +13,7 @@
     "MinecraftClientMixin",
     "PushToTalkInputMixin",
     "PushToTalkMouseMixin",
+    "RecordingFrameLimitMixin",
     "RecordingFrameMixin",
     "SoundManagerAccessor",
     "SoundSystemAccessor",

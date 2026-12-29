@@ -86,6 +86,16 @@ public final class RecordingPlan {
         return encoder.endsWith("_nvenc") || encoder.endsWith("_amf") || encoder.endsWith("_qsv");
     }
 
+    /**
+     * The game's frame rate while a graphics card encodes. A game that draws without a limit in the foreground keeps the card
+     * so busy that NVENC gets no turn: 30 s for one second of video, whatever its settings (reports/recording-stall.md).
+     * A little above the fastest recording's rate (60), so that every picture of the video is a new one.
+     */
+    static final int GAME_FPS = 66;
+
+    /** The limit for the next second: lower when more than a quarter of the last second's pictures was lost. */
+    static int gameFps(int limit, long lost, int fps) { return lost > fps / 4 ? Math.max(30, limit * 3 / 4) : limit; }
+
     public static Codec codecOf(String encoder) {
         for (var e : ENCODERS.entrySet()) if (e.getValue().contains(encoder)) return e.getKey();
         return null;

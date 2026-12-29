@@ -271,6 +271,9 @@ public final class RecordingStudioApp extends PhoneApp {
         y = cycle(ui, x, y, w, "Codec", s.codec.isEmpty() ? "preset" : s.codec, () -> { String n = next(new String[]{"preset", "H264", "HEVC", "AV1"}, s.codec.isEmpty() ? "preset" : s.codec); s.codec = n.equals("preset") ? "" : n; save(); });
         y = cycle(ui, x, y, w, "Video bitrate", s.bitrateKbps == 0 ? "preset" : s.bitrateKbps / 1000 + " Mbps", () -> { s.bitrateKbps = nextInt(new int[]{0, 5000, 10000, 20000, 40000, 80000, 120000}, s.bitrateKbps); save(); });
         y = cycle(ui, x, y, w, "Frame rate", s.fps == 0 ? "preset" : s.fps + " fps", () -> { s.fps = nextInt(new int[]{0, 24, 30, 48, 60}, s.fps); save(); });
+        ui.toggle(new Rect(x, y, w, 16), "Limit the game's FPS", s.slowGame, () -> { s.slowGame = !s.slowGame; save(); });
+        y += 18;
+        y += ui.wrapped("On: 66 FPS while the graphics card records, less if it can't keep up. Off: the video can stand still.", x, y, w, t.muted()) + 4;
         y = cycle(ui, x, y, w, "Audio codec", s.audioCodec.equals("libopus") ? "Opus" : "AAC", () -> { s.audioCodec = s.audioCodec.equals("aac") ? "libopus" : "aac"; save(); });
         y = cycle(ui, x, y, w, "Audio bitrate", s.audioKbps + " kbps", () -> { s.audioKbps = nextInt(new int[]{128, 192, 256, 320}, s.audioKbps); save(); });
         y = cycle(ui, x, y, w, "File", s.container.equals("mkv") ? "MKV" : "MP4 (from crash-safe MKV)", () -> { s.container = s.container.equals("mp4") ? "mkv" : "mp4"; save(); });

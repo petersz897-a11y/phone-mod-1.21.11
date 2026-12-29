@@ -246,6 +246,12 @@ public final class RecordingStudio {
 
     public static void stop() { Recorder r = Recorder.active(); if (r != null) r.stop(null); }
 
+    /** Minecraft's frame limit, lower while the graphics card encodes a recording. */
+    public static int frameLimit(int wanted) {
+        Recorder r = Recorder.active();
+        return r == null || !settings().slowGame ? wanted : Math.min(wanted, r.gameFps());
+    }
+
     static boolean pendingCallStart() { return pendingCallStart; }
     static void cancelPending(String why) { if (pendingCallStart) { pendingCallStart = false; message = why; } }
 

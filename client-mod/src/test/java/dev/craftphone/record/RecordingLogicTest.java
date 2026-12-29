@@ -172,4 +172,12 @@ class RecordingLogicTest {
             assertEquals("(hidden while recording)", RecordingRegions.message("hello"));
         } finally { RecordingRegions.setHideMessages(false); }
     }
+
+    @Test void gameSlowsDownOnlyWhilePicturesAreLost() {
+        assertEquals(66, RecordingPlan.gameFps(66, 15, 60));
+        assertEquals(49, RecordingPlan.gameFps(66, 16, 60));
+        int limit = 66;
+        for (int i = 0; i < 10; i++) limit = RecordingPlan.gameFps(limit, 60, 60);
+        assertEquals(30, limit, "still playable");
+    }
 }

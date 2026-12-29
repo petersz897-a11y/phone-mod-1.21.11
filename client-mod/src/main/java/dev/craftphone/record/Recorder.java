@@ -35,6 +35,7 @@ import java.util.function.Consumer;
 public final class Recorder {
     private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     public static final int QUEUE = 4; // frames in flight; also the number of GPU readback buffers
+    private static final long ENCODER_START_NANOS = 3_000_000_000L; // pictures lost until then say nothing about the load
     private static final long STALLED_NANOS = 15_000_000_000L; // FFmpeg writes twice a second; the start at 4K takes up to 3 s
     public static final String MARKER = ".recording"; // next to an MKV that is still being written; left behind by a crash
 
@@ -74,11 +75,13 @@ public final class Recorder {
     private volatile double captureFps, gameCpu, ffmpegCpu;
     private volatile String gpu = "", warning, error, stopReason;
     private volatile Path result;
-    private long lastCaptured, lastCpuNanos, lastFfmpegCpu, lastSample;
+    private volatile int gameFps = Integer.MAX_VALUE;
+    private long lastCaptured, lastCpuNanos, lastFfmpegCpu, lastSample, lastLost;
 
     private Recorder(Session s) throws IOException {
         this.s = s;
         this.pacer = new RecordingClock.Pacer(s.fps());
+        if (RecordingPlan.hardware(s.encoder())) gameFps = RecordingPlan.GAME_FPS;
         Files.createDirectories(s.folder());
         this.mkv = s.folder().resolve(s.baseName() + ".mkv");
         this.marker = s.folder().resolve(s.baseName() + ".mkv" + MARKER);
@@ -140,6 +143,8 @@ public final class Recorder {
     public Session session() { return s; }
     public Path result() { return result; }
     public Path mkv() { return mkv; }
+    /** What the game should not draw faster than, so that the encoder gets its turn on the graphics card. */
+    public int gameFps() { return gameFps; }
     public String error() { return error; }
     public long clockNanos() { return clock.nanos(); }
     public long ffmpegPid() { return ffmpeg.pid(); }
@@ -297,6 +302,9 @@ public final class Recorder {
             long now = System.nanoTime();
             if (fileBytes != grownTo || state == State.PAUSED || !ffmpeg.isAlive()) { grownTo = fileBytes; grownAt = now; }
             else if (now - grownAt > STALLED_NANOS) { stalled(); return; }
+            long lost = pacer.dropped + dropQueue;
+            if (gameFps != Integer.MAX_VALUE && state == State.RECORDING && clock.nanos() > ENCODER_START_NANOS) gameFps = RecordingPlan.gameFps(gameFps, lost - lastLost, s.fps());
+            lastLost = lost;
             if (lastSample != 0) {
                 double secs = (now - lastSample) / 1e9;
                 captureFps = (captured - lastCaptured) / secs;
