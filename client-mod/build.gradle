@@ -45,6 +45,7 @@ if (!fabricGametest) loom.runs.register('clientGameTest') {
     runDir 'build/run/clientGameTest'
     property 'fabric.client.gametest'
 }
+if (!fabricGametest) tasks.matching { it.name == 'runClientGameTest' }.configureEach { doFirst { delete 'build/run/clientGameTest' } } // as Fabric's own test does: saved games and settings of an earlier run must not decide this one
 
 repositories {
     maven { url = 'https://maven.maxhenkel.de/repository/public'; content { includeGroup 'de.maxhenkel.voicechat' } }
