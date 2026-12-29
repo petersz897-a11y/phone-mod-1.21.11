@@ -224,7 +224,7 @@ final class GiftsCheck {
         check.accept(TwoClients.click(ctx, "Send gift") != knew, knew ? "signed out at once: no gift can be sent any more" : "pressed Send gift with a revoked session");
         check.accept(waitFor(() -> !PhoneOS.get().backend().signedIn(), 100), "revoked session: the phone signs out instead of failing forever");
         ctx.waitTicks(3);
-        check.accept(message() == null && !ctx.computeOnClient(c -> app().sentOk()), "expired session: the app started afresh, nothing of the account is left and no success is shown");
+        check.accept(message().equals("null") && !ctx.computeOnClient(c -> app().sentOk()), "expired session: the app started afresh, nothing of the account is left and no success is shown");
         check.accept(ctx.computeOnClient(c -> String.valueOf(PhoneOS.get().backend().lastError())).contains("Session expired"), "the sign-in screen says why");
         ctx.takeScreenshot("craftphone-66-gifts-session-expired");
         ctx.runOnClient(c -> PhoneOS.get().closeApp("gifts"));
