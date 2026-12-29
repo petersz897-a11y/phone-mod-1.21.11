@@ -38,6 +38,13 @@ public final class Gfx {
         return texture != null;
     }
 
+    private static final Identifier SPRITES = Identifier.of("craftphone", "textures/gui/games.png");
+
+    /** One of the 16x16 pictures for the games (icons/games.py), by its column and row on the sheet. */
+    public static void sprite(DrawContext ctx, int column, int row, int x, int y, int size, int tint) {
+        part(ctx, SPRITES, x, y, size, size, column * 16, row * 16, 16, tint);
+    }
+
     /** Paints over the corners of a rectangle so that it looks rounded, whatever was drawn in it. */
     public static void roundOff(DrawContext ctx, Rect b, int r, int color) {
         var outside = PhoneTextures.outside();

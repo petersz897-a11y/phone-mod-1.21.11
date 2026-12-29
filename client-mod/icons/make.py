@@ -62,6 +62,8 @@ ICONS = {
     'profile': ('#8E8BFF', '#4B45D1', f'<circle cx="12" cy="8.7" r="3.7" {W}/><path d="M12 13.6c-4.3 0-7.3 2.3-7.3 4.9 0 .6.5 1 1.1 1h12.4c.6 0 1.1-.4 1.1-1 0-2.6-3-4.9-7.3-4.9z" {W}/>'),
     'gifts': ('#FF7A93', '#E8204A', line('M12 8.2C9.9 8.2 8 7.3 8 5.9c0-1 .75-1.7 1.65-1.7C11.2 4.2 12 6.3 12 8.2zM12 8.2c2.1 0 4-.9 4-2.3 0-1-.75-1.7-1.65-1.7C12.8 4.2 12 6.3 12 8.2z', 1.5)
               + f'<path d="M5 8.2h6.2v3.6H4.3V8.9c0-.4.3-.7.7-.7zM12.8 8.2H19c.4 0 .7.3.7.7v2.9h-6.9zM5.3 13.2h5.9v6.6H6.5c-.7 0-1.2-.5-1.2-1.2zM12.8 13.2h5.9v5.4c0 .7-.5 1.2-1.2 1.2h-4.7z" {W}/>'),
+    'games': ('#7C5CFF', '#4326C9', f'<path d="M7.6 7.4h8.8c2.6 0 4.3 2 4.7 4.6l.55 3.6c.3 2-1 3.3-2.5 3.3-1 0-1.75-.5-2.3-1.35l-1-1.5H8.15l-1 1.5c-.55.85-1.3 1.35-2.3 1.35-1.5 0-2.8-1.3-2.5-3.3L2.9 12c.4-2.6 2.1-4.6 4.7-4.6z" {W}/>'
+              + line('M8.1 9.9v3.6M6.3 11.7h3.6', 1.5, '#4B2FD0') + '<circle cx="15" cy="12.9" r="1.05" fill="#FF375F"/><circle cx="17.3" cy="10.6" r="1.05" fill="#20B34A"/>'),
     'browser': ('#4FA8FF', '#0B57D8', '<circle cx="12" cy="12" r="7.6" fill="none" stroke="#fff" stroke-width="1.5"/><ellipse cx="12" cy="12" rx="3.3" ry="7.6" fill="none" stroke="#fff" stroke-width="1.4"/>' + line('M4.6 12h14.8M5.6 8.3h12.8M5.6 15.7h12.8', 1.3)),
     'google': ('#FFFFFF', '#EEF0F3', ''.join(f'<path transform="translate(5.4 5.4) scale(.275)" d="{d}" fill="{c}"/>' for c, d in GOOGLE)),
     'youtube': ('#FFFFFF', '#EEF0F3', '<rect x="3.6" y="6.2" width="16.8" height="11.6" rx="3.5" fill="#FF0033"/><path d="M10.1 9.2v5.6l4.8-2.8z" fill="#fff" stroke="#fff" stroke-width=".4" stroke-linejoin="round"/>'),
@@ -105,7 +107,7 @@ if __name__ == '__main__':
     from PIL import Image
     names = list(ICONS)
     sheet = pathlib.Path(tempfile.gettempdir()) / 'craftphone-icons.png'
-    shoot('<div style="width:1280px">' + ''.join(map(svg, names)) + '</div>', sheet, 1280, 1500)
+    shoot('<div style="width:1280px">' + ''.join(map(svg, names)) + '</div>', sheet, 1280, 256 * math.ceil(len(names) / 5) + 100)
     im = Image.open(sheet).convert('RGB')
     OUT.mkdir(parents=True, exist_ok=True)
     for i, n in enumerate(names):

@@ -86,6 +86,7 @@ final class ClientB {
             String number = sync.await(ctx, "a-number", 1200);
             check.accept(number != null && number.equals(TwoClients.encrypted(ctx, e -> e.safetyNumber(chat, aId))), "B's phone shows the same safety number as A's");
             sync.put("b-number", "1");
+            new GamesCheck(ctx, check).withFriend(sync, false, aId);
 
             // A calls B: answer on the call screen.
             check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.INCOMING, 1200), "B's phone rings");

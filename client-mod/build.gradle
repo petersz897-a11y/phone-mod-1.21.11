@@ -21,6 +21,8 @@ else { // stand-ins for classes that older versions don't have
     processResources { filesMatching('craftphone.mixins.json') { filter { String line -> line.contains('"old.') ? '' : line } } }
 }
 
+sourceSets.main.java.srcDir '../shared-contracts/games' // the rules of the board games, the same on the server
+
 version = "${project.mod_version}+${project.minecraft_version}"
 
 // Fabric's in-game test tool exists from 1.21.4 on; the versions before that use dev/craftphone/gametest/compat.

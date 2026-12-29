@@ -57,7 +57,14 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             }
             if ("look".equals(System.getProperty("craftphone.gametestOnly"))) { // icons, 12-hour clock, the server that starts by itself
                 new LookCheck(ctx, this::check, this::log).run();
+                new GamesCheck(ctx, this::check).alone();
                 log("RESULT: ALL CHECKS PASSED (look checks only)");
+                return;
+            }
+            if ("tour".equals(System.getProperty("craftphone.gametestOnly"))) { // pictures of every app, to look at
+                new GamesCheck(ctx, this::check).alone();
+                new GamesCheck(ctx, this::check).tour();
+                log("RESULT: ALL CHECKS PASSED (pictures only)");
                 return;
             }
             if ("motion".equals(System.getProperty("craftphone.gametestOnly"))) { // opening and closing, frame by frame
@@ -144,6 +151,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         pinLock(ctx);
         themes(ctx);
         new LookCheck(ctx, this::check, this::log).run();
+        new GamesCheck(ctx, this::check).alone();
         inWorld(ctx);
         if (Boolean.getBoolean("craftphone.browserTest")) new OnlineCheck(ctx, this::check, this::log).run();
         if (Boolean.getBoolean("craftphone.browserTest")) new BrowserCheck(ctx, this::check, this::log).run();

@@ -45,7 +45,7 @@ public final class FriendsApp extends PhoneApp {
         if (t.startsWith("friend.") || t.equals("presence")) { reload(); if (profile.open()) profile.refresh(); }
     }
 
-    static void loadFriends(Runnable after) {
+    public static void loadFriends(Runnable after) {
         dev.craftphone.os.PhoneOS.get().backend().get("/api/v1/friends").whenComplete((r, e) -> {
             if (e == null) { CACHE.clear(); r.getAsJsonArray().forEach(CACHE::add); }
             if (after != null) after.run();

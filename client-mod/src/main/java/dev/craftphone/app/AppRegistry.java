@@ -18,6 +18,7 @@ public final class AppRegistry {
         add(new AppInfo("discover", "Discover", "⊕", 0xFF64D2FF, Category.COMMUNICATION, "Account", DiscoverApp::new));
         add(new AppInfo("profile", "Account", "@", 0xFF5E5CE6, Category.COMMUNICATION, null, AccountApp::new));
         add(new AppInfo("gifts", "Gifts", "★", 0xFFFF375F, Category.COMMUNICATION, "Account", GiftsApp::new));
+        add(new AppInfo("games", "Games", "#", 0xFF5B3FE0, Category.ENTERTAINMENT, null, dev.craftphone.apps.games.GamesApp::new));
         add(new AppInfo("browser", "Browser", "◎", 0xFF0A84FF, Category.SYSTEM, "Internet", BrowserApp::new));
         add(new AppInfo("google", "Google", "G", 0xFFFFFFFF, Category.SYSTEM, "Internet", () -> WebLauncherApp.google()));
         add(new AppInfo("youtube", "YouTube", "▶", 0xFFFF0000, Category.ENTERTAINMENT, "Internet", () -> WebLauncherApp.youtube()));

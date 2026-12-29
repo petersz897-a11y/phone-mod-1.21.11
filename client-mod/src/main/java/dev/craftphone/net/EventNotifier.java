@@ -2,6 +2,8 @@ package dev.craftphone.net;
 
 import com.google.gson.JsonObject;
 import dev.craftphone.apps.MessagesApp;
+import dev.craftphone.apps.games.GamesApp;
+import dev.craftphone.apps.games.OnlineGame;
 import dev.craftphone.os.PhoneOS;
 
 /** Turns live server events into phone notifications, unless the user is already looking at them. */
@@ -30,6 +32,11 @@ final class EventNotifier {
                     d.getAsJsonObject("user").get("displayName").getAsString() + " declined your request", null);
             case "gift.received" -> os.notify("gifts", "You received a gift",
                     d.getAsJsonObject("from").get("displayName").getAsString() + " sent you " + d.get("giftName").getAsString(), null);
+            case "game.invited", "game.updated" -> {
+                OnlineGame g = OnlineGame.of(d, backend.myId());
+                String news = g.news();
+                if (news != null && !GamesApp.isViewing(g.id())) os.notify("games", OnlineGame.name(g.type()), g.other() + " " + news, String.valueOf(g.id()));
+            }
             default -> { }
         }
     }

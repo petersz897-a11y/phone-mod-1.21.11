@@ -5,15 +5,15 @@ import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.Ui;
 
 /** Shared title bar: optional back arrow, title, optional action on the right. Returns the body area. */
-final class AppHeader {
+public final class AppHeader {
     private AppHeader() {}
 
-    static Rect draw(Ui ui, Rect a, String title, Runnable back, String action, Runnable onAction) {
+    public static Rect draw(Ui ui, Rect a, String title, Runnable back, String action, Runnable onAction) {
         return draw(ui, a, title, back, action, onAction, null, null);
     }
 
     /** Same, with a second action left of the first (e.g. Video next to Call). */
-    static Rect draw(Ui ui, Rect a, String title, Runnable back, String action, Runnable onAction, String action2, Runnable onAction2) {
+    public static Rect draw(Ui ui, Rect a, String title, Runnable back, String action, Runnable onAction, String action2, Runnable onAction2) {
         int x = a.x() + 10;
         if (back != null) {
             Rect b = new Rect(a.x() + 4, a.y() + 3, 16, 16);
@@ -38,7 +38,7 @@ final class AppHeader {
     }
 
     /** A strip that says there is no connection; returns the height it took, 0 while everything works. */
-    static int offline(Ui ui, Rect below) {
+    public static int offline(Ui ui, Rect below) {
         dev.craftphone.net.BackendClient b = dev.craftphone.os.PhoneOS.get().backend();
         if (!b.signedIn() || b.state() == dev.craftphone.net.BackendClient.State.ONLINE) return 0;
         int waiting = b.outbox().waiting();
@@ -51,7 +51,7 @@ final class AppHeader {
         return 15;
     }
 
-    static void empty(Ui ui, Rect area, String line1, String line2) {
+    public static void empty(Ui ui, Rect area, String line1, String line2) {
         ui.centered(line1, area.cx(), area.cy() - 10, ui.theme.text());
         if (line2 != null) ui.wrapped(line2, area.x() + 15, area.cy() + 2, area.w() - 30, ui.theme.muted());
     }

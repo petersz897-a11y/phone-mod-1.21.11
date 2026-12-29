@@ -118,6 +118,7 @@ final class TwoClientCheck {
                 check.accept(TwoClients.click(ctx, "The numbers match"), "A marks B's safety number as compared");
                 check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().backend().encryption(chat).verified().contains(bId), 100), "A's phone remembers that B is verified");
                 ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+                new GamesCheck(ctx, check).withFriend(sync, true, bId);
 
                 // Call B, while already recording gameplay.
                 dev.craftphone.record.Recorder early = RecordingConsentCheck.available() ? RecordingConsentCheck.startBeforeCall(ctx, check) : null;
