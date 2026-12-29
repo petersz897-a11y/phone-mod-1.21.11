@@ -171,7 +171,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: files, merge-multiple: true }
+        with: { path: files, pattern: '{server,mod-*}', merge-multiple: true } # not the logs of the systems job
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
