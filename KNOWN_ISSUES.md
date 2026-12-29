@@ -15,7 +15,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 ## Other Minecraft versions
 - Each file works on exactly the Minecraft version in its name.
 - The files for 1.20.4 and older are built for Java 17, the Java these versions come with, but were tested on Java 21.
-- A 4K recording can take more than a minute to finish while another game or recorder (Medal, for example) uses the same graphics card. Seen in 0.7.3 and 0.7.4.
+- While the graphics card records, the game runs at 66 FPS or less, or the video would stand still ([why](reports/recording-stall.md)). Recording Studio > Settings can switch the limit off. If another game keeps the card busy at the same time, pictures can still get lost.
 - 1.19.4 and older: emoji that the phone's own font doesn't have show as boxes. Text and the phone's own symbols are fine.
 - On some of them the key names in the hint above the phone can be small letters ("[g]"), as Minecraft itself writes them there.
 - Simple Voice Chat calls and the messages with Minecraft servers were only tried on 1.21.11.

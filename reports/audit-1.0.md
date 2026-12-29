@@ -42,6 +42,7 @@ What was wrong before 1.0.0, where, and how it behaves now. Line numbers are tho
 ## Found by the tests of the new parts
 | Where | Before | Now |
 |---|---|---|
+| `mod/record/Recorder.java`, new `mixin/RecordingFrameLimitMixin.java` | A game drawing without a limit left the NVIDIA encoder no turn: almost a still picture, or no end when stopping ([measurements](recording-stall.md)) | The game holds back while the graphics card records |
 | `mod/record/Recorder.java` | An encoder that hung without exiting was not noticed: the phone went on showing "recording", and stopping took more than a minute | After 15 seconds without a new byte the recording ends, keeps the part before and says so |
 | `mod/apps/games/MatchScreen.java` | A move that failed to send while the live connection stayed up was never sent again | Tried again every 5 seconds |
 | `mod/apps/SecurityPage.java` | The result was shown at the top of a page scrolled to its end | The page goes back to the top |

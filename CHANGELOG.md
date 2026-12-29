@@ -13,6 +13,7 @@ CraftPhone OS is now **PhoneOS**. The mod id, saved data and network names stay 
 - `deployment/vps/setup.sh` and Docker Compose set up a public server with https and a TURN relay. A pushed tag builds the release.
 
 **Fixed**
+- Recordings with the graphics card no longer stand still or take minutes to finish ([cause](reports/recording-stall.md)).
 - See [reports/audit-1.0.md](reports/audit-1.0.md).
 
 **Changed**
