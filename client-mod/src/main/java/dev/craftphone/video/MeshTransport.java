@@ -69,6 +69,7 @@ final class MeshTransport implements VideoTransport {
         volatile boolean described, wasConnected;
         final Peer peer;
         final Sender sender;
+        volatile LocalVideo sent;
         volatile LinkStats stats = LinkStats.NONE;
         final long createdAt = System.nanoTime();
         long lastDecoded = -1, lastReceived = -1, lastNanos;
@@ -89,8 +90,7 @@ final class MeshTransport implements VideoTransport {
                 if (s == PeerState.CONNECTED) { wasConnected = true; configure(this, true); }
             });
             peer.onError(e -> LOG.warn("[PhoneOS] video link to {}: {}", uid, e.toString()));
-            LocalVideo l = local;
-            sender = peer.addTrack(l != null && cameraOn ? l : placeholder, "craftphone");
+            sender = peer.addTrack(sent = picture(), "craftphone");
             hello();
         }
 
@@ -116,13 +116,23 @@ final class MeshTransport implements VideoTransport {
             signaller.send(uid, "state", p);
         }
 
+        void show(LocalVideo v) { sent = v; sender.replaceTrack(v); sendState(); }
+
         void close() { try { peer.close(); } catch (RuntimeException e) { LOG.debug("closing link: {}", e.toString()); } }
+    }
+
+    private Link open(long uid) {
+        Link l = new Link(uid);
+        links.put(uid, l);
+        // The camera opens on another thread: ready before the line above, it didn't find this link. No lock, because WebRTC's own threads get there too.
+        if (l.sent != picture()) l.show(picture());
+        return l;
     }
 
     @Override public synchronized void sync(Set<Long> now) {
         if (closed) return;
         remotes = Set.copyOf(now);
-        for (Long uid : now) if (uid != me && !links.containsKey(uid)) links.put(uid, new Link(uid));
+        for (Long uid : now) if (uid != me && !links.containsKey(uid)) open(uid);
         for (Long uid : now) {
             java.util.List<Early> held = early.remove(uid);
             if (held != null) for (Early e : held) if (System.nanoTime() - e.at() < EARLY_TTL_NANOS) onSignal(uid, e.kind(), e.payload());
@@ -146,7 +156,7 @@ final class MeshTransport implements VideoTransport {
             return;
         }
         Link l = links.get(from);
-        if (l == null) { l = new Link(from); links.put(from, l); }
+        if (l == null) l = open(from);
         String rsid = payload.has("sid") ? payload.get("sid").getAsString() : "";
         if (l.remoteSid == null) l.remoteSid = rsid;
         else if (!l.remoteSid.equals(rsid)) {
@@ -157,8 +167,7 @@ final class MeshTransport implements VideoTransport {
                 LOG.info("[PhoneOS] video link to {} restarted by the other side", from);
                 l.close();
                 feeds.computeIfPresent(from, (k, f) -> { f.clear(); return f; });
-                l = new Link(from);
-                links.put(from, l);
+                l = open(from);
             }
             l.remoteSid = rsid;
         }
@@ -175,6 +184,8 @@ final class MeshTransport implements VideoTransport {
         }
     }
 
+    LocalVideo sentTo(long uid) { return links.get(uid).sent; }
+
     @Override public void setLocalVideo(LocalVideo track) {
         local = track;
         announceCamera(track != null);
@@ -183,10 +194,12 @@ final class MeshTransport implements VideoTransport {
     @Override public void announceCamera(boolean on) {
         cameraOn = on && local != null;
         for (Link l : links.values()) {
-            l.sender.replaceTrack(cameraOn ? local : placeholder);
-            l.sendState();
+            l.show(picture());
         }
     }
+
+    /** What others get from us now. */
+    private LocalVideo picture() { LocalVideo l = local; return l != null && cameraOn ? l : placeholder; }
 
     @Override public void apply(QualityController.Decision d, String codec) {
         this.decision = d;
@@ -241,7 +254,7 @@ final class MeshTransport implements VideoTransport {
             if (stuck && me < l.uid) {
                 LOG.info("[PhoneOS] video link to {} did not connect ({}); starting it over", l.uid, l.peer.state());
                 l.close();
-                links.put(l.uid, new Link(l.uid));
+                open(l.uid);
             }
         }
     }
