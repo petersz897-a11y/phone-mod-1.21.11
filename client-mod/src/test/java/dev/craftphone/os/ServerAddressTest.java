@@ -30,4 +30,9 @@ class ServerAddressTest {
         CompletionException e = assertThrows(CompletionException.class, () -> PhoneOS.get().backend().login("someone", "not a real password").join());
         assertEquals("No CraftPhone server is running on this computer. Start it and try again.", BackendClient.message(e));
     }
+
+    @Test void theAddressFromTheBuildIsTheDefault() {
+        assertEquals(System.getProperty("craftphone.serverUrl"), new Settings().backendUrl);
+        assertTrue(new Settings().backendUrl.matches("https?://[^$ ]+"));
+    }
 }

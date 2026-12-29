@@ -98,9 +98,9 @@ dependencies {
 }
 
 processResources {
-    def values = [version: project.version, minecraft: project.findProperty('minecraft_range') ?: "~${project.minecraft_version}"]
+    def values = [version: project.version, minecraft: project.findProperty('minecraft_range') ?: "~${project.minecraft_version}", server: project.server_url]
     inputs.properties values
-    filesMatching('fabric.mod.json') { expand values }
+    filesMatching(['fabric.mod.json', 'craftphone/server.txt']) { expand values }
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -110,7 +110,7 @@ tasks.withType(JavaCompile).configureEach {
 
 // Tests don't start the server the player has in the home folder; -PserverDir=<folder with craftphone-backend.jar> lets the game test start one.
 def noServer = '-Dcraftphone.serverDir=' + file(project.findProperty('serverDir') ?: 'build/no-server')
-test { useJUnitPlatform(); jvmArgs noServer }
+test { useJUnitPlatform(); jvmArgs noServer; systemProperty 'craftphone.serverUrl', project.server_url }
 
 java {
     sourceCompatibility = JavaVersion.toVersion(javaVersion)

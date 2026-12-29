@@ -19,8 +19,18 @@ public final class Settings {
     public boolean privatePreviews = false;
     public List<String> mutedServerPlayers = new ArrayList<>(); // "steve@somesmp", see net/ServerChat
     public int phoneSize = 1; // 0 small, 1 medium, 2 large
-    public String backendUrl = "http://localhost:8080";
+    public String backendUrl = builtInServer();
     private static final String LOCAL = "://(localhost|127\\.0\\.0\\.1)(:\\d+)";
+
+    /** The account server chosen when the mod was built (server_url in gradle.properties). */
+    static String builtInServer() {
+        try (java.io.InputStream in = Settings.class.getResourceAsStream("/craftphone/server.txt")) {
+            if (in != null) return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
+        } catch (java.io.IOException e) {
+            org.slf4j.LoggerFactory.getLogger("CraftPhone").warn("[CraftPhone] The built-in server address can't be read: {}", e.toString());
+        }
+        return "http://localhost:8080";
+    }
 
     /** The address to use for what was typed. The server on this computer has no certificate, so https can only fail there: it becomes http. */
     public static String serverAddress(String typed) { return typed.strip().replaceFirst("(?i)^https(?=" + LOCAL + "/?$)", "http"); }
