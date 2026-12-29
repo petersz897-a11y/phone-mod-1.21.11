@@ -5,7 +5,7 @@ CraftPhone OS is now **PhoneOS**. The mod id, saved data and network names stay 
 
 **New**
 - Games app: chess, tic-tac-toe and 2048, alone or against a friend.
-- Voice goes straight between the players (WebRTC), with the server as fallback. Settings > Calls can switch that off.
+- Voice goes straight between the players (WebRTC), with the server as fallback. Settings > Calls & audio can switch that off.
 - Texts written offline wait encrypted and are sent by themselves. Older messages load when you scroll up. "Delivered" in all chats.
 - Account > Security: password, other devices, clear this PC, delete the account.
 - Account app: "Link Minecraft account" is one tap. Two linked players on the same account server see the phone in each other's hand on any Minecraft server.

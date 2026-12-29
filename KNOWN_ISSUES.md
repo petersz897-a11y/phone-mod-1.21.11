@@ -24,7 +24,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 ## Calls
 - When both sides talk at once on speakers, parts of your own voice get quieter, most in the first seconds. Headphones remain best. If Windows can't provide the speaker sound, only the call's own sound is removed, and the settings say so.
 - Noise suppression treats steady sounds as noise, so a held note of an instrument suffers. It can be switched off.
-- Sound and video go directly between the players, or through a TURN server; sound also has the account server as fallback. All of it is end-to-end encrypted, except the sound in a Simple Voice Chat group; the call screen says which. The server sees who calls whom and when. In a direct call the others could see your IP address: Settings > Calls > "Direct connection" switches that off for sound.
+- Sound and video go directly between the players, or through a TURN server; sound also has the account server as fallback. All of it is end-to-end encrypted, except the sound in a Simple Voice Chat group; the call screen says which. The server sees who calls whom and when. In a direct call the others could see your IP address: Settings > Calls & audio > "Direct connection" switches that off for sound.
 - Video calls are limited to 4 people. More needs a media server (see `reports/video-calls.md`). Sound and picture are not synchronised by a shared clock.
 - Whoever loses the connection to the server for more than about 20 seconds leaves the call. Without Redis, a restart of the backend ends all calls.
 - In a Simple Voice Chat group the speaking dots stay idle, and volume per person is set in Simple Voice Chat's own screen.
