@@ -42,6 +42,9 @@ final class SecurityCheck {
         login(NEW, true, "the account itself is still there");
         open();
         type("Current password", NEW);
+        ctx.getInput().scroll(-20); // the mouse is still over the phone
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("craftphone-67-security-end");
         twice("Delete account");
         check.accept(TwoClients.waitFor(ctx, () -> !PhoneOS.get().backend().signedIn(), 200), "Delete account: signed out");
         login(NEW, false, "the account is gone");

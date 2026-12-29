@@ -10,6 +10,7 @@ import dev.craftphone.ui.Ui;
 
 /** Account > Password & security: change the password, sign out elsewhere, clear this computer, delete the account. */
 final class SecurityPage {
+    private static final int TO_TOP = 1000;
     private final BackendClient backend = PhoneOS.get().backend();
     private final TextInput current = new TextInput(64, false).placeholder("Current password").masked(true);
     private final TextInput next = new TextInput(64, false).placeholder("New password (8+)").masked(true);
@@ -25,6 +26,7 @@ final class SecurityPage {
         message = failed ? BackendClient.message(e) : text;
         current.clear();
         next.clear();
+        scroll.scroll(TO_TOP); // the answer is shown there
     }
 
     private void changePassword() {
@@ -64,9 +66,9 @@ final class SecurityPage {
         ui.input(new Rect(x, y, w, 16), current); y += 19;
         ui.input(new Rect(x, y, w, 16), next); y += 19;
         ui.button(new Rect(x, y, w, 15), busy ? "Please wait..." : "Change password", true, busy ? null : this::changePassword); y += 24;
-        y = action(ui, x, y, w, "Sign out other devices", "Lost a PC? This ends your sessions everywhere else.", this::signOutOthers);
-        y = action(ui, x, y, w, "Clear this PC", "Removes your messages and keys from this PC and signs you out. Old messages can't be read again.", this::clearComputer);
-        y = action(ui, x, y, w, "Delete account", "Type your current password above. Your account, friends and messages are gone for good.", this::deleteAccount);
+        y = action(ui, x, y, w, "Sign out other devices", "Ends your sessions everywhere else.", this::signOutOthers);
+        y = action(ui, x, y, w, "Clear this PC", "Signs out and erases your messages and keys here. They can't be brought back.", this::clearComputer);
+        y = action(ui, x, y, w, "Delete account", "Type your password above first. Everything is gone for good.", this::deleteAccount);
         scroll.measure(y - top, body.h());
         ui.setClip(a);
     }
