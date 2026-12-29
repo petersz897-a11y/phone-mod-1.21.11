@@ -1,0 +1,4 @@
+# Used by docker compose --profile public. Caddy gets and renews the certificate for DOMAIN from .env by itself.
+{$DOMAIN} {
+	reverse_proxy backend:8080
+}

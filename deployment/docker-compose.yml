@@ -2,8 +2,10 @@
 #   copy .env.example .env   (then set a strong POSTGRES_PASSWORD and REDIS_PASSWORD)
 #   docker compose up -d --build
 #   docker compose --profile replicas up -d --build     # also starts a second backend replica on BACKEND2_PORT
-# Put a TLS-terminating reverse proxy (Caddy, nginx, Traefik) in front for anything beyond localhost; with replicas,
-# let it spread /api, /ws and /voice across them (no sticky sessions needed: state and events go through Redis).
+#   docker compose --profile public up -d --build       # on a server with a domain: also https (Caddy) and a relay for calls (coturn);
+#                                                        # set DOMAIN and TURN_SECRET in .env, open 80, 443, 3478 and UDP 49152-49999
+# The backend itself answers only on this computer. With replicas, let a proxy spread /api, /ws and /voice across them
+# (no sticky sessions needed: state and events go through Redis).
 x-backend: &backend
   build:
     context: ..
@@ -19,6 +21,9 @@ x-backend: &backend
     CRAFTPHONE_DB_USER: craftphone
     CRAFTPHONE_DB_PASSWORD: ${POSTGRES_PASSWORD}
     CRAFTPHONE_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    CRAFTPHONE_INVITE_CODE: ${INVITE_CODE:-}
+    CRAFTPHONE_TURN_SECRET: ${TURN_SECRET:-}
+    CRAFTPHONE_TURN_URLS: "${DOMAIN:+turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp}"
     # Ready only when the database and Redis answer (GET /actuator/health/readiness).
     MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: readinessState,db,redis
   healthcheck:
@@ -63,14 +68,43 @@ services:
   backend:
     <<: *backend
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
 
   backend-2:
     <<: *backend
     profiles: ["replicas"]
     ports:
-      - "${BACKEND2_PORT:-8081}:8080"
+      - "127.0.0.1:${BACKEND2_PORT:-8081}:8080"
+
+  https:
+    image: caddy:2
+    profiles: ["public"]
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./public/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+
+  relay:
+    # Carries calls between players whose networks allow no direct connection. Only other callers can be reached through it,
+    # nothing in this machine's or the provider's private network.
+    image: coturn/coturn:4.6
+    profiles: ["public"]
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      DETECT_EXTERNAL_IP: "yes"
+    command: >-
+      -n --log-file=stdout --listening-port=3478 --min-port=49152 --max-port=49999 --realm=${DOMAIN:-localhost}
+      --use-auth-secret --static-auth-secret=${TURN_SECRET:-} --fingerprint --stale-nonce=600 --user-quota=24 --total-quota=600
+      --no-tls --no-dtls --no-cli --no-tcp-relay --no-multicast-peers
+      --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255 --denied-peer-ip=100.64.0.0-100.127.255.255
+      --denied-peer-ip=127.0.0.0-127.255.255.255 --denied-peer-ip=169.254.0.0-169.254.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255
+      --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=::1 --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 
 volumes:
   pgdata:
   redisdata:
+  caddydata:
