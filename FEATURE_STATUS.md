@@ -54,7 +54,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Account (register, sign in, profile, status) | Tested | game test against live backend |
 | Friends (requests, search, profile, remove, block, report) | Tested (request + accept) | game + backend tests |
 | Discover: search by username, display name or verified Minecraft name; filters (online, in game, on phone); suggestions (mutual friends, met in game, newcomers); online list; recently met | Tested (search, profile, add friend from two real clients) | two-client game test + backend tests |
-| Profiles: CraftPhone status and Minecraft activity shown separately, verified Minecraft name and skin face, mutual friends, add / cancel / accept / decline / remove / block / unblock / report, message, call, gift | Tested (add, accept, view) | two-client game test + backend tests |
+| Profiles: PhoneOS status and Minecraft activity shown separately, verified Minecraft name and skin face, mutual friends, add / cancel / accept / decline / remove / block / unblock / report, message, call, gift | Tested (add, accept, view) | two-client game test + backend tests |
 | Privacy & status settings: who can find me, who sees my status, who sees my server, activity, mutual friends, recently met, phone in hand, friend requests | Tested (backend enforcement) | backend tests |
 | Minecraft account linking (Mojang server-join check) | Implemented; verified against a fake Mojang server | needs a real signed-in Minecraft account to try live |
 | Messages (direct, groups, live delivery, reply, edit, delete for everyone, typing, read state, retry on failure) | Tested (live receive + reply from the phone) | game + backend tests |
@@ -85,7 +85,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Video calls, 2 to 4 people: main picture, strip or grid, own picture, full screen, overlay while playing | Tested with a generated picture; **real webcams not tried** | two clients + a third participant |
 | Camera choice with the camera's genuine sizes, test preview, warning when it disappears; adaptive quality; statistics | Tested (disconnection simulated) | unit + live tests |
 | Call survives lost connections; with Redis also a killed backend | Tested with a Redis stand-in | backend tests, `restart-test.sh` |
-| Simple Voice Chat: private group for a call, back to CraftPhone's sound when somebody leaves the server | Tested, LAN and dedicated server | live test `-PwithSvc` |
+| Simple Voice Chat: private group for a call, back to PhoneOS's sound when somebody leaves the server | Tested, LAN and dedicated server | live test `-PwithSvc` |
 | Push-to-talk (hold or toggle) with any screen open | Tested | live test |
 | Echo cancellation, noise suppression, automatic volume (WebRTC), with the PC's sound output as reference | Tested in simulated rooms; **not on real speakers** | `reports/aec.md` |
 | Game sounds quieter during calls, per category | Tested | live test |

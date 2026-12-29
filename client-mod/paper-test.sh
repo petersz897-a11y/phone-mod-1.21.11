@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The packaged server plugin on a real Paper server, with the real relay and a real Minecraft client.
-# Needs: ../backend/build/libs/craftphone-backend.jar (gradlew bootJar), ../server-plugin/build/libs/CraftPhoneServer-*.jar
+# Needs: ../backend/build/libs/craftphone-backend.jar (gradlew bootJar), ../server-plugin/build/libs/PhoneOSServer-*.jar
 # (gradlew jar) and a Paper jar from papermc.io. Paper downloads Minecraft's server on its first start. By running this
 # you accept the Minecraft EULA (https://aka.ms/MinecraftEULA) for the test server.
 # Usage: ./paper-test.sh <paper.jar> <empty work dir>
@@ -21,7 +21,7 @@ mkdir -p "$work/relay" "$work/paper/plugins/bStats"
   "--craftphone.peers[0].name=PaperTestSMP" "--craftphone.peers[0].secret=$secret" ) > "$work/relay.log" 2>&1 & relay_pid=$!
 
 cd "$work/paper"
-cp "$here"/../server-plugin/build/libs/CraftPhoneServer-*.jar plugins/
+cp "$here"/../server-plugin/build/libs/PhoneOSServer-*.jar plugins/
 echo "eula=true" > eula.txt
 echo "enabled: false" > plugins/bStats/config.yml # a test server reports no statistics
 printf '%s\n' server-ip=127.0.0.1 server-port=$paper_port online-mode=false enforce-secure-profile=false level-type=minecraft\\:flat view-distance=4 simulation-distance=4 spawn-protection=0 max-players=4 > server.properties
@@ -41,8 +41,8 @@ expect() { if grep -q "$2" "$1"; then echo "PASS $3"; else echo "FAIL $3"; faile
 
 start_paper "$work/paper-first.log"; stop_paper
 expect "$work/paper-first.log" "Not started: relay.url is not set yet" "a fresh install says what to fill in"
-expect plugins/CraftPhone/config.yml "relay.example.com" "a fresh install writes config.yml"
-sed -i "s#https://relay.example.com#http://localhost:$relay_port#; s/YourServerName/PaperTestSMP/; s/CHANGE_ME/$secret/" plugins/CraftPhone/config.yml
+expect plugins/PhoneOS/config.yml "relay.example.com" "a fresh install writes config.yml"
+sed -i "s#https://relay.example.com#http://localhost:$relay_port#; s/YourServerName/PaperTestSMP/; s/CHANGE_ME/$secret/" plugins/PhoneOS/config.yml
 start_paper "$work/paper.log"
 for _ in $(seq 40); do grep -q "Connected to the relay" "$work/paper.log" && break; sleep 0.5; done
 expect "$work/paper.log" "Connected to the relay as PaperTestSMP" "the plugin connects after filling in config.yml"
@@ -51,7 +51,7 @@ cd "$here"
 ./gradlew runClientGameTest -PtestBackend=http://localhost:$relay_port -PgametestOnly=paper > "$work/live.log" 2>&1 || failed=1
 cd "$work/paper"; stop_paper
 tr -d '\000\r' < "$work/live.log" | grep -E 'GameTest\] (PASS|FAIL|RESULT)' | sed 's/.*GameTest\] //' | cut -c1-400
-problems=$(grep -E "Exception|ERROR|CraftPhone.*WARN|WARN.*CraftPhone" "$work/paper.log"); [ -z "$problems" ] && echo "PASS no errors in Paper's log" || { echo "FAIL Paper's log has:"; echo "$problems" | head -20; failed=1; }
+problems=$(grep -E "Exception|ERROR|PhoneOS.*WARN|WARN.*PhoneOS" "$work/paper.log"); [ -z "$problems" ] && echo "PASS no errors in Paper's log" || { echo "FAIL Paper's log has:"; echo "$problems" | head -20; failed=1; }
 grep -q "$secret" "$work/paper.log" "$work/relay.log" && { echo "FAIL the secret is in a log"; failed=1; } || echo "PASS the secret is in no log"
 grep -q "Hi back from the phone" "$work/relay.log" && { echo "FAIL text in the relay's log"; failed=1; } || echo "PASS no message text in the relay's log"
 exit $failed

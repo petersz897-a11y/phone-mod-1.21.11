@@ -33,7 +33,7 @@ import java.util.function.Consumer;
  * MC-free, so the whole pipeline also runs in plain unit tests with synthetic frames.
  */
 public final class Recorder {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     public static final int QUEUE = 4; // frames in flight; also the number of GPU readback buffers
     public static final String MARKER = ".recording"; // next to an MKV that is still being written; left behind by a crash
 
@@ -91,22 +91,22 @@ public final class Recorder {
                 ports.add(ss.getLocalPort());
             }
             var enc = new RecordingPlan.Encode(s.ffmpeg(), s.out(), s.fps(), s.encoder(), s.bitrateKbps(), s.speed(), s.audioCodec(), s.audioKbps(),
-                    ports, s.tracks().stream().map(Track::name).toList(), "CraftPhone recording " + s.baseName(), s.description(), mkv.toString());
+                    ports, s.tracks().stream().map(Track::name).toList(), "PhoneOS recording " + s.baseName(), s.description(), mkv.toString());
             this.ffmpeg = new ProcessBuilder(RecordingPlan.encodeArgs(enc)).start();
         } catch (IOException e) {
             closeServers();
             Files.deleteIfExists(marker);
             throw e;
         }
-        Thread err = new Thread(this::drainStderr, "CraftPhone-RecFfmpegLog");
+        Thread err = new Thread(this::drainStderr, "PhoneOS-RecFfmpegLog");
         err.setDaemon(true);
         err.start();
         for (Track t : s.tracks()) for (AudioSources.Source src : t.sources()) {
             try { src.start(); } catch (IOException e) { warning = src.name() + " could not start: " + e.getMessage(); }
         }
-        writer = daemon(this::writeVideo, "CraftPhone-RecWriter");
-        audio = daemon(this::writeAudio, "CraftPhone-RecAudio");
-        monitor = daemon(this::watch, "CraftPhone-RecMonitor");
+        writer = daemon(this::writeVideo, "PhoneOS-RecWriter");
+        audio = daemon(this::writeAudio, "PhoneOS-RecAudio");
+        monitor = daemon(this::watch, "PhoneOS-RecMonitor");
     }
 
     private static Thread daemon(Runnable r, String name) {
@@ -123,7 +123,7 @@ public final class Recorder {
         long free = Files.getFileStore(Files.createDirectories(s.folder())).getUsableSpace();
         if (free < s.minFreeBytes()) throw new IOException("Not enough free space: " + (free >> 20) + " MB left in " + s.folder());
         current = new Recorder(s);
-        LOG.info("[CraftPhone] Recording started: {} ({}x{} -> {}x{} @{} {}), {}", current.mkv.getFileName(), s.out().srcW(), s.out().srcH(),
+        LOG.info("[PhoneOS] Recording started: {} ({}x{} -> {}x{} @{} {}), {}", current.mkv.getFileName(), s.out().srcW(), s.out().srcH(),
                 s.out().outW(), s.out().outH(), s.fps(), s.encoder(), s.out().label());
         return current;
     }
@@ -190,7 +190,7 @@ public final class Recorder {
         endNanos = clock.nanos();
         state = State.STOPPING;
         stopReason = reason;
-        daemon(this::finish, "CraftPhone-RecStop");
+        daemon(this::finish, "PhoneOS-RecStop");
     }
 
     // ---- writer ----
@@ -338,7 +338,7 @@ public final class Recorder {
         try { Files.deleteIfExists(marker); } catch (IOException ignored) { }
         result = file;
         state = exit == 0 ? State.DONE : State.FAILED;
-        LOG.info("[CraftPhone] Recording finished: {} ({} frames, {} repeated, {} dropped, {} audio frames){}", result.getFileName(), pacer.written,
+        LOG.info("[PhoneOS] Recording finished: {} ({} frames, {} repeated, {} dropped, {} audio frames){}", result.getFileName(), pacer.written,
                 pacer.duplicated, pacer.dropped + dropQueue, audioFrames, error == null ? "" : " - " + error);
         done();
     }
@@ -349,7 +349,7 @@ public final class Recorder {
             error = why;
             state = State.FAILED;
         }
-        LOG.error("[CraftPhone] Recording failed: {}", why);
+        LOG.error("[PhoneOS] Recording failed: {}", why);
         stopVideo = true;
         stopAudio = true;
         clock.pause();
@@ -364,7 +364,7 @@ public final class Recorder {
     private void done() {
         List<Consumer<Recorder>> l;
         synchronized (onFinish) { l = List.copyOf(onFinish); }
-        for (Consumer<Recorder> c : l) try { c.accept(this); } catch (RuntimeException e) { LOG.warn("[CraftPhone] recording listener failed", e); }
+        for (Consumer<Recorder> c : l) try { c.accept(this); } catch (RuntimeException e) { LOG.warn("[PhoneOS] recording listener failed", e); }
     }
 
     private void closeSources() { for (Track t : s.tracks()) for (AudioSources.Source src : t.sources()) src.close(); }

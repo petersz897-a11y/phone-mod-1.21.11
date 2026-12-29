@@ -17,10 +17,10 @@ import java.util.function.Supplier;
 
 /** Loads a JSON file into a POJO and saves it atomically off the render thread. */
 public final class JsonStore<T> {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "CraftPhone-IO");
+        Thread t = new Thread(r, "PhoneOS-IO");
         t.setDaemon(true);
         return t;
     });
@@ -46,7 +46,7 @@ public final class JsonStore<T> {
             return v == null ? defaults.get() : v;
         } catch (Exception e) {
             // Keep the unreadable file for inspection instead of silently overwriting the user's data.
-            LOG.warn("[CraftPhone] Could not read {} ({}); using defaults and keeping a .corrupt copy", path, e.toString());
+            LOG.warn("[PhoneOS] Could not read {} ({}); using defaults and keeping a .corrupt copy", path, e.toString());
             try { Files.copy(path, path.resolveSibling(path.getFileName() + ".corrupt"), StandardCopyOption.REPLACE_EXISTING); } catch (IOException ignored) {}
             return defaults.get();
         }
@@ -71,7 +71,7 @@ public final class JsonStore<T> {
             Files.writeString(tmp, json, StandardCharsets.UTF_8);
             Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
-            LOG.error("[CraftPhone] Failed to save {}", path, e);
+            LOG.error("[PhoneOS] Failed to save {}", path, e);
         }
     }
 }

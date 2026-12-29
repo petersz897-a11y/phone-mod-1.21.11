@@ -41,7 +41,7 @@ import java.util.concurrent.TimeUnit;
 final class DirectVoice {
     interface Signaller { void send(long to, JsonObject payload); }
 
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final int STUCK_S = 15, TRIES = 4, MAX_BUFFERED = 4096, MAX_FRAME = 1500;
 
     private final long me;
@@ -53,7 +53,7 @@ final class DirectVoice {
     private Set<Long> others = Set.of();
     private WebRtc rtc;
     private final ScheduledExecutorService thread = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "CraftPhone-DirectVoice");
+        Thread t = new Thread(r, "PhoneOS-DirectVoice");
         t.setDaemon(true);
         return t;
     });
@@ -77,8 +77,8 @@ final class DirectVoice {
                 }
             }
             peer = rtc.createPeer(b.build());
-            peer.onError(e -> LOG.info("[CraftPhone] direct voice to {}: {}", user, e.toString()));
-            peer.onStateChange(s -> LOG.info("[CraftPhone] direct voice to {}: {}", user, s));
+            peer.onError(e -> LOG.info("[PhoneOS] direct voice to {}: {}", user, e.toString()));
+            peer.onStateChange(s -> LOG.info("[PhoneOS] direct voice to {}: {}", user, s));
             if (me < user) use(peer.createChannel("voice", ChannelOptions.builder().ordered(false).maxRetransmits(0).build()));
             else peer.onChannel(this::use);
         }
@@ -100,14 +100,14 @@ final class DirectVoice {
     DirectVoice(long me, JsonObject ice, Signaller signaller, VoiceConnection.Receiver receiver) {
         this.me = me; this.ice = ice; this.signaller = signaller; this.receiver = receiver;
         run(() -> {
-            if (!RtcSupport.available()) { LOG.info("[CraftPhone] No direct voice on this system; the server carries the sound"); return; }
-            rtc = WebRtc.builder().audio(AudioMode.HEADLESS).errorHandler(e -> LOG.info("[CraftPhone] direct voice: {}", e.toString())).build();
+            if (!RtcSupport.available()) { LOG.info("[PhoneOS] No direct voice on this system; the server carries the sound"); return; }
+            rtc = WebRtc.builder().audio(AudioMode.HEADLESS).errorHandler(e -> LOG.info("[PhoneOS] direct voice: {}", e.toString())).build();
         });
         thread.scheduleWithFixedDelay(guarded(this::restartStuck), STUCK_S, STUCK_S / 3, TimeUnit.SECONDS);
     }
 
     private void run(Runnable r) { try { thread.execute(guarded(r)); } catch (RejectedExecutionException closed) { LOG.debug("direct voice is closed"); } }
-    private static Runnable guarded(Runnable r) { return () -> { try { r.run(); } catch (RuntimeException e) { LOG.warn("[CraftPhone] direct voice: {}", e.toString()); } }; }
+    private static Runnable guarded(Runnable r) { return () -> { try { r.run(); } catch (RuntimeException e) { LOG.warn("[PhoneOS] direct voice: {}", e.toString()); } }; }
 
     /** The other people in the call now. */
     void sync(Set<Long> now) {

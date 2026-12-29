@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Finding other CraftPhone players through the backend, independent of which Minecraft server anyone is on.
+ * Finding other PhoneOS players through the backend, independent of which Minecraft server anyone is on.
  * Every list honours blocks, "discoverable" and the per-user presence privacy applied by {@link UserService#view}.
  */
 @RestController

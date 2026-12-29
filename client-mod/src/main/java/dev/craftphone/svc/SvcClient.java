@@ -9,9 +9,9 @@ import net.minecraft.client.MinecraftClient;
 
 /**
  * Client side of call audio routing. While in a call it tells the server companion (if the current server has one) the
- * call id, the call's route key from the backend, the number of joined participants and the CraftPhone mute; the companion
+ * call id, the call's route key from the backend, the number of joined participants and the PhoneOS mute; the companion
  * answers whether this call now runs in a Simple Voice Chat group, and {@link CallManager} stops or restarts the relay.
- * Without a companion nothing is sent and calls stay on the CraftPhone relay (works across servers).
+ * Without a companion nothing is sent and calls stay on the PhoneOS relay (works across servers).
  */
 public final class SvcClient {
     private static RoutePayloads.Announce sent;

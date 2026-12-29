@@ -17,6 +17,6 @@ public interface VoiceGroups {
     /** Takes the player out of any call group and back into their previous group if it still exists. */
     void release(UUID player);
 
-    /** Players whose microphone audio must be dropped (CraftPhone mute in a voice chat group). */
+    /** Players whose microphone audio must be dropped (PhoneOS mute in a voice chat group). */
     void setMuted(Set<UUID> muted);
 }

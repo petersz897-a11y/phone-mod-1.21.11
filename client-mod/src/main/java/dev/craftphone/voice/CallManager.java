@@ -30,7 +30,7 @@ import java.util.function.BooleanSupplier;
 public final class CallManager {
     public enum State { IDLE, OUTGOING, INCOMING, IN_CALL }
 
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final String SIGNAL = "voice-1";
 
     private final PhoneOS os;
@@ -68,7 +68,7 @@ public final class CallManager {
     /** Muted, or push-to-talk is on and not held: nothing from the microphone may reach the call, whichever audio route is used. */
     public boolean micSilenced() { return muted || os.settings().pushToTalk && !pushToTalkHeld.getAsBoolean(); }
 
-    // ---- audio route: CraftPhone relay, or a Simple Voice Chat group formed by the server companion (dev.craftphone.svc) ----
+    // ---- audio route: PhoneOS relay, or a Simple Voice Chat group formed by the server companion (dev.craftphone.svc) ----
     private boolean muted, audioWanted, svcRoute;
     private volatile long sent, received, directReceived;
 
@@ -77,7 +77,7 @@ public final class CallManager {
         return !active() ? dev.craftphone.video.AudioRoute.NONE : svcRoute ? dev.craftphone.video.AudioRoute.SVC_GROUP : dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE;
     }
 
-    /** Audio packets this client sent and could play from CraftPhone's own voice, directly or over the relay (all calls since start). */
+    /** Audio packets this client sent and could play from PhoneOS's own voice, directly or over the relay (all calls since start). */
     public long audioPacketsSent() { return sent; }
     public long audioPacketsReceived() { return received; }
     /** Those that came straight from the other player. */
@@ -124,7 +124,7 @@ public final class CallManager {
         });
     }
 
-    /** True while the sound of this call is end-to-end encrypted by CraftPhone. */
+    /** True while the sound of this call is end-to-end encrypted by PhoneOS. */
     public boolean endToEnd() { return active() && !svcRoute && crypto.ready(); }
     public long audioKeyId() { return crypto.keyId(); }
 
@@ -380,7 +380,7 @@ public final class CallManager {
             body.addProperty("kind", "voice");
             body.add("payload", JsonParser.parseString(sealed));
             return b.post("/api/v1/calls/" + id + "/signal", body);
-        }).handle((r, e) -> { if (e != null) LOG.debug("[CraftPhone] voice signal to {} failed: {}", to, BackendClient.message(e)); return null; });
+        }).handle((r, e) -> { if (e != null) LOG.debug("[PhoneOS] voice signal to {} failed: {}", to, BackendClient.message(e)); return null; });
     }
 
     private void onSignal(JsonObject d) {
@@ -388,7 +388,7 @@ public final class CallManager {
         if (v == null || !d.get("kind").getAsString().equals("voice") || d.get("callId").getAsLong() != callId() || !d.get("payload").isJsonObject()) return;
         long from = d.get("from").getAsLong(), conversation = conversation(call), id = callId();
         os.backend().encrypted(k -> k.openSignal(conversation, id, from, SIGNAL, d.get("payload").toString())).whenComplete((payload, e) -> {
-            if (e != null) LOG.warn("[CraftPhone] A voice signal was refused: {}", BackendClient.message(e));
+            if (e != null) LOG.warn("[PhoneOS] A voice signal was refused: {}", BackendClient.message(e));
             else if (v == direct) v.onSignal(from, JsonParser.parseString(payload).getAsJsonObject());
         });
     }

@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: CraftPhone API
+  title: PhoneOS API
   version: 1.0.0
   description: |
-    REST API of the CraftPhone backend. All paths are versioned under /api/v1. Errors always use
+    REST API of the PhoneOS backend. All paths are versioned under /api/v1. Errors always use
     {"error":{"code":"...","message":"..."}}. Authenticated calls send "Authorization: Bearer <accessToken>".
     Access tokens last 15 minutes; refresh tokens 30 days and rotate on every use. Timestamps are epoch milliseconds.
 servers:

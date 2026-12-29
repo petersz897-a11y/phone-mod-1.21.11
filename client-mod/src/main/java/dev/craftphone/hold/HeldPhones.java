@@ -5,7 +5,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Which other players are holding a CraftPhone, as told by the server companion (same server, authoritative) or by
+ * Which other players are holding a PhoneOS, as told by the server companion (same server, authoritative) or by
  * the backend's mutual-sighting check (linked accounts on servers without the companion). Cleared on disconnect.
  */
 public final class HeldPhones {

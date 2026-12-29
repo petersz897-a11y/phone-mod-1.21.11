@@ -24,10 +24,10 @@ import java.util.function.Consumer;
  * Simple Voice Chat plugin, registered through the "voicechat" entrypoint in fabric.mod.json, so voice chat instantiates it
  * only when it is installed. Server side it hands voice chat's group API to the {@link CallRouter}; client side it records
  * the connection / mute / disabled state voice chat reports. Any linkage failure (incompatible voice chat version) turns off
- * this integration only; calls keep working on the CraftPhone relay.
+ * this integration only; calls keep working on the PhoneOS relay.
  */
 public final class CraftPhoneSvcPlugin implements VoicechatPlugin {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
 
     @Override
     public String getPluginId() { return "craftphone"; }
@@ -36,10 +36,10 @@ public final class CraftPhoneSvcPlugin implements VoicechatPlugin {
     public void initialize(VoicechatApi api) {
         if (!SvcStatus.apiCompatible()) {
             SvcStatus.disabledReason = "Voice chat API " + SvcStatus.apiVersion() + " is older than " + SvcStatus.MIN_API;
-            LOG.warn("[CraftPhone] Simple Voice Chat integration disabled: {}", SvcStatus.disabledReason);
+            LOG.warn("[PhoneOS] Simple Voice Chat integration disabled: {}", SvcStatus.disabledReason);
             return;
         }
-        LOG.info("[CraftPhone] Simple Voice Chat integration loaded (voice chat API {})", SvcStatus.apiVersion());
+        LOG.info("[PhoneOS] Simple Voice Chat integration loaded (voice chat API {})", SvcStatus.apiVersion());
     }
 
     @Override
@@ -76,9 +76,9 @@ public final class CraftPhoneSvcPlugin implements VoicechatPlugin {
             try { handler.accept(e); }
             catch (LinkageError err) { // the installed voice chat lacks something this build uses
                 SvcStatus.disabledReason = "Incompatible Simple Voice Chat: " + err;
-                LOG.error("[CraftPhone] Simple Voice Chat integration disabled", err);
+                LOG.error("[PhoneOS] Simple Voice Chat integration disabled", err);
                 CallRouter.setVoiceGroups(null);
-            } catch (RuntimeException ex) { LOG.warn("[CraftPhone] Simple Voice Chat event {} failed", type.getSimpleName(), ex); }
+            } catch (RuntimeException ex) { LOG.warn("[PhoneOS] Simple Voice Chat event {} failed", type.getSimpleName(), ex); }
         });
     }
 }

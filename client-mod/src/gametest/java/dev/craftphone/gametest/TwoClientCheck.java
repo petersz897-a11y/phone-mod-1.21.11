@@ -23,7 +23,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
- * Two real Minecraft clients with CraftPhone, each in its own world (two different servers; A's has the companion,
+ * Two real Minecraft clients with PhoneOS, each in its own world (two different servers; A's has the companion,
  * B's has not): they find each other through Discover, become friends, see each other's status, chat, call, and
  * then B joins A's world, where A sees B holding the phone through the companion.
  */
@@ -54,7 +54,7 @@ final class TwoClientCheck {
         log.accept("launched client B (log: " + syncDir.resolve("client-b.log") + ")");
         try {
             TwoClients.register(ctx, base, aName, "Alex");
-            check.accept(ctx.computeOnClient(c -> PhoneOS.get().backend().signedIn()), "A registered a CraftPhone account");
+            check.accept(ctx.computeOnClient(c -> PhoneOS.get().backend().signedIn()), "A registered a PhoneOS account");
             TwoClients.patchMe(ctx, "{\"showStatus\":\"everyone\",\"shareServer\":\"friends\"}");
             ctx.runOnClient(c -> {
                 PhoneOS.get().settings().shareServerAddress = true;
@@ -72,7 +72,7 @@ final class TwoClientCheck {
                 long bId = Long.parseLong(bIdText.strip());
                 bIdSeen = bId;
 
-                // Discover B from a different server, through the CraftPhone backend.
+                // Discover B from a different server, through the PhoneOS backend.
                 TwoClients.openPhone(ctx, "discover", null);
                 ctx.runOnClient(c -> discover().search(bName));
                 check.accept(TwoClients.waitFor(ctx, () -> discover().shows(bId), 200), "A finds B by username in Discover");
@@ -129,9 +129,9 @@ final class TwoClientCheck {
                 check.accept(sync.await(ctx, "b-in-call", 1500) != null, "B answered A's call");
                 check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL, 200), "A is in the call with B");
                 ctx.waitTicks(40);
-                // Different servers: the call stays on the CraftPhone relay even though A's server has Simple Voice Chat.
+                // Different servers: the call stays on the PhoneOS relay even though A's server has Simple Voice Chat.
                 check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE,
-                        "A and B on different servers: A's call audio uses CraftPhone's own voice");
+                        "A and B on different servers: A's call audio uses PhoneOS's own voice");
                 if (LeakCheck.captureDir() == null) {
                     check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().directAudio(), 400), "A's sound goes straight to B, not through the server");
                     long direct = ctx.computeOnClient(c -> PhoneOS.get().calls().directPacketsReceived());

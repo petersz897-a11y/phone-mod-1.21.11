@@ -19,7 +19,7 @@ import java.util.List;
  * keep working. Nothing in this package touches native code before {@link #available()} returned true.
  */
 public final class RtcSupport {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static volatile Boolean available;
     private static volatile String error;
     private static volatile List<String> hardwareEncoders = List.of();
@@ -39,12 +39,12 @@ public final class RtcSupport {
             for (VideoCodecInfo c : new HardwareVideoEncoderFactory().getHardwareCodecs()) if (!hw.contains(c.getName())) hw.add(c.getName());
             hardwareEncoders = List.copyOf(hw);
             available = true;
-            LOG.info("[CraftPhone] WebRTC ready; hardware encoders: {}", hw.isEmpty() ? "none (software)" : hw);
+            LOG.info("[PhoneOS] WebRTC ready; hardware encoders: {}", hw.isEmpty() ? "none (software)" : hw);
         } catch (Throwable t) { // UnsatisfiedLinkError, ExceptionInInitializerError, ...: never take the game down
             available = false;
             error = "Video calls are unavailable on this system: the WebRTC library could not be loaded (" + t.getClass().getSimpleName()
                     + (t.getMessage() == null ? "" : ": " + t.getMessage()) + "). Voice calls still work.";
-            LOG.error("[CraftPhone] {}", error, t);
+            LOG.error("[PhoneOS] {}", error, t);
         }
         return available;
     }
@@ -77,7 +77,7 @@ public final class RtcSupport {
                 out.add(new Camera(d.getName(), d.getDescriptor(), List.copyOf(modes)));
             }
         } catch (RuntimeException e) {
-            LOG.warn("[CraftPhone] Listing cameras failed: {}", e.toString());
+            LOG.warn("[PhoneOS] Listing cameras failed: {}", e.toString());
         }
         return out;
     }

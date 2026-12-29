@@ -28,7 +28,7 @@ public final class SvcDiagnostics {
             out.add(new Line("Voice chat", SvcStatus.text(SvcStatus.clientDisabled, "disabled (deafened)", "enabled")));
         }
         Boolean server = SvcClient.serverSvc();
-        out.add(new Line("This server", server == null ? "no CraftPhone companion" : server ? "companion with Simple Voice Chat" : "companion, no Simple Voice Chat"));
+        out.add(new Line("This server", server == null ? "no PhoneOS companion" : server ? "companion with Simple Voice Chat" : "companion, no Simple Voice Chat"));
         out.add(new Line("Call audio now", routeLabel(cm)));
         if (cm.active() && !SvcClient.detail().isEmpty()) out.add(new Line("Why", SvcClient.detail()));
         return out;
@@ -38,7 +38,7 @@ public final class SvcDiagnostics {
         AudioRoute r = cm.audioRoute();
         return switch (r) {
             case NONE -> "no call";
-            case CRAFTPHONE_VOICE -> cm.directAudio() ? "direct connection" : "CraftPhone server";
+            case CRAFTPHONE_VOICE -> cm.directAudio() ? "direct connection" : "PhoneOS server";
             case SVC_GROUP -> "Simple Voice Chat group";
         };
     }
@@ -52,7 +52,7 @@ public final class SvcDiagnostics {
             ui.right(ui.trim(l.value(), c.w() - 70), c.right(), y, ui.theme.text());
             y += 10;
         }
-        return y + ui.wrapped("When everyone in a call is on the same server and that server runs Simple Voice Chat with CraftPhone, the call moves into a private voice chat group (only call members hear it). Per-player volume, mute and deafen are then Simple Voice Chat's own controls; CraftPhone's Mute still works.",
+        return y + ui.wrapped("When everyone in a call is on the same server and that server runs Simple Voice Chat with PhoneOS, the call moves into a private voice chat group (only call members hear it). Per-player volume, mute and deafen are then Simple Voice Chat's own controls; PhoneOS's Mute still works.",
                 c.x(), y + 2, c.w(), ui.theme.muted()) + 6;
     }
 }

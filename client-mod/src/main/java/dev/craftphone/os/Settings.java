@@ -27,7 +27,7 @@ public final class Settings {
         try (java.io.InputStream in = Settings.class.getResourceAsStream("/craftphone/server.txt")) {
             if (in != null) return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
         } catch (java.io.IOException e) {
-            org.slf4j.LoggerFactory.getLogger("CraftPhone").warn("[CraftPhone] The built-in server address can't be read: {}", e.toString());
+            org.slf4j.LoggerFactory.getLogger("PhoneOS").warn("[PhoneOS] The built-in server address can't be read: {}", e.toString());
         }
         return "http://localhost:8080";
     }

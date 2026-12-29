@@ -43,13 +43,13 @@ public final class BrowserEngine {
     /** Something that reacts to page events (the Browser app): popups, downloads, dialogs, history. */
     public interface Listener { void onEvent(String ev, WebTab tab, JsonObject e); }
 
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final Gson GSON = new Gson();
     public static final String JCEF_VERSION = "152.0.6";
     /** Size of the Windows x64 Chromium package jcefmaven downloads from Maven Central (about 370 MB once unpacked). */
     public static final long DOWNLOAD_MB = 171;
     static final int HEADER = 64;
-    private static final String UA = "Mozilla/5.0 (Linux; Android 14; CraftPhone) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36";
+    private static final String UA = "Mozilla/5.0 (Linux; Android 14; PhoneOS) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36";
     private static final BrowserEngine INSTANCE = new BrowserEngine();
 
     /** Close the helper after this long with no open tab; suspend tabs not drawn for this long (phone put away). */
@@ -119,7 +119,7 @@ public final class BrowserEngine {
 
     private static final String VERIFIED_MARKER = "craftphone-verified.txt";
 
-    /** Installed by CraftPhone from a package that passed the pinned SHA-256 check (older unchecked installs don't count). */
+    /** Installed by PhoneOS from a package that passed the pinned SHA-256 check (older unchecked installs don't count). */
     public static boolean installed() {
         try {
             Path dir = installDir();
@@ -192,14 +192,14 @@ public final class BrowserEngine {
     // ---- lifecycle ----
     public void start() {
         if (state == State.STARTING || state == State.READY) return;
-        LOG.info("[CraftPhone] Starting the browser ({})", usesPcBrowser() ? pcBrowser.getFileName() : "CraftPhone's Chromium");
+        LOG.info("[PhoneOS] Starting the browser ({})", usesPcBrowser() ? pcBrowser.getFileName() : "PhoneOS's Chromium");
         if (usesPcBrowser()) density = WebPolicy.density(dev.craftphone.render.LiveScreenPolicy.scale(2, monitorHeight()));
         state = State.STARTING;
         stage = "Starting browser";
         error = null;
         stopping = false;
         touch();
-        Thread t = new Thread(this::launch, "CraftPhone-Browser-Launch");
+        Thread t = new Thread(this::launch, "PhoneOS-Browser-Launch");
         t.setDaemon(true);
         t.start();
     }
@@ -246,11 +246,11 @@ public final class BrowserEngine {
             Process p = pb.start();
             process = p;
             stdin = new OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8);
-            Thread reader = new Thread(() -> read(p), "CraftPhone-Browser-Events");
+            Thread reader = new Thread(() -> read(p), "PhoneOS-Browser-Events");
             reader.setDaemon(true);
             reader.start();
         } catch (Exception e) {
-            LOG.warn("[CraftPhone] Browser helper could not start", e);
+            LOG.warn("[PhoneOS] Browser helper could not start", e);
             JsonObject fail = new JsonObject();
             fail.addProperty("ev", "fail");
             fail.addProperty("msg", e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -292,7 +292,7 @@ public final class BrowserEngine {
             Path jna = Path.of(com.sun.jna.Native.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             cp += java.io.File.pathSeparator + jna.toAbsolutePath();
         } catch (Exception e) {
-            LOG.warn("[CraftPhone] JNA not found for the browser helper: {}", e.toString());
+            LOG.warn("[PhoneOS] JNA not found for the browser helper: {}", e.toString());
         }
         return cp;
     }
@@ -306,7 +306,7 @@ public final class BrowserEngine {
         if (platform == null) throw new IOException("The in-phone browser's Chromium package is only verified for Windows x64 so far.");
         Path dir = installDir();
         Path jar = dir.resolveSibling(dir.getFileName() + ".download.jar");
-        if (Files.exists(dir)) deleteTree(dir); // an older install CraftPhone did not verify
+        if (Files.exists(dir)) deleteTree(dir); // an older install PhoneOS did not verify
         stage = "Downloading Chromium 0%";
         ChromiumPackage.download(downloadOverride != null ? downloadOverride : ChromiumPackage.url(platform), jar, ChromiumPackage.sha256(),
                 pct -> stage = "Downloading Chromium " + pct + "%");
@@ -337,7 +337,7 @@ public final class BrowserEngine {
             String line;
             while ((line = r.readLine()) != null) {
                 try { inbox.add(GSON.fromJson(line, JsonObject.class)); }
-                catch (Exception e) { LOG.debug("[CraftPhone] Browser helper said: {}", line); }
+                catch (Exception e) { LOG.debug("[PhoneOS] Browser helper said: {}", line); }
             }
         } catch (IOException ignored) {
             // stream closed: the exit event below reports why
@@ -383,7 +383,7 @@ public final class BrowserEngine {
     /** Stops the helper and every Chromium process. Tabs are kept and reopen from their address next time. */
     public void stop() {
         Process p = process;
-        if (p != null) LOG.info("[CraftPhone] Stopping the browser helper");
+        if (p != null) LOG.info("[PhoneOS] Stopping the browser helper");
         suspendAll();
         if (p == null) { state = State.OFF; return; }
         stopping = true;
@@ -393,7 +393,7 @@ public final class BrowserEngine {
             process = null;
             state = State.OFF;
             stage = "";
-            closer = new Thread(host::close, "CraftPhone-Browser-Close");
+            closer = new Thread(host::close, "PhoneOS-Browser-Close");
             closer.start();
             return;
         }
@@ -420,7 +420,7 @@ public final class BrowserEngine {
         JsonObject e;
         while ((e = inbox.poll()) != null) {
             try { handle(e); } // the helper is not trusted: a malformed event must not take Minecraft down
-            catch (RuntimeException bad) { LOG.warn("[CraftPhone] Ignored a bad browser event: {}", bad.toString()); }
+            catch (RuntimeException bad) { LOG.warn("[PhoneOS] Ignored a bad browser event: {}", bad.toString()); }
         }
         long now = System.currentTimeMillis();
         boolean anyLive = tabs.values().stream().anyMatch(t -> t.live);
@@ -444,7 +444,7 @@ public final class BrowserEngine {
                 state = State.FAILED;
                 error = e.get("msg").getAsString();
                 protectionFailed = e.has("code") && e.get("code").getAsString().equals("LOW_INTEGRITY");
-                LOG.warn("[CraftPhone] Browser could not start: {}", error);
+                LOG.warn("[PhoneOS] Browser could not start: {}", error);
             }
             case "exit" -> onExit(e.get("code").getAsInt(), e.get("pid").getAsLong());
             case "probe" -> { Consumer<String> cb = js.remove(-e.get("id").getAsInt()); if (cb != null) cb.accept(e.get("result").getAsString()); }
@@ -473,7 +473,7 @@ public final class BrowserEngine {
     private void onReady(JsonObject e) {
         version = e.get("version").getAsString().replace('\n', ' ');
         stage = "";
-        if (edge != null) { state = State.READY; LOG.info("[CraftPhone] Browser ready: {}", version); return; }
+        if (edge != null) { state = State.READY; LOG.info("[PhoneOS] Browser ready: {}", version); return; }
         helperIntegrity = WinSecurity.windows() ? WinSecurity.integrityOf(hostPid()) : null;
         if (protection() == Protection.LOW_INTEGRITY && !WinSecurity.LOW.equals(helperIntegrity)) {
             stop();
@@ -483,7 +483,7 @@ public final class BrowserEngine {
             return;
         }
         state = State.READY;
-        LOG.info("[CraftPhone] Browser helper ready, integrity {}", helperIntegrity);
+        LOG.info("[PhoneOS] Browser helper ready, integrity {}", helperIntegrity);
     }
 
     /** For the protection test: asks the helper to create a file in dir; the answer is "written", "denied" or an error. */
@@ -516,7 +516,7 @@ public final class BrowserEngine {
             state = State.CRASHED;
             error = "The browser engine stopped (code " + code + "). Minecraft is fine.";
         }
-        LOG.warn("[CraftPhone] Browser helper exited with code {} ({})", code, state);
+        LOG.warn("[PhoneOS] Browser helper exited with code {} ({})", code, state);
     }
 
     private static String stageText(String stage, float pct) {
@@ -771,7 +771,7 @@ public final class BrowserEngine {
             w.write('\n');
             w.flush();
         } catch (IOException e) {
-            LOG.debug("[CraftPhone] Browser helper input closed: {}", e.toString()); // the exit event reports the crash
+            LOG.debug("[PhoneOS] Browser helper input closed: {}", e.toString()); // the exit event reports the crash
         }
     }
 }

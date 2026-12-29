@@ -85,7 +85,7 @@ final class BrowserCheck {
             ex.close();
         });
         server.createContext("/file", ex -> {
-            byte[] body = "CraftPhone download test\n".repeat(4000).getBytes(StandardCharsets.UTF_8);
+            byte[] body = "PhoneOS download test\n".repeat(4000).getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().add("Content-Type", "application/octet-stream");
             ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"../craftphone-test.txt\"");
             ex.sendResponseHeaders(200, body.length);
@@ -301,7 +301,7 @@ final class BrowserCheck {
 
         // download with confirmation into craftphone/downloads
         Path downloads = ctx.computeOnClient(c -> BrowserEngine.downloadsDir());
-        // Chromium already turns the hostile "../craftphone-test.txt" into "_craftphone-test.txt"; CraftPhone keeps it inside downloads.
+        // Chromium already turns the hostile "../craftphone-test.txt" into "_craftphone-test.txt"; PhoneOS keeps it inside downloads.
         Path saved = downloads.resolve("_craftphone-test.txt");
         if (Files.isDirectory(downloads)) try (var old = Files.list(downloads)) { for (Path f : old.toList()) Files.deleteIfExists(f); }
         ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/file"));

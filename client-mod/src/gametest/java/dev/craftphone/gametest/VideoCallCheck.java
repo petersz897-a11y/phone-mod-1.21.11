@@ -87,7 +87,7 @@ final class VideoCallCheck {
 
     static int videoThreads() {
         int n = 0;
-        for (Thread t : Thread.getAllStackTraces().keySet()) if (t.isAlive() && (t.getName().startsWith("webrtc-client") || t.getName().startsWith("CraftPhone-VideoStats") || t.getName().startsWith("CraftPhone-TestPattern"))) n++;
+        for (Thread t : Thread.getAllStackTraces().keySet()) if (t.isAlive() && (t.getName().startsWith("webrtc-client") || t.getName().startsWith("PhoneOS-VideoStats") || t.getName().startsWith("PhoneOS-TestPattern"))) n++;
         return n;
     }
 

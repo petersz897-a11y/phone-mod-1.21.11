@@ -15,7 +15,7 @@ import java.util.stream.Stream;
 
 /** The recordings folder: list, rename, delete, thumbnails, crash recovery and optional clean-up. Files stay local. */
 public final class RecordingLibrary {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     public static final String RECOVERED = " (recovered)";
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9 _.()\\-]{1,80}");
 
@@ -23,7 +23,7 @@ public final class RecordingLibrary {
         public String name() { return path.getFileName().toString(); }
     }
 
-    private static final Pattern OUR_NAME = Pattern.compile("CraftPhone_\\d{4}-\\d{2}-\\d{2}.*");
+    private static final Pattern OUR_NAME = Pattern.compile("(PhoneOS|CraftPhone)_\\d{4}-\\d{2}-\\d{2}.*");
 
     private RecordingLibrary() {}
 
@@ -37,7 +37,7 @@ public final class RecordingLibrary {
                     out.add(new Item(p, Files.size(p), Files.getLastModifiedTime(p).toMillis(), p.getFileName().toString().contains(RECOVERED)));
                 } catch (IOException ignored) { }
             });
-        } catch (IOException e) { LOG.warn("[CraftPhone] Can't list {}: {}", dir, e.toString()); }
+        } catch (IOException e) { LOG.warn("[PhoneOS] Can't list {}: {}", dir, e.toString()); }
         out.sort(Comparator.comparingLong(Item::modified).reversed());
         return out;
     }
@@ -77,8 +77,8 @@ public final class RecordingLibrary {
                 else { Files.deleteIfExists(fixed); Files.move(mkv, fixed); }
                 Files.delete(marker);
                 n++;
-                LOG.info("[CraftPhone] Recovered an interrupted recording: {}", fixed.getFileName());
-            } catch (IOException e) { LOG.warn("[CraftPhone] Could not recover {}: {}", mkv, e.toString()); }
+                LOG.info("[PhoneOS] Recovered an interrupted recording: {}", fixed.getFileName());
+            } catch (IOException e) { LOG.warn("[PhoneOS] Could not recover {}: {}", mkv, e.toString()); }
         }
         return n;
     }

@@ -1,7 +1,7 @@
 # Text messages between SoKunSMP and players on other servers
 
 ```
-players on SoKunSMP <-> plugin on SoKunSMP <-> your relay <-> CraftPhone mod on the other player's PC
+players on SoKunSMP <-> plugin on SoKunSMP <-> your relay <-> PhoneOS mod on the other player's PC
      /phone msg                       HTTPS out        HTTPS out          (whatever server they play on)
 ```
 
@@ -11,8 +11,8 @@ answers. Nothing is sent through the other Minecraft server, so its owner instal
 | You need | Where |
 |---|---|
 | `craftphone-backend.jar` (the relay), Java 21, Caddy | your PC or a small rented server (VPS) |
-| `CraftPhoneServer-0.7.0.jar` (the plugin) | SoKunSMP, Paper 1.21.11 |
-| `CraftPhone-0.7.1-1.21.11.jar` and Fabric API | every person who wants to be reachable outside SoKunSMP |
+| `PhoneOSServer-1.0.0.jar` (the plugin) | SoKunSMP, Paper 1.21.11 |
+| `PhoneOS-0.7.1-1.21.11.jar` and Fabric API | every person who wants to be reachable outside SoKunSMP |
 | a domain name, or a free dynamic DNS name | points to the relay |
 
 Caddy is a general web server that adds HTTPS. It is the one part that is not written here; it can't read the messages.
@@ -40,7 +40,7 @@ differ, a port forward can't work). In those cases use a small VPS: the steps ar
 2. Router: forward TCP **80** and **443** to this PC. **Do not open 8080.** Allow the same two ports in the Windows firewall
    (PowerShell as administrator):
    ```powershell
-   New-NetFirewallRule -DisplayName "CraftPhone relay (Caddy)" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow
+   New-NetFirewallRule -DisplayName "PhoneOS relay (Caddy)" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow
    ```
 3. Get Caddy from caddyserver.com, copy `Caddyfile.example` as `Caddyfile`, put your domain in it, and start it in that folder:
    ```powershell
@@ -49,8 +49,8 @@ differ, a port forward can't work). In those cases use a small VPS: the steps ar
 4. From a phone on mobile data, open `https://YOUR-DOMAIN/actuator/health`. It must say `UP`.
 
 ## 3. Connect SoKunSMP
-1. Put `CraftPhoneServer-0.7.0.jar` into `plugins` and start the server once.
-2. Edit `plugins/CraftPhone/config.yml`: `url: https://YOUR-DOMAIN`, `name: SoKunSMP`, and the same secret as in step 1.
+1. Put `PhoneOSServer-1.0.0.jar` into `plugins` and start the server once.
+2. Edit `plugins/PhoneOS/config.yml`: `url: https://YOUR-DOMAIN`, `name: SoKunSMP`, and the same secret as in step 1.
 3. Restart. The log must say `Connected to the relay as SoKunSMP`. The plugin only connects outwards: SoKunSMP needs no new port.
 
 The plugin's folder holds the secret, the encryption key and waiting messages. Treat it like a password file; don't share backups of it.
@@ -69,9 +69,9 @@ Nobody can be written to before they accept. They can remove or block the server
 | `/phone r <text>` | answers the last one who wrote to you |
 | `/phone contacts`, `/phone status` | who can be reached; what is still waiting |
 | `/phone block <contact>`, `/phone unblock <contact>` | stops one contact from writing to you |
-| `/phone add <name>`, `/phone remove <name>` | the server's contacts (operators, `craftphone.admin`) |
+| `/phone add <name>`, `/phone remove <name>` | the server's contacts (operators, `phoneos.admin`) |
 
-`craftphone.use` lets a player write; everyone has it until you take it away with your permissions plugin. A mute in your chat plugin does
+`phoneos.use` lets a player write; everyone has it until you take it away with your permissions plugin. A mute in your chat plugin does
 not cover `/phone`, so take this permission from muted players.
 
 On the phone, an answer goes to the player who wrote. When several did, use Reply on a message or start with `@Steve`. An answer that
@@ -135,7 +135,7 @@ Automatic tests cover the same cases on one PC, but not your domain, router or o
 
 ## Voice, later
 Not built, and text doesn't wait for it. Two separate jobs:
-1. **Phone to phone:** exists already. CraftPhone users can call each other through this same relay, whatever server they play on.
+1. **Phone to phone:** exists already. PhoneOS users can call each other through this same relay, whatever server they play on.
 2. **Talking from SoKunSMP without the mod:** the plugin would have to join Simple Voice Chat (UDP 24454 open on SoKunSMP), turn its sound
-   into CraftPhone calls and encrypt it as a call member. That needs call support in the plugin, sound mixing per player and tests with
+   into PhoneOS calls and encrypt it as a call member. That needs call support in the plugin, sound mixing per player and tests with
    real microphones. It is larger than the text part, and people without the mod or Simple Voice Chat still couldn't take part.

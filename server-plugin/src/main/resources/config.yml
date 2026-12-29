@@ -1,4 +1,4 @@
-# CraftPhone for Minecraft servers. Restart the server after a change.
+# PhoneOS for Minecraft servers. Restart the server after a change.
 
 relay:
   # The relay's public address. It must start with https:// (http:// only works for a relay on this same machine).

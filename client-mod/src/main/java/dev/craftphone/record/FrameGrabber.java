@@ -76,11 +76,11 @@ public final class FrameGrabber {
         if (slot.buffer == null || slot.buffer.isClosed() || slot.buffer.size() < need) {
             if (slot.buffer != null) slot.buffer.close();
             //? if >=1.21.11
-            slot.buffer = RenderSystem.getDevice().createBuffer(() -> "CraftPhone recording readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, need);
+            slot.buffer = RenderSystem.getDevice().createBuffer(() -> "PhoneOS recording readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, need);
             //? elif >=1.21.6
-            //- slot.buffer = RenderSystem.getDevice().createBuffer(() -> "CraftPhone recording readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, Math.toIntExact(need));
+            //- slot.buffer = RenderSystem.getDevice().createBuffer(() -> "PhoneOS recording readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_HINT_CLIENT_STORAGE, Math.toIntExact(need));
             //? else
-            //- slot.buffer = RenderSystem.getDevice().createBuffer(() -> "CraftPhone recording readback", com.mojang.blaze3d.buffers.BufferType.PIXEL_PACK, com.mojang.blaze3d.buffers.BufferUsage.STREAM_READ, Math.toIntExact(need));
+            //- slot.buffer = RenderSystem.getDevice().createBuffer(() -> "PhoneOS recording readback", com.mojang.blaze3d.buffers.BufferType.PIXEL_PACK, com.mojang.blaze3d.buffers.BufferUsage.STREAM_READ, Math.toIntExact(need));
             //? end
         }
         Slot s = slot;

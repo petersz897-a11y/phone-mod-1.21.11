@@ -27,7 +27,7 @@ public final class YuvConverter implements AutoCloseable {
         this.threads = Math.max(1, threads);
         this.out = new byte[w * h * 3 / 2];
         this.pool = this.threads == 1 ? null : Executors.newFixedThreadPool(this.threads, r -> {
-            Thread t = new Thread(r, "CraftPhone-RecYuv");
+            Thread t = new Thread(r, "PhoneOS-RecYuv");
             t.setDaemon(true);
             return t;
         });

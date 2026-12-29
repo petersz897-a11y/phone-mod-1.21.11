@@ -30,7 +30,7 @@ import java.util.function.BooleanSupplier;
 public final class AudioEngine {
     public static final int RATE = 48_000, FRAME = 960, FRAME_BYTES = FRAME * 2;
     static final AudioFormat FORMAT = new AudioFormat(RATE, 16, 1, true, false);
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
 
     /** Supplies 20 ms PCM frames instead of a microphone (tests, or no capture device). */
     public interface FrameSource { boolean read(short[] frame); }
@@ -93,8 +93,8 @@ public final class AudioEngine {
 
     // ---- lifecycle ----
     /** Opening and closing sound devices can take long, so the game never waits for it. */
-    public void startLater() { later("CraftPhone-AudioStart", this::start); }
-    public void stopLater() { stopped = true; later("CraftPhone-AudioStop", this::stop); }
+    public void startLater() { later("PhoneOS-AudioStart", this::start); }
+    public void stopLater() { stopped = true; later("PhoneOS-AudioStop", this::stop); }
     private static void later(String name, Runnable r) { Thread t = new Thread(r, name); t.setDaemon(true); t.start(); }
 
     public synchronized void start() {
@@ -109,7 +109,7 @@ public final class AudioEngine {
             out.start();
         } catch (Exception e) {
             error = "Speaker unavailable: " + e.getMessage();
-            LOG.warn("[CraftPhone] {}", error);
+            LOG.warn("[PhoneOS] {}", error);
         }
         if (testSource == null) {
             try {
@@ -118,12 +118,12 @@ public final class AudioEngine {
                 mic.start();
             } catch (Exception e) {
                 error = "Microphone unavailable (check Windows privacy settings): " + e.getMessage();
-                LOG.warn("[CraftPhone] {}", error);
+                LOG.warn("[PhoneOS] {}", error);
             }
         }
         VoiceProcessor p = processor;
-        captureThread = new Thread(() -> { try (p) { captureLoop(p); } }, "CraftPhone-Mic"); // its native parts are closed by the thread that uses them
-        playbackThread = new Thread(this::playbackLoop, "CraftPhone-Speaker");
+        captureThread = new Thread(() -> { try (p) { captureLoop(p); } }, "PhoneOS-Mic"); // its native parts are closed by the thread that uses them
+        playbackThread = new Thread(this::playbackLoop, "PhoneOS-Speaker");
         captureThread.setDaemon(true);
         playbackThread.setDaemon(true);
         captureThread.start();
@@ -228,7 +228,7 @@ public final class AudioEngine {
                 seq++;
                 packetsSent++;
             } catch (Exception e) {
-                LOG.debug("[CraftPhone] encode/send failed: {}", e.toString());
+                LOG.debug("[PhoneOS] encode/send failed: {}", e.toString());
             }
         }
     }

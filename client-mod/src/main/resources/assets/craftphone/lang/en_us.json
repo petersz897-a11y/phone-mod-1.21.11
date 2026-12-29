@@ -8,8 +8,8 @@
   "key.craftphone.call_mute": "Mute / unmute microphone (calls)",
   "key.craftphone.call_camera": "Camera on / off (video calls)",
   "key.craftphone.call_hang_up": "Hang up (hold)",
-  "key.category.craftphone.main": "CraftPhone",
+  "key.category.craftphone.main": "PhoneOS",
   "craftphone.menu.open": "Phone",
   "key.craftphone.record": "Start / stop recording",
-  "item.craftphone.phone": "CraftPhone"
+  "item.craftphone.phone": "PhoneOS"
 }

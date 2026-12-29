@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  *
  * <p>Linking uses Mojang's own server-join check, the same proof a Minecraft server gets: the backend hands out a
  * random server id, the player's game announces "joining" that id to Mojang's session server (its own login stays in
- * the game; CraftPhone never sees a password or token), and the backend asks Mojang {@code hasJoined}. Only a
+ * the game; PhoneOS never sees a password or token), and the backend asks Mojang {@code hasJoined}. Only a
  * confirmed answer sets the link, so typed-in names are never shown as verified.
  *
  * <p>"Nearby": each game reports the Minecraft UUIDs it currently sees on its server. Two linked players count as
@@ -97,7 +97,7 @@ public class MinecraftController {
         String confirmedName = profile.path("name").asString(name);
         try { // only now: Mojang can take seconds to answer, and an open transaction would keep a database connection from the others
             transaction.executeWithoutResult(t -> {
-                // The newest proof wins: a Minecraft account can only be linked to one CraftPhone account.
+                // The newest proof wins: a Minecraft account can only be linked to one PhoneOS account.
                 db.sql("UPDATE users SET mc_uuid = NULL, mc_name = NULL, mc_verified_at = NULL WHERE mc_uuid = ? AND id <> ?").params(uuid, uid).update();
                 db.sql("UPDATE users SET mc_uuid = ?, mc_name = ?, mc_verified_at = ? WHERE id = ?").params(uuid, confirmedName, System.currentTimeMillis(), uid).update();
             });

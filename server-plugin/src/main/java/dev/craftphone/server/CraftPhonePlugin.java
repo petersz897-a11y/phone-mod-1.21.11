@@ -24,11 +24,23 @@ import java.util.concurrent.CompletableFuture;
 
 /** The Minecraft side: commands, and showing players what the {@link Bridge} has for them. */
 public final class CraftPhonePlugin extends JavaPlugin implements Listener, Bridge.Game {
-    private static final String USE = "craftphone.use", ADMIN = "craftphone.admin";
+    private static final String USE = "phoneos.use", ADMIN = "phoneos.admin", OLD_NAME = "CraftPhone";
     private static final long OLD_MS = 120_000;
     private Bridge bridge;
 
     @Override public void onEnable() {
+        if (getServer().getPluginManager().getPlugin(OLD_NAME) != null) { // both would answer with the same account and keys
+            getSLF4JLogger().error("Not started: delete the old CraftPhoneServer jar from the plugins folder and restart. PhoneOS replaces it and takes over its data");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        try {
+            if (OldFolder.takeOver(getDataFolder().toPath().resolveSibling(OLD_NAME), getDataFolder().toPath())) getSLF4JLogger().info("Took over the settings and messages of the CraftPhone plugin");
+        } catch (IOException e) {
+            getSLF4JLogger().error("Not started: could not rename the folder plugins/CraftPhone to plugins/PhoneOS. Rename it yourself and restart", e);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         saveDefaultConfig();
         FileConfiguration c = getConfig();
         try {
@@ -36,7 +48,7 @@ public final class CraftPhonePlugin extends JavaPlugin implements Listener, Brid
                     c.getInt("limits.max-length"), c.getInt("limits.incoming-per-minute"), c.getInt("limits.keep-trying-hours"));
             bridge = new Bridge(s, getDataFolder().toPath(), this, getSLF4JLogger());
         } catch (IllegalArgumentException e) {
-            getSLF4JLogger().warn("Not started: {}. Edit plugins/CraftPhone/config.yml and restart", e.getMessage());
+            getSLF4JLogger().warn("Not started: {}. Edit plugins/PhoneOS/config.yml and restart", e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
             return;
         } catch (IOException e) {
@@ -101,7 +113,7 @@ public final class CraftPhonePlugin extends JavaPlugin implements Listener, Brid
         boolean admin = what.equals("add") || what.equals("remove");
         if (!sender.hasPermission(admin ? ADMIN : USE)) { say(sender, "You are not allowed to do that"); return true; }
         if (admin) {
-            if (args.length != 2) say(sender, "Use /phone " + what + " <CraftPhone username>");
+            if (args.length != 2) say(sender, "Use /phone " + what + " <PhoneOS username>");
             else answer(sender, what.equals("add") ? bridge.add(args[1]) : bridge.remove(args[1]));
             return true;
         }

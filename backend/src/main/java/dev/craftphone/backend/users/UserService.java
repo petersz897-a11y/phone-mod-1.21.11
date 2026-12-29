@@ -158,7 +158,7 @@ public class UserService {
         return m;
     }
 
-    /** Search by CraftPhone username, display name or verified Minecraft name, honouring each user's "discoverable". */
+    /** Search by PhoneOS username, display name or verified Minecraft name, honouring each user's "discoverable". */
     public List<Map<String, Object>> search(long viewer, String q) {
         String like = q.toLowerCase().replace("\\", "").replace("%", "").replace("_", "\\_") + "%";
         return db.sql("SELECT " + COLS + " FROM users WHERE (username_lower LIKE ? ESCAPE '\\' OR LOWER(display_name) LIKE ? ESCAPE '\\' "

@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WindowsCredentialStoreTest {
     @Test void writeReadDeleteADummyCredential() {
         WindowsCredentialStore s = new WindowsCredentialStore();
-        String target = "CraftPhone-unit-test/" + UUID.randomUUID();
+        String target = "PhoneOS-unit-test/" + UUID.randomUUID();
         String secret = "dummy-" + UUID.randomUUID();
         try {
             assertNull(s.read(target), "nothing there yet");

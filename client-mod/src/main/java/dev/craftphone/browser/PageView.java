@@ -202,11 +202,11 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
             this.w = w;
             this.h = h;
             //? if >=1.21.6
-            glTexture = RenderSystem.getDevice().createTexture("CraftPhone browser", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
+            glTexture = RenderSystem.getDevice().createTexture("PhoneOS browser", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
                     TextureFormat.RGBA8, w, h, 1, 1);
             glTextureView = RenderSystem.getDevice().createTextureView(glTexture);
             //? else
-            //- glTexture = RenderSystem.getDevice().createTexture("CraftPhone browser", TextureFormat.RGBA8, w, h, 1);
+            //- glTexture = RenderSystem.getDevice().createTexture("PhoneOS browser", TextureFormat.RGBA8, w, h, 1);
             //? end
             //? if <1.21.11
             //- setFilter(true, false);

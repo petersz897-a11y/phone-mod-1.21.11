@@ -1,4 +1,4 @@
-# CraftPhone backend + PostgreSQL + Redis. Usage (from this folder):
+# PhoneOS backend + PostgreSQL + Redis. Usage (from this folder):
 #   copy .env.example .env   (then set a strong POSTGRES_PASSWORD and REDIS_PASSWORD)
 #   docker compose up -d --build
 #   docker compose --profile replicas up -d --build     # also starts a second backend replica on BACKEND2_PORT

@@ -21,7 +21,7 @@ public final class SettingsApp extends PhoneApp {
             {"appearance", "Appearance", "Themes, accent, size, motion"},
             {"security", "Lock & privacy", "PIN, sleep, previews"},
             {"notifications", "Notifications", "Sound, toasts, do not disturb"},
-            {"account", "Account server", "Where CraftPhone accounts live"},
+            {"account", "Account server", "Where PhoneOS accounts live"},
             {"audio", "Calls & audio", "Microphone, speaker, volume, push-to-talk"},
             {"camera", "Camera & video", "Cameras, quality, test, video overlay"},
             {"phone", "Physical phone", "Model, colour, case, position, opening"},
@@ -162,7 +162,7 @@ public final class SettingsApp extends PhoneApp {
 
     private int account(Ui ui, Rect c) {
         int y = c.y();
-        y += ui.wrapped("CraftPhone accounts, friends and messages live on a CraftPhone server. Enter its address (https recommended).", c.x(), y, c.w(), ui.theme.muted()) + 4;
+        y += ui.wrapped("PhoneOS accounts, friends and messages live on a PhoneOS server. Enter its address (https recommended).", c.x(), y, c.w(), ui.theme.muted()) + 4;
         ui.input(new Rect(c.x(), y, c.w(), 16), backend); y += 20;
         ui.button(new Rect(c.x(), y, c.w(), 16), "Save address", true, () -> {
             String typed = backend.get().strip(), v = Settings.serverAddress(typed);
@@ -220,7 +220,7 @@ public final class SettingsApp extends PhoneApp {
             y += 21;
             var k = dev.craftphone.voice.PushToTalk.key();
             String keyName = k == null || k.isUnbound() ? "not bound yet" : k.getBoundKeyLocalizedText().getString();
-            y += ui.wrapped("Key: " + keyName + " (Options > Controls > CraftPhone; mouse buttons work too). Works with the phone open; ignored while you type.", c.x(), y, c.w(), ui.theme.muted()) + 4;
+            y += ui.wrapped("Key: " + keyName + " (Options > Controls > PhoneOS; mouse buttons work too). Works with the phone open; ignored while you type.", c.x(), y, c.w(), ui.theme.muted()) + 4;
             dev.craftphone.voice.PushToTalk.recheckConflict();
             String conflict = dev.craftphone.voice.PushToTalk.conflict();
             if (conflict != null) y += ui.wrapped(conflict, c.x(), y, c.w(), ui.theme.danger()) + 4;
@@ -304,7 +304,7 @@ public final class SettingsApp extends PhoneApp {
     private int about(Ui ui, Rect c) {
         int y = c.y();
         String ver = FabricLoader.getInstance().getModContainer("craftphone").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("?");
-        String[][] rows = {{"CraftPhone OS", ver}, {"Minecraft", SharedConstants.getGameVersion().name()}, {"Java", System.getProperty("java.version")}};
+        String[][] rows = {{"PhoneOS", ver}, {"Minecraft", SharedConstants.getGameVersion().name()}, {"Java", System.getProperty("java.version")}};
         for (String[] r : rows) { ui.row(new Rect(c.x(), y, c.w(), 16), r[0], null, r[1], null); y += 19; }
         y += ui.wrapped("Data is stored in " + os.dir() + ". Notes, waypoints, bookmarks and settings never leave this computer. "
                 + "Nothing is collected automatically; there is no telemetry.", c.x(), y + 2, c.w(), ui.theme.muted());

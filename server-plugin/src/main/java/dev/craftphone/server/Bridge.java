@@ -56,7 +56,7 @@ final class Bridge implements AutoCloseable {
     private final Game game;
     private final Logger log;
     private final Relay relay;
-    private final ScheduledExecutorService thread = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "CraftPhone-Relay"); t.setDaemon(true); return t; });
+    private final ScheduledExecutorService thread = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "PhoneOS-Relay"); t.setDaemon(true); return t; });
     private final Saved saved;
     private final Map<Long, Contact> contacts = new HashMap<>();
     private final Map<Long, Long> chats = new HashMap<>(); // conversation -> contact
@@ -424,11 +424,11 @@ final class Bridge implements AutoCloseable {
     CompletableFuture<String> add(String contact) {
         return ask(() -> {
             if (!online) return NO_RELAY;
-            if (!contact.matches("[A-Za-z0-9_]{3,20}")) return "That is not a CraftPhone username";
+            if (!contact.matches("[A-Za-z0-9_]{3,20}")) return "That is not a PhoneOS username";
             JsonObject found = null;
             for (JsonElement e : relay.call("GET", "/api/v1/users/search?q=" + contact, null).getAsJsonArray())
                 if (e.getAsJsonObject().get("username").getAsString().equalsIgnoreCase(contact)) found = e.getAsJsonObject();
-            if (found == null) return "There is no CraftPhone user " + contact + ", or they don't want to be found. They can add " + settings.name() + " on their phone instead";
+            if (found == null) return "There is no PhoneOS user " + contact + ", or they don't want to be found. They can add " + settings.name() + " on their phone instead";
             JsonObject b = new JsonObject();
             b.addProperty("userId", found.get("id").getAsLong());
             boolean accepted = relay.call("POST", "/api/v1/friends/requests", b).getAsJsonObject().get("accepted").getAsBoolean();

@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * automatic. Each link has a random session id so a participant who rejoins is told apart from stale signals.
  */
 final class MeshTransport implements VideoTransport {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
 
     /** A STUN or TURN server from the backend (GET /api/v1/calls/ice). */
     record Ice(java.util.List<String> urls, String username, String credential) {}
@@ -85,10 +85,10 @@ final class MeshTransport implements VideoTransport {
             VideoFeed feed = feeds.computeIfAbsent(uid, k -> new VideoFeed());
             peer.onTrack(t -> { if (t.kind() == MediaKind.VIDEO) t.asVideo().onFrame(FrameDelivery.LATEST, feed::accept); });
             peer.onStateChange(s -> {
-                LOG.info("[CraftPhone] video link to {}: {}", uid, s);
+                LOG.info("[PhoneOS] video link to {}: {}", uid, s);
                 if (s == PeerState.CONNECTED) { wasConnected = true; configure(this, true); }
             });
-            peer.onError(e -> LOG.warn("[CraftPhone] video link to {}: {}", uid, e.toString()));
+            peer.onError(e -> LOG.warn("[PhoneOS] video link to {}: {}", uid, e.toString()));
             LocalVideo l = local;
             sender = peer.addTrack(l != null && cameraOn ? l : placeholder, "craftphone");
             hello();
@@ -154,7 +154,7 @@ final class MeshTransport implements VideoTransport {
             // link that never connected (so it drops a stale pending offer); either side follows one that had connected.
             boolean polite = me > from;
             if (l.wasConnected || polite && !kind.equals("candidate") && (l.described || l.peer.state() != PeerState.CONNECTED)) { // they restarted their side of the call: start this link over
-                LOG.info("[CraftPhone] video link to {} restarted by the other side", from);
+                LOG.info("[PhoneOS] video link to {} restarted by the other side", from);
                 l.close();
                 feeds.computeIfPresent(from, (k, f) -> { f.clear(); return f; });
                 l = new Link(from);
@@ -170,7 +170,7 @@ final class MeshTransport implements VideoTransport {
                 if (msg == null || !msg.isJsonObject()) return;
                 if (kind.equals("offer") || kind.equals("answer")) l.described = true;
                 try { l.peer.signal(SignalMessage.fromJson(msg.toString())); }
-                catch (RuntimeException e) { LOG.warn("[CraftPhone] bad video signal from {}: {}", from, e.toString()); }
+                catch (RuntimeException e) { LOG.warn("[PhoneOS] bad video signal from {}: {}", from, e.toString()); }
             }
         }
     }
@@ -219,7 +219,7 @@ final class MeshTransport implements VideoTransport {
                     p.degradationPreference = RTCDegradationPreference.BALANCED;
                     s.setParameters(p);
                 } catch (RuntimeException e) {
-                    LOG.debug("[CraftPhone] sender parameters: {}", e.toString());
+                    LOG.debug("[PhoneOS] sender parameters: {}", e.toString());
                 } finally {
                     s.dispose();
                     t.getReceiver().dispose();
@@ -239,7 +239,7 @@ final class MeshTransport implements VideoTransport {
         for (Link l : java.util.List.copyOf(links.values())) {
             boolean stuck = l.peer.state() != PeerState.CONNECTED && System.nanoTime() - l.createdAt > 15_000_000_000L;
             if (stuck && me < l.uid) {
-                LOG.info("[CraftPhone] video link to {} did not connect ({}); starting it over", l.uid, l.peer.state());
+                LOG.info("[PhoneOS] video link to {} did not connect ({}); starting it over", l.uid, l.peer.state());
                 l.close();
                 links.put(l.uid, new Link(l.uid));
             }

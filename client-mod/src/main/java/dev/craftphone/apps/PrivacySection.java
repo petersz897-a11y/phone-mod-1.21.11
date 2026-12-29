@@ -9,7 +9,7 @@ import dev.craftphone.ui.Ui;
 
 import java.util.function.Consumer;
 
-/** Settings > Privacy & status: who can find you and what they see. Stored on the CraftPhone server. */
+/** Settings > Privacy & status: who can find you and what they see. Stored on the PhoneOS server. */
 final class PrivacySection {
     private PrivacySection() {}
 
@@ -50,7 +50,7 @@ final class PrivacySection {
                 MinecraftLink.link().whenComplete((r, e) -> say.accept(e != null ? BackendClient.message(e) : "Linked and verified."));
             });
             y += 19;
-            y += ui.wrapped("Uses this game's own sign-in with Mojang, like joining a server. CraftPhone never sees your password or login token.",
+            y += ui.wrapped("Uses this game's own sign-in with Mojang, like joining a server. PhoneOS never sees your password or login token.",
                     x, y, w, ui.theme.muted()) + 4;
         }
         return y;

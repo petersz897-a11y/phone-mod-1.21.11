@@ -3,7 +3,7 @@ package dev.craftphone.integrations;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
-/** Web addresses from what a player types. Nothing here, or anywhere in CraftPhone, opens a page outside the game. */
+/** Web addresses from what a player types. Nothing here, or anywhere in PhoneOS, opens a page outside the game. */
 public final class ExternalLinks {
     private ExternalLinks() {}
 

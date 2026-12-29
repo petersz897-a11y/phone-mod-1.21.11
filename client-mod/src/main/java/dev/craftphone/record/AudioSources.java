@@ -89,7 +89,7 @@ public final class AudioSources {
         @Override public void start() throws IOException {
             Process p = new ProcessBuilder(cmd).redirectInput(ProcessBuilder.Redirect.from(Ffmpeg.nullFile())).start();
             process = p;
-            Thread reader = new Thread(() -> pump(p), "CraftPhone-RecAudio-" + name);
+            Thread reader = new Thread(() -> pump(p), "PhoneOS-RecAudio-" + name);
             reader.setDaemon(true);
             reader.start();
             Thread err = new Thread(() -> {
@@ -97,7 +97,7 @@ public final class AudioSources {
                     String s = new String(in.readAllBytes()).strip();
                     if (!s.isEmpty() && !closed) error = s.lines().reduce((a, b) -> b).orElse(s);
                 } catch (IOException ignored) { }
-            }, "CraftPhone-RecAudioErr");
+            }, "PhoneOS-RecAudioErr");
             err.setDaemon(true);
             err.start();
         }
@@ -130,7 +130,7 @@ public final class AudioSources {
         }
     }
 
-    /** CraftPhone call audio: the decoded mix the speakers get, tapped from the voice engine (48 kHz mono). */
+    /** PhoneOS call audio: the decoded mix the speakers get, tapped from the voice engine (48 kHz mono). */
     public static final class CallSource implements Source {
         private final Ring ring = new Ring();
         private final java.util.function.Consumer<short[]> tap = mono -> {

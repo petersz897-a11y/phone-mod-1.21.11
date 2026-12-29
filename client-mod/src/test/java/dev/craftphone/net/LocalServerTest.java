@@ -71,6 +71,6 @@ class LocalServerTest {
 
     @Test
     void withoutOneThePhoneSaysSo() throws Exception {
-        assertTrue(signIn(dir.resolve("nothing")).getMessage().startsWith("No CraftPhone server is running on this computer"));
+        assertTrue(signIn(dir.resolve("nothing")).getMessage().startsWith("No PhoneOS server is running on this computer"));
     }
 }

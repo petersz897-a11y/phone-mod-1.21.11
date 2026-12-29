@@ -12,7 +12,7 @@ import java.util.Set;
  * connection to the media server, simulcast layers and server-side subscription (see reports/video-calls.md).
  */
 public interface VideoTransport extends AutoCloseable {
-    /** Carries a signal to one participant through the CraftPhone backend. */
+    /** Carries a signal to one participant through the PhoneOS backend. */
     interface Signaller { void send(long to, String kind, JsonObject payload); }
 
     /** Per-connection numbers from getStats, for the UI and for adaptive quality. Unknown = 0 / -1 / null. */

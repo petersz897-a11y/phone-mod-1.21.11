@@ -15,7 +15,7 @@ Everybody who writes to each other needs version 0.5.0 or newer: messages are en
 |---|---|
 | Recording Studio | FFmpeg: `winget install -e --id Gyan.FFmpeg`, then restart the game. It is not bundled, for licence reasons. |
 | In-phone browser | Windows with Microsoft Edge (part of Windows) or Chrome; nothing to download. Without either, the phone offers to download Chromium once (171 MB, checked against a fixed checksum). |
-| Calls inside Simple Voice Chat | Simple Voice Chat 2.6 for 1.21.11 on the server and on every player's PC, and the CraftPhone jar on the server too. |
+| Calls inside Simple Voice Chat | Simple Voice Chat 2.6 for 1.21.11 on the server and on every player's PC, and the PhoneOS jar on the server too. |
 
 ### Paper servers
 To let a Paper server's players write to people on other servers, see [deployment/relay/README.md](deployment/relay/README.md).
@@ -84,7 +84,7 @@ cd ..\server-plugin; .\gradlew.bat jar      # Paper plugin -> server-plugin\buil
 ```
 
 ## Optional server companion
-Copy the same `CraftPhone-*.jar` and Fabric API into a Fabric 1.21.11 server's `mods` folder. Players then get a craftable `craftphone:phone` item (iron, glass pane, redstone, copper) and see who is holding a phone. Without it, everything else (friends, discovery, messages, notifications, calls) still works through the CraftPhone backend, on any server. Not checked yet: whether players without the mod can still join once the server registers the phone item (Fabric's registry sync may refuse them). Until that is tested, only add it to servers where everyone uses CraftPhone.
+Copy the same `PhoneOS-*.jar` and Fabric API into a Fabric 1.21.11 server's `mods` folder. Players then get a craftable `craftphone:phone` item (iron, glass pane, redstone, copper) and see who is holding a phone. Without it, everything else (friends, discovery, messages, notifications, calls) still works through the PhoneOS backend, on any server. Not checked yet: whether players without the mod can still join once the server registers the phone item (Fabric's registry sync may refuse them). Until that is tested, only add it to servers where everyone uses PhoneOS.
 
 ## Minecraft account linking
 The backend asks Mojang's session server to confirm links (`CRAFTPHONE_MOJANG_SESSION_URL`, default `https://sessionserver.mojang.com`). The backend needs outbound HTTPS to it; nothing else about Minecraft accounts is stored besides the confirmed UUID and name.

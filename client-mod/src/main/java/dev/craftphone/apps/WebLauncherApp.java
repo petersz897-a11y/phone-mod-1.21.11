@@ -81,7 +81,7 @@ public final class WebLauncherApp extends PhoneApp {
                 q -> q.contains("discord") ? ExternalLinks.resolve(q, "https://discord.com/invite/{q}") : "https://discord.com/invite/" + ExternalLinks.encode(q.strip()),
                 "Save a server or channel link", s -> ExternalLinks.resolve(s, "https://discord.com/invite/{q}"),
                 List.of(new Shortcut("Open Discord", "https://discord.com/app")),
-                "Discord itself, from discord.com. CraftPhone calls and chats are separate from it.");
+                "Discord itself, from discord.com. PhoneOS calls and chats are separate from it.");
     }
 
     private void doSearch(String q) {

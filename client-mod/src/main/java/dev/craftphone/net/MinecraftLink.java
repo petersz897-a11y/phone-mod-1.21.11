@@ -10,10 +10,10 @@ import net.minecraft.util.Util;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Links the Minecraft account this game is signed in with to the CraftPhone account, the way an online-mode server
+ * Links the Minecraft account this game is signed in with to the PhoneOS account, the way an online-mode server
  * checks a player: the game tells Mojang's session server it is joining a one-off server id (using the game's own
- * login, inside the game, exactly as when joining a server), then the CraftPhone backend asks Mojang to confirm.
- * No password or token ever goes to CraftPhone, and nothing about the Microsoft login is stored.
+ * login, inside the game, exactly as when joining a server), then the PhoneOS backend asks Mojang to confirm.
+ * No password or token ever goes to PhoneOS, and nothing about the Microsoft login is stored.
  */
 public final class MinecraftLink {
     private MinecraftLink() {}

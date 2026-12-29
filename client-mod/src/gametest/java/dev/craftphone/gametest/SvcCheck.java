@@ -22,9 +22,9 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
- * Simple Voice Chat routing with two real clients on one server that runs Simple Voice Chat + the CraftPhone companion
+ * Simple Voice Chat routing with two real clients on one server that runs Simple Voice Chat + the PhoneOS companion
  * (A's LAN world, then a dedicated server). Verified through voice chat's server API: during the call a private group holds
- * exactly A and B, both clients route the call to SVC_GROUP and their CraftPhone relay packet counters stop; after hanging up
+ * exactly A and B, both clients route the call to SVC_GROUP and their PhoneOS relay packet counters stop; after hanging up
  * both are out of it, A is back in its previous group and the call group is gone. Runs only when the voicechat mod is loaded.
  */
 final class SvcCheck {
@@ -39,7 +39,7 @@ final class SvcCheck {
 
     static boolean active() { return FabricLoader.getInstance().isModLoaded("voicechat"); }
 
-    /** A non-silent test signal, so the CraftPhone relay really sends while it is the route (played at volume 0). */
+    /** A non-silent test signal, so the PhoneOS relay really sends while it is the route (played at volume 0). */
     static AudioEngine.FrameSource tone() {
         long[] n = {0};
         return frame -> { for (int i = 0; i < frame.length; i++) frame[i] = (short) (2500 * Math.sin(2 * Math.PI * 440 * n[0]++ / 48_000.0)); return true; };
@@ -94,13 +94,13 @@ final class SvcCheck {
         log.accept(phase + ": voice chat groups " + d);
         check.accept(g.contains("type=ISOLATED") && g.contains("hidden=true") && g.contains("password=true") && g.contains("persistent=false"),
                 phase + ": call group is isolated, hidden, password-protected, not persistent (" + g + ")");
-        check.accept("CraftPhone call".equals(server.computeOnServer(s -> SvcServerBridge.groupNameOf(b))), phase + ": B's voice chat connection is in the call group");
+        check.accept("PhoneOS call".equals(server.computeOnServer(s -> SvcServerBridge.groupNameOf(b))), phase + ": B's voice chat connection is in the call group");
 
         // One audio path: the relay stops on both sides.
         long s1 = ctx.computeOnClient(c -> PhoneOS.get().calls().audioPacketsSent()), r1 = ctx.computeOnClient(c -> PhoneOS.get().calls().audioPacketsReceived());
         ctx.waitTicks(80);
         long s2 = ctx.computeOnClient(c -> PhoneOS.get().calls().audioPacketsSent()), r2 = ctx.computeOnClient(c -> PhoneOS.get().calls().audioPacketsReceived());
-        check.accept(s1 == s2 && r1 == r2, phase + ": A's CraftPhone relay packets stopped (sent " + s1 + "->" + s2 + ", received " + r1 + "->" + r2 + ")");
+        check.accept(s1 == s2 && r1 == r2, phase + ": A's PhoneOS relay packets stopped (sent " + s1 + "->" + s2 + ", received " + r1 + "->" + r2 + ")");
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().engine() == null), phase + ": A's relay audio engine is off");
         String bReport = sync.await(ctx, phase + "-b-svc", 1200);
         check.accept(bReport != null && bReport.startsWith("SVC_GROUP frozen"), phase + ": B: " + bReport);
@@ -110,16 +110,16 @@ final class SvcCheck {
         ctx.takeScreenshot("craftphone-svc-" + phase + "-call-screen");
         ctx.setScreen(() -> null);
 
-        // CraftPhone mute is enforced in the group by dropping A's microphone packets on the server.
+        // PhoneOS mute is enforced in the group by dropping A's microphone packets on the server.
         ctx.runOnClient(c -> PhoneOS.get().calls().toggleMute());
         boolean mutedOk = false;
         for (int i = 0; i < 100 && !mutedOk; i++) { mutedOk = server.computeOnServer(s -> SvcServerBridge.mutedOnServer(a)); if (!mutedOk) ctx.waitTick(); }
-        check.accept(mutedOk, phase + ": CraftPhone mute -> server drops A's voice chat microphone packets");
+        check.accept(mutedOk, phase + ": PhoneOS mute -> server drops A's voice chat microphone packets");
         ctx.runOnClient(c -> PhoneOS.get().calls().toggleMute());
         boolean unmutedOk = false;
         for (int i = 0; i < 100 && !unmutedOk; i++) { unmutedOk = !server.computeOnServer(s -> SvcServerBridge.mutedOnServer(a)); if (!unmutedOk) ctx.waitTick(); }
         check.accept(unmutedOk, phase + ": unmute -> A's microphone packets pass again");
-        // CraftPhone push-to-talk must hold in the voice chat group too: not holding the key means nothing is transmitted.
+        // PhoneOS push-to-talk must hold in the voice chat group too: not holding the key means nothing is transmitted.
         ctx.runOnClient(c -> PhoneOS.get().settings().pushToTalk = true);
         boolean pttSilent = false;
         for (int i = 0; i < 100 && !pttSilent; i++) { pttSilent = server.computeOnServer(s -> SvcServerBridge.mutedOnServer(a)); if (!pttSilent) ctx.waitTick(); }
@@ -166,7 +166,7 @@ final class SvcCheck {
         ctx.waitTicks(80);
         long s2 = ctx.computeOnClient(c -> PhoneOS.get().calls().audioPacketsSent()), r2 = ctx.computeOnClient(c -> PhoneOS.get().calls().audioPacketsReceived());
         boolean frozen = s1 == s2 && r1 == r2;
-        check.accept(frozen, phase + ": B's CraftPhone relay packets stopped (sent " + s1 + "->" + s2 + ", received " + r1 + "->" + r2 + ")");
+        check.accept(frozen, phase + ": B's PhoneOS relay packets stopped (sent " + s1 + "->" + s2 + ", received " + r1 + "->" + r2 + ")");
         sync.put(phase + "-b-svc", (svc ? "SVC_GROUP" : route()) + (frozen ? " frozen" : " NOT frozen") + " sent " + s1 + "->" + s2 + " received " + r1 + "->" + r2);
         check.accept(TwoClients.waitFor(ctx, () -> !PhoneOS.get().calls().active(), 1500), phase + ": call ended for B");
         sync.put(phase + "-b-ended", route() + " engine=" + ctx.computeOnClient(c -> PhoneOS.get().calls().engine() == null ? "off" : "on"));

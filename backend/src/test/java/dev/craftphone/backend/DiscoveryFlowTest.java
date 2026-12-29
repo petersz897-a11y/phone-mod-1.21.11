@@ -145,7 +145,7 @@ class DiscoveryFlowTest extends TwoUserFlowTest {
         patch(bob, "{\"showStatus\":\"everyone\"}");
         v = view(alice, bob);
         assertTrue(v.path("online").asBoolean());
-        assertFalse(v.path("inMinecraft").asBoolean(), "connected to CraftPhone but not reported in a game");
+        assertFalse(v.path("inMinecraft").asBoolean(), "connected to PhoneOS but not reported in a game");
         bobLive.send("{\"type\":\"activity\",\"inMinecraft\":true,\"phoneOpen\":false,\"server\":\"play.example.net\",\"holdingPhone\":true}");
         until(() -> view(alice, bob).path("inMinecraft").asBoolean(), "activity applied");
         v = view(alice, bob);

@@ -28,7 +28,7 @@ class ServerAddressTest {
         PhoneOS.initForTest(dir);
         assertEquals("http://localhost:1", PhoneOS.get().settings().backendUrl);
         CompletionException e = assertThrows(CompletionException.class, () -> PhoneOS.get().backend().login("someone", "not a real password").join());
-        assertEquals("No CraftPhone server is running on this computer. Start it and try again.", BackendClient.message(e));
+        assertEquals("No PhoneOS server is running on this computer. Start it and try again.", BackendClient.message(e));
     }
 
     @Test void theAddressFromTheBuildIsTheDefault() {

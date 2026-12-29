@@ -133,12 +133,12 @@ class RecordingLogicTest {
 
     @Test void autoDeleteOnlyTouchesOldFilesWeNamed(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
         var old = java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 40L * 86_400_000);
-        for (String n : List.of("CraftPhone_2026-01-02_03-04-05.mp4", "Holiday.mp4", "CraftPhone best moments.mkv", "wedding.mkv")) {
+        for (String n : List.of("CraftPhone_2026-01-02_03-04-05.mp4", "PhoneOS_2026-01-02_03-04-05.mp4", "Holiday.mp4", "PhoneOS best moments.mkv", "wedding.mkv")) {
             java.nio.file.Files.writeString(dir.resolve(n), "x");
             java.nio.file.Files.setLastModifiedTime(dir.resolve(n), old);
         }
         java.nio.file.Files.writeString(dir.resolve("CraftPhone_2026-12-20_03-04-05.mp4"), "new");
-        assertEquals(1, RecordingLibrary.cleanup(dir, 30));
+        assertEquals(2, RecordingLibrary.cleanup(dir, 30), "named by us, before and after the new name");
         assertFalse(java.nio.file.Files.exists(dir.resolve("CraftPhone_2026-01-02_03-04-05.mp4")));
         try (var s = java.nio.file.Files.list(dir)) { assertEquals(4, s.count(), "the user's own and renamed videos stay"); }
     }

@@ -31,7 +31,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * Talks to the CraftPhone backend: REST over HTTP(S) and one WebSocket for live events. Everything is
+ * Talks to the PhoneOS backend: REST over HTTP(S) and one WebSocket for live events. Everything is
  * asynchronous; results are delivered on the Minecraft client thread, so apps can touch state directly.
  * The refresh token is kept only in the operating system's secret store ({@link TokenVault}); account.json holds the
  * public profile. An older account.json that still has a token is migrated once that token has been accepted by
@@ -45,14 +45,14 @@ public final class BackendClient {
         public JsonObject user;
     }
 
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final int BEAT_S = 20, SILENT_S = 50;
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     private final PhoneOS os;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "CraftPhone-Net");
+        Thread t = new Thread(r, "PhoneOS-Net");
         t.setDaemon(true);
         return t;
     });
@@ -226,14 +226,14 @@ public final class BackendClient {
                 (method, path, body) -> {
                     try { return request(method, path, body).get(30, TimeUnit.SECONDS); }
                     catch (ExecutionException e) { throw unwrap(e) instanceof RuntimeException r ? r : e; }
-                    catch (TimeoutException e) { throw new ApiException(0, "network", "The CraftPhone server did not answer"); }
+                    catch (TimeoutException e) { throw new ApiException(0, "network", "The PhoneOS server did not answer"); }
                 }, conv -> onClient(() -> os.calls().keysChanged(conv)));
         onClient(outbox::clear);
         kept("outbox").whenComplete((json, e) -> outbox.restore(json));
     }
 
     /** Saves something of this account encrypted on this computer. Without a secure store it is only kept while the game runs. */
-    public void keep(String name, String json) { encrypted(x -> x.keep(name, json)).exceptionally(e -> { LOG.debug("[CraftPhone] {} was not saved: {}", name, message(e)); return null; }); }
+    public void keep(String name, String json) { encrypted(x -> x.keep(name, json)).exceptionally(e -> { LOG.debug("[PhoneOS] {} was not saved: {}", name, message(e)); return null; }); }
     /** What {@link #keep} saved, or null. */
     public CompletableFuture<String> kept(String name) { return encrypted(x -> x.kept(name)).exceptionally(e -> null); }
 
@@ -338,15 +338,15 @@ public final class BackendClient {
         else rb.method(method, HttpRequest.BodyPublishers.noBody());
         return exchange(rb.build()).handle((res, err) -> {
             if (err != null) throw new ApiException(0, "network", Settings.onThisComputer(base())
-                    ? "No CraftPhone server is running on this computer. Start it and try again." : "Cannot reach the CraftPhone server");
+                    ? "No PhoneOS server is running on this computer. Start it and try again." : "Cannot reach the PhoneOS server");
             String text = res.body();
             JsonElement json;
             try { json = text == null || text.isBlank() ? new JsonObject() : JsonParser.parseString(text); }
             catch (com.google.gson.JsonParseException e) { // a web page, from a proxy in front of the server or from something else entirely
-                if (res.statusCode() < 400) throw new ApiException(0, "not_craftphone", "There is no CraftPhone server at this address");
+                if (res.statusCode() < 400) throw new ApiException(0, "not_craftphone", "There is no PhoneOS server at this address");
                 json = new JsonObject();
             }
-            if (res.statusCode() >= 502 && res.statusCode() <= 504) throw new ApiException(res.statusCode(), "unavailable", "The CraftPhone server is not available right now");
+            if (res.statusCode() >= 502 && res.statusCode() <= 504) throw new ApiException(res.statusCode(), "unavailable", "The PhoneOS server is not available right now");
             if (res.statusCode() >= 400) {
                 String code = "http_" + res.statusCode(), msg = "Request failed (" + res.statusCode() + ")";
                 if (json.isJsonObject() && json.getAsJsonObject().has("error")) {
@@ -484,7 +484,7 @@ public final class BackendClient {
                     if (type.equals("ready")) { state = State.ONLINE; reconnectAttempt = 0; lastError = null; }
                     receive(type, ev);
                 } catch (Exception e) {
-                    LOG.warn("[CraftPhone] Bad event from server: {}", e.toString());
+                    LOG.warn("[PhoneOS] Bad event from server: {}", e.toString());
                 }
             }
             ws.request(1);
@@ -509,9 +509,9 @@ public final class BackendClient {
             onClient(() -> dispatch(ev));
         }); return; }
         if (type.equals("ready")) { confirmMissed(); onClient(outbox::flush); }
-        if (e != null && type.equals("ready")) e.start().whenComplete((r, x) -> { if (x != null) LOG.warn("[CraftPhone] End-to-end encryption is not available: {}", message(x)); });
+        if (e != null && type.equals("ready")) e.start().whenComplete((r, x) -> { if (x != null) LOG.warn("[PhoneOS] End-to-end encryption is not available: {}", message(x)); });
         if (e != null && type.equals("e2ee.changed")) e.changed(ev.getAsJsonObject("data").get("conversationId").getAsLong())
-                .whenComplete((r, x) -> { if (x != null) LOG.info("[CraftPhone] Encryption keys were not updated yet: {}", message(x)); }); // tried again before the next message
+                .whenComplete((r, x) -> { if (x != null) LOG.info("[PhoneOS] Encryption keys were not updated yet: {}", message(x)); }); // tried again before the next message
         onClient(() -> dispatch(ev));
     }
 
@@ -519,7 +519,7 @@ public final class BackendClient {
     private void confirm(long conversation, long seq) {
         JsonObject b = new JsonObject();
         b.addProperty("seq", seq);
-        request("POST", "/api/v1/conversations/" + conversation + "/delivered", b).exceptionally(e -> { LOG.info("[CraftPhone] A receipt was not sent: {}", message(e)); return null; }); // the next one covers it
+        request("POST", "/api/v1/conversations/" + conversation + "/delivered", b).exceptionally(e -> { LOG.info("[PhoneOS] A receipt was not sent: {}", message(e)); return null; }); // the next one covers it
     }
 
     private void confirmMissed() {
@@ -528,14 +528,14 @@ public final class BackendClient {
                 long seq = ServerChat.arrived(c.getAsJsonObject(), myId());
                 if (seq > 0) confirm(c.getAsJsonObject().get("id").getAsLong(), seq);
             }
-        }).exceptionally(e -> { LOG.info("[CraftPhone] Missed messages were not confirmed: {}", message(e)); return null; });
+        }).exceptionally(e -> { LOG.info("[PhoneOS] Missed messages were not confirmed: {}", message(e)); return null; });
     }
 
     private void dispatch(JsonObject ev) {
         EventNotifier.handle(os, this, ev);
         os.calls().onEvent(ev);
         for (Consumer<JsonObject> l : listeners) {
-            try { l.accept(ev); } catch (Exception e) { LOG.warn("[CraftPhone] Listener failed", e); }
+            try { l.accept(ev); } catch (Exception e) { LOG.warn("[PhoneOS] Listener failed", e); }
         }
     }
 }

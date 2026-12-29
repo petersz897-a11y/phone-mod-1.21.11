@@ -150,7 +150,7 @@ final class RecordingCheck {
                 && info.contains(hevc ? "codec_name=hevc" : "codec_name=h264"), "4K60 file: 3840x2160, 60 fps, " + r.session().encoder());
         double d4 = MediaProbe.duration(probe, k4);
         check.accept(Math.abs(d4 - 10) < 1.0, "4K duration about 10 s (" + d4 + ")");
-        check.accept(info.contains("tag:COMMENT=CraftPhone Recording Studio \\| Native 4K (3840x2160)"), "metadata says native 4K only because the source was 3840x2160");
+        check.accept(info.contains("tag:COMMENT=PhoneOS Recording Studio \\| Native 4K (3840x2160)"), "metadata says native 4K only because the source was 3840x2160");
         int track = 0;
         for (String name : new String[]{"Game audio (this game only)", mic.isEmpty() ? null : "Microphone (" + mic + ")"}) {
             if (name == null) continue;

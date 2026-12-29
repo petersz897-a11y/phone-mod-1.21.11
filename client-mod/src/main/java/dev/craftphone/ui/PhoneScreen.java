@@ -30,7 +30,7 @@ public final class PhoneScreen extends Screen {
     private boolean looking; // the mouse went down beside the phone: dragging turns the camera
 
     public PhoneScreen() {
-        super(Text.literal("CraftPhone"));
+        super(Text.literal("PhoneOS"));
         display.reset();
     }
 

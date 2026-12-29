@@ -1,7 +1,7 @@
 plugins { id 'java' }
 
 group = 'dev.craftphone'
-version = '0.7.0'
+version = '1.0.0'
 
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
 
@@ -35,7 +35,7 @@ processResources {
 
 // One file to install: the encryption library is inside.
 jar {
-    archiveFileName = "CraftPhoneServer-${version}.jar"
+    archiveFileName = "PhoneOSServer-${version}.jar"
     from { configurations.runtimeClasspath.collect { zipTree(it) } }
     exclude 'META-INF/**'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE

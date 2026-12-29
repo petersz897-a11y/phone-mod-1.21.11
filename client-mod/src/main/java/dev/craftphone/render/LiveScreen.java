@@ -62,7 +62,7 @@ import java.util.List;
 public final class LiveScreen {
     private LiveScreen() {}
 
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     public static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/live_screen");
     public static final int W = LiveScreenPolicy.W, H = LiveScreenPolicy.H;
     private static final int RELEASE_AFTER_TICKS = 40; // put away for 2 s: free the GPU memory
@@ -309,7 +309,7 @@ public final class LiveScreen {
             dirty = false;
         } catch (RuntimeException e) {
             // Never take the game down for the phone's screen: fall back to the simple painter.
-            LOG.error("[CraftPhone] Live screen failed; using the simple screen until the phone is put away", e);
+            LOG.error("[PhoneOS] Live screen failed; using the simple screen until the phone is put away", e);
             failed = true;
             shown = null;
             //? if >=1.21.6
@@ -336,7 +336,7 @@ public final class LiveScreen {
         if (target != null && k == scale) return;
         release();
         scale = k;
-        target = new SimpleFramebuffer("CraftPhone live screen", W * k, H * k, false);
+        target = new SimpleFramebuffer("PhoneOS live screen", W * k, H * k, false);
         //? if <26.2
         allocator = new BufferAllocator(1536);
         //? end

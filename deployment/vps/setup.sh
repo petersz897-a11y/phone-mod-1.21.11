@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up a public CraftPhone account server on an empty Ubuntu 24.04 VPS (Intel, AMD or Arm), or updates it (run it again with a newer jar).
+# Sets up a public PhoneOS account server on an empty Ubuntu 24.04 VPS (Intel, AMD or Arm), or updates it (run it again with a newer jar).
 # As root, with craftphone-backend.jar beside this script:
 #   ./setup.sh phone.example.com              everybody can create an account
 #   ./setup.sh phone.example.com MY-CODE      new accounts need this invite code ("" takes a code away again)
@@ -83,7 +83,7 @@ install -d -m 755 $home
 install -m 644 "$jar" $home/craftphone-backend.jar
 cat > /etc/systemd/system/craftphone.service <<X
 [Unit]
-Description=CraftPhone account server
+Description=PhoneOS account server
 After=network-online.target postgresql.service
 Wants=network-online.target
 [Service]

@@ -24,7 +24,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - In a group video call your own picture covers part of the name of the person beside it.
 - When both sides talk at once on speakers, parts of your own voice get quieter, most in the first seconds. Headphones remain best. If Windows can't provide the speaker sound, only the call's own sound is removed, and the settings say so.
 - Noise suppression treats steady sounds as noise, so a held note of an instrument suffers. It can be switched off.
-- Calls go through your CraftPhone server, video directly between players (or through a TURN server). Both are end-to-end encrypted, except the sound in a Simple Voice Chat group; the call screen says which. The server sees who calls whom and when.
+- Calls go through your PhoneOS server, video directly between players (or through a TURN server). Both are end-to-end encrypted, except the sound in a Simple Voice Chat group; the call screen says which. The server sees who calls whom and when.
 - Video calls are limited to 4 people. More needs a media server (see `reports/video-calls.md`). Sound and picture are not synchronised by a shared clock.
 - Whoever loses the connection to the server for more than about 20 seconds leaves the call. Without Redis, a restart of the backend ends all calls.
 - In a Simple Voice Chat group the speaking dots stay idle, and volume per person is set in Simple Voice Chat's own screen.
@@ -51,7 +51,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - A third person joining during a recording is handled by the server (it stops) but was tested only there, not in the game.
 
 ## In-phone browser
-- You sign in yourself, on the site's own page in the phone. Google refuses sign-ins in some embedded browsers, and sites can show a puzzle, because CraftPhone doesn't hide that a program controls the browser. Signed-in use was not tested.
+- You sign in yourself, on the site's own page in the phone. Google refuses sign-ins in some embedded browsers, and sites can show a puzzle, because PhoneOS doesn't hide that a program controls the browser. Signed-in use was not tested.
 - Discord voice and video in the phone, and paid streaming services with copy protection (DRM), were not tested.
 - YouTube (on the first visit), TikTok and Twitch show their own "open the app" or "log in" windows over the video; close them with the X. "Open the app" does nothing. TikTok's website sends about 576p (576x1024 upright).
 - 4K in full screen reaches the game with 30 to 40 pictures a second, smaller windows with 60 or more. On a slow connection YouTube steps down by itself. The first video after installing starts blurry and is at 1080p after some seconds.
@@ -64,7 +64,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 ## Phone and home screen
 - On the flat phone in a very small window (854x480) some long hints and names end in dots.
 - The phone in your off hand covers a shield or torch held there. With an empty main hand, right-click opens the phone instead of raising the shield. You can move it to the main hand in Settings > Physical phone.
-- Other players see your phone only if the server runs the CraftPhone companion, or if both of you use the same account server and linked a Minecraft account. The second way takes a few seconds, always shows the phone in the default hand, and doesn't work on offline-mode servers.
+- Other players see your phone only if the server runs the PhoneOS companion, or if both of you use the same account server and linked a Minecraft account. The second way takes a few seconds, always shows the phone in the default hand, and doesn't work on offline-mode servers.
 - G is also Minecraft's "Quick Actions" key, which does something only on servers that offer such a menu. Rebind either one there.
 - Existing installs keep their saved keys. With Simple Voice Chat, new installs use K, U and Y instead of M, H and N; if you installed an earlier build, check J and N under Controls.
 - Folders can't be nested, and the clock is the only widget.

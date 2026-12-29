@@ -78,8 +78,8 @@ final class PhoneSettingsSection {
         });
         y += 21;
         String companion = HeldPhoneController.get().companionPresent()
-                ? "This server runs the CraftPhone companion: the phone item works and other players see your phone."
-                : "No CraftPhone companion on this server: your phone is client-side. Players with CraftPhone and a linked Minecraft account still see it in your hand.";
+                ? "This server runs the PhoneOS companion: the phone item works and other players see your phone."
+                : "No PhoneOS companion on this server: your phone is client-side. Players with PhoneOS and a linked Minecraft account still see it in your hand.";
         y += ui.wrapped(companion, x, y, w, ui.theme.muted()) + 4;
         return y;
     }

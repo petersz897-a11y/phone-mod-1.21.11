@@ -25,12 +25,12 @@ import java.util.function.DoubleSupplier;
 
 /**
  * The video side of one call: our camera (or, in automated tests only, a synthetic pattern), adaptive quality, and
- * the transport to the other participants. Audio is not here: it stays on CraftPhone's voice relay
+ * the transport to the other participants. Audio is not here: it stays on PhoneOS's voice relay
  * ({@link AudioRoute#CRAFTPHONE_VOICE}); the WebRTC runtime runs with a headless audio device and no audio tracks.
  * Thread-safe; nothing here blocks Minecraft's render thread.
  */
 public final class VideoCall implements AutoCloseable {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     static final long CAPTURE_STALL_NANOS = 2_500_000_000L;
     static final int CAMERA_OPEN_TIMEOUT_S = 10;
 
@@ -67,9 +67,9 @@ public final class VideoCall implements AutoCloseable {
         this.cfg = cfg;
         this.codec = RtcSupport.preferredCodec(cfg.codec());
         this.rtc = WebRtc.builder().audio(AudioMode.HEADLESS).hardwareVideoCodecs(true)
-                .errorHandler(e -> LOG.warn("[CraftPhone] WebRTC: {}", e.toString())).build();
+                .errorHandler(e -> LOG.warn("[PhoneOS] WebRTC: {}", e.toString())).build();
         this.transport = new MeshTransport(rtc, cfg.myId(), parseIce(cfg.ice()), signaller);
-        this.sampler = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "CraftPhone-VideoStats"); t.setDaemon(true); return t; });
+        this.sampler = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "PhoneOS-VideoStats"); t.setDaemon(true); return t; });
         try {
             rtc.media().devices().onChange(d -> {
                 CameraMonitor m = monitor;
@@ -82,7 +82,7 @@ public final class VideoCall implements AutoCloseable {
         sampler.scheduleAtFixedRate(this::sample, 1, 1, TimeUnit.SECONDS);
         // Opening a webcam can block inside its driver (seen with a USB camera that stopped responding): do it on its
         // own thread so the call, voice and the other participants' video never wait for it.
-        Thread opener = new Thread(() -> openCamera(cfg.camera(), cfg.quality()), "CraftPhone-CameraOpen");
+        Thread opener = new Thread(() -> openCamera(cfg.camera(), cfg.quality()), "PhoneOS-CameraOpen");
         opener.setDaemon(true);
         opener.start();
         sampler.schedule(() -> {
@@ -153,7 +153,7 @@ public final class VideoCall implements AutoCloseable {
         cameraOn = true;
         transport.setLocalVideo(t);
         transport.apply(decision, codec);
-        LOG.info("[CraftPhone] video: {} opened at {} (profile {}, codec {})", cameraName, capture, sel.label(), codec);
+        LOG.info("[PhoneOS] video: {} opened at {} (profile {}, codec {})", cameraName, capture, sel.label(), codec);
     }
 
     private void startPusher(CustomVideo v, CameraMode mode) {
@@ -171,7 +171,7 @@ public final class VideoCall implements AutoCloseable {
                 if (wait > 0) try { Thread.sleep(wait / 1_000_000, (int) (wait % 1_000_000)); } catch (InterruptedException e) { break; }
                 else next = System.nanoTime();
             }
-        }, "CraftPhone-TestPattern");
+        }, "PhoneOS-TestPattern");
         t.setDaemon(true);
         pusher = t;
         t.start();
@@ -191,13 +191,13 @@ public final class VideoCall implements AutoCloseable {
         message = why;
         cameraOn = false;
         transport.setLocalVideo(null);
-        LOG.warn("[CraftPhone] video: {}", why);
+        LOG.warn("[PhoneOS] video: {}", why);
     }
 
     /** The camera went away mid-call: stop video, keep the call (voice is separate), tell the user. */
     private synchronized void cameraLost(String why) {
         if (closed || message != null && track == null) return;
-        LOG.warn("[CraftPhone] video: {} ({}); voice continues", why, cameraName);
+        LOG.warn("[PhoneOS] video: {} ({}); voice continues", why, cameraName);
         closeTrack();
         cameraUnavailable(why + " - voice continues. Pick a camera to turn video back on.");
     }
@@ -279,7 +279,7 @@ public final class VideoCall implements AutoCloseable {
             LocalVideo t = track;
             if (t != null && cameraOn && localFeed.frames() > 0 && localFeed.sinceLastFrameNanos() > CAPTURE_STALL_NANOS) cameraLost("Camera stopped delivering video");
         } catch (RuntimeException e) {
-            LOG.debug("[CraftPhone] video stats: {}", e.toString());
+            LOG.debug("[PhoneOS] video stats: {}", e.toString());
         }
     }
 
@@ -288,7 +288,7 @@ public final class VideoCall implements AutoCloseable {
         stats.forEach((uid, s) -> sb.append(String.format(" [to %d: send %dx%d@%.0f %s %s, recv %dx%d@%.0f %s, out %d kbps, in %d kbps, avail %.0f kbps, rtt %.0f ms, loss %.1f%%]",
                 uid, s.sendWidth(), s.sendHeight(), s.sendFps(), s.sendCodec(), s.encoder(), s.recvWidth(), s.recvHeight(), s.recvFps(), s.recvCodec(),
                 s.outBps() / 1000, s.inBps() / 1000, s.availableOutBps() / 1000, s.rttMs(), s.packetLoss() * 100)));
-        String line = String.format("[CraftPhone] video stats: decision %s (%s), game %.1f ms/frame%s",
+        String line = String.format("[PhoneOS] video stats: decision %s (%s), game %.1f ms/frame%s",
                 decision == null ? "-" : decision.choice().label(), decision == null ? "" : decision.reason(), frameMs, sb);
         lastLog = line;
         LOG.info(line);
@@ -320,7 +320,7 @@ public final class VideoCall implements AutoCloseable {
         try { sampler.awaitTermination(2, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         closeTrack();
         transport.close();
-        try { rtc.close(); } catch (RuntimeException e) { LOG.warn("[CraftPhone] closing WebRTC: {}", e.toString()); }
-        LOG.info("[CraftPhone] video call {} closed", cfg.callId());
+        try { rtc.close(); } catch (RuntimeException e) { LOG.warn("[PhoneOS] closing WebRTC: {}", e.toString()); }
+        LOG.info("[PhoneOS] video call {} closed", cfg.callId());
     }
 }

@@ -1,4 +1,4 @@
-# CraftPhone WebSocket protocol (v1)
+# PhoneOS WebSocket protocol (v1)
 
 Endpoint: `wss://<server>/ws` (`ws://` only for local testing).
 
@@ -59,7 +59,7 @@ First frame (text): `{"type":"auth","token":"<access token>","callId":N}`; you m
 Client -> server binary: `[seq: uint16 BE][SFrame]`, at most 100 packets/s and 1308 bytes of SFrame.
 Server -> client binary: `[sender user id: int64 BE][seq: uint16 BE][SFrame]`. The SFrame (RFC 9605, AES_128_GCM_SHA256_128) holds
 one Opus packet (20 ms, 48 kHz mono, <= 1275 bytes); metadata is the 2-byte `seq`; key id = 40 random bits, 16 bits MLS leaf index,
-8 bits MLS epoch; base key = MLS exporter, label `CraftPhone call audio`, context = call id in decimal. The server has no key. Muted senders are dropped. Slow receivers lose packets rather than queueing delay.
+8 bits MLS epoch; base key = MLS exporter, label `PhoneOS call audio`, context = call id in decimal. The server has no key. Muted senders are dropped. Slow receivers lose packets rather than queueing delay.
 
 ## Reconnection (client)
 Exponential backoff with jitter: 1 s, 2 s, 4 s ... capped at 64 s. Refresh the access token before reconnecting;

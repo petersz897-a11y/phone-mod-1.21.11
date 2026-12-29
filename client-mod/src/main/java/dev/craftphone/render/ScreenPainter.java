@@ -161,7 +161,7 @@ public final class ScreenPainter {
         c.gradient(0, 0, W, H, s.wallTop(), s.wallBottom());
         c.rect(W / 2 - 10, H * 0.38f - 10, 20, 20, s.accent());
         centered(c, "C", H * 0.38f - 5, 0xFFFFFFFF, 1.2f);
-        centered(c, "CraftPhone", H * 0.38f + 15, s.text(), 0.6f);
+        centered(c, "PhoneOS", H * 0.38f + 15, s.text(), 0.6f);
     }
 
     private static void appIcon(Canvas c, Icon i, float x, float y, float size) {

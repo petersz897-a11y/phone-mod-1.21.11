@@ -31,7 +31,7 @@ import java.util.stream.Stream;
  * Commands come from the client thread, answers from the connection's thread; the tab tables are guarded by this object.
  */
 final class EdgeHost implements AutoCloseable {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final int JPEG_QUALITY = 95, WHEEL_PIXELS = 120, NEWEST_KNOWN = 159, DECODERS = 4;
     private static final String NEW_TAB = "about:blank#craftphone-", TELL = "craftphoneTell";
     /**
@@ -72,7 +72,7 @@ final class EdgeHost implements AutoCloseable {
     private final Map<String, Tab> bySession = new HashMap<>(), byTarget = new HashMap<>();
     private final Map<String, Download> downloading = new HashMap<>();
     private final ExecutorService decoders = Executors.newFixedThreadPool(DECODERS, r -> {
-        Thread t = new Thread(r, "CraftPhone-Browser-Picture");
+        Thread t = new Thread(r, "PhoneOS-Browser-Picture");
         t.setDaemon(true);
         return t;
     });
@@ -80,7 +80,7 @@ final class EdgeHost implements AutoCloseable {
 
     /**
      * @param density picture pixels per page pixel, fixed for this run
-     * @param work    CraftPhone's own folder for this browser: profile, log and downloads not yet confirmed
+     * @param work    PhoneOS's own folder for this browser: profile, log and downloads not yet confirmed
      */
     EdgeHost(Path exe, Path work, Path downloads, double density, Consumer<JsonObject> emit) throws IOException {
         this.emit = emit;
@@ -104,7 +104,7 @@ final class EdgeHost implements AutoCloseable {
     }
 
     private String userAgent(boolean desktop) {
-        return "Mozilla/5.0 (" + (desktop ? "Windows NT 10.0; Win64; x64" : "Linux; Android 14; CraftPhone") + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/"
+        return "Mozilla/5.0 (" + (desktop ? "Windows NT 10.0; Win64; x64" : "Linux; Android 14; PhoneOS") + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/"
                 + major + ".0.0.0 " + (desktop ? "" : "Mobile ") + "Safari/537.36";
     }
 
@@ -190,7 +190,7 @@ final class EdgeHost implements AutoCloseable {
     }
 
     private Void failed(Tab t, Throwable e) {
-        LOG.warn("[CraftPhone] The browser could not open a tab: {}", e.toString());
+        LOG.warn("[PhoneOS] The browser could not open a tab: {}", e.toString());
         emit(ev("crashed", t), "status", "TAB_NOT_OPENED");
         return null;
     }
@@ -225,7 +225,7 @@ final class EdgeHost implements AutoCloseable {
         meta.addProperty("platform", t.desktop ? "Windows" : "Android");
         meta.addProperty("platformVersion", t.desktop ? "15.0.0" : "14.0.0");
         meta.addProperty("architecture", t.desktop ? "x86" : "");
-        meta.addProperty("model", t.desktop ? "" : "CraftPhone");
+        meta.addProperty("model", t.desktop ? "" : "PhoneOS");
         meta.addProperty("mobile", !t.desktop);
         cdp.send(t.session, "Emulation.setUserAgentOverride", "userAgent", userAgent(t.desktop), "platform", t.desktop ? "Win32" : "Linux armv81", "userAgentMetadata", meta);
     }
@@ -358,7 +358,7 @@ final class EdgeHost implements AutoCloseable {
                 cdp.send(t.session, "Page.handleJavaScriptDialog", "accept", type.equals("alert") || type.equals("beforeunload")); // questions are answered "cancel"
                 if (!type.equals("beforeunload")) emit(ev("dialog", t), "kind", type, "text", p.get("message").getAsString());
             }
-            case "Page.fileChooserOpened" -> emit(ev("dialog", t), "kind", "FILE", "text", "File uploads are not supported in CraftPhone's browser.");
+            case "Page.fileChooserOpened" -> emit(ev("dialog", t), "kind", "FILE", "text", "File uploads are not supported in PhoneOS's browser.");
             case "Runtime.bindingCalled" -> { if (p.get("name").getAsString().equals(TELL)) told(t, p.get("payload").getAsString()); }
             case "Inspector.targetCrashed" -> emit(ev("crashed", t), "status", "PROCESS_CRASHED");
             default -> {}
@@ -408,7 +408,7 @@ final class EdgeHost implements AutoCloseable {
     private void saveDownloadsAside(String context) {
         List<Object> p = new ArrayList<>(List.of("behavior", "allowAndName", "downloadPath", pendingDir.toString(), "eventsEnabled", true));
         if (context != null) p.addAll(List.of("browserContextId", context));
-        cdp.send(null, "Browser.setDownloadBehavior", p.toArray()).exceptionally(e -> { LOG.warn("[CraftPhone] Downloads are not available: {}", e.toString()); return null; });
+        cdp.send(null, "Browser.setDownloadBehavior", p.toArray()).exceptionally(e -> { LOG.warn("[PhoneOS] Downloads are not available: {}", e.toString()); return null; });
     }
 
     private void progress(Download d, JsonObject p) {
@@ -436,13 +436,13 @@ final class EdgeHost implements AutoCloseable {
 
     private void keep(Download d) {
         try { Files.move(pendingDir.resolve(d.guid), d.to); finish(d, "complete"); }
-        catch (IOException e) { LOG.warn("[CraftPhone] Could not save the download {}: {}", d.to, e.toString()); finish(d, "canceled"); }
+        catch (IOException e) { LOG.warn("[PhoneOS] Could not save the download {}: {}", d.to, e.toString()); finish(d, "canceled"); }
     }
 
     private void finish(Download d, String state) {
         downloading.remove(d.guid);
         try { Files.deleteIfExists(pendingDir.resolve(d.guid)); }
-        catch (IOException e) { LOG.debug("[CraftPhone] {} is removed at the next start: {}", d.guid, e.toString()); }
+        catch (IOException e) { LOG.debug("[PhoneOS] {} is removed at the next start: {}", d.guid, e.toString()); }
         report(d, state, state.equals("complete") ? 100 : 0);
     }
 
@@ -474,7 +474,7 @@ final class EdgeHost implements AutoCloseable {
                 try { decode(tab, seq, data, rest); } finally { synchronized (pictures) { decoding--; } }
             });
         }
-        catch (java.util.concurrent.RejectedExecutionException e) { LOG.debug("[CraftPhone] Picture after closing"); }
+        catch (java.util.concurrent.RejectedExecutionException e) { LOG.debug("[PhoneOS] Picture after closing"); }
     }
 
     private void decode(int tab, int seq, String base64, Runnable answer) {

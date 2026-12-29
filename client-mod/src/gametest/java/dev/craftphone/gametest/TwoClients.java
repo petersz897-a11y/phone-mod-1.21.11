@@ -100,7 +100,7 @@ final class TwoClients {
         return id[0];
     }
 
-    /** In a call over CraftPhone's relay: the sound is encrypted, says so, and the other side's tone is heard. */
+    /** In a call over PhoneOS's relay: the sound is encrypted, says so, and the other side's tone is heard. */
     static void encryptedCall(ClientGameTestContext ctx, String who, long other, java.util.function.BiConsumer<Boolean, String> check) {
         check.accept(waitFor(ctx, () -> PhoneOS.get().calls().endToEnd() && PhoneOS.get().calls().protection().startsWith("End-to-end encrypted"), 300),
                 who + "'s call screen says: " + ctx.computeOnClient(c -> PhoneOS.get().calls().protection()));

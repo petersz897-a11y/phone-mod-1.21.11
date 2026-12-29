@@ -69,7 +69,7 @@ final class Relay {
     }
 
     private JsonElement request(String method, String path, JsonObject body, String token) {
-        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(settings.url() + path)).timeout(ANSWER).header("Accept", "application/json").header("User-Agent", "CraftPhone server plugin");
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(settings.url() + path)).timeout(ANSWER).header("Accept", "application/json").header("User-Agent", "PhoneOS server plugin");
         if (token != null) b.header("Authorization", "Bearer " + token);
         if (body != null) b.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body.toString()));
         else b.method(method, HttpRequest.BodyPublishers.noBody());
@@ -79,7 +79,7 @@ final class Relay {
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new ApiException(0, "network", "Interrupted"); }
         JsonElement json;
         try { json = r.body().isBlank() ? JsonNull.INSTANCE : JsonParser.parseString(r.body()); }
-        catch (JsonParseException e) { throw new ApiException(r.statusCode() < 400 ? 502 : r.statusCode(), "not_a_relay", "The address answered, but not with a CraftPhone relay"); }
+        catch (JsonParseException e) { throw new ApiException(r.statusCode() < 400 ? 502 : r.statusCode(), "not_a_relay", "The address answered, but not with a PhoneOS relay"); }
         if (r.statusCode() < 400) return json;
         JsonObject error = json.isJsonObject() && json.getAsJsonObject().has("error") ? json.getAsJsonObject().getAsJsonObject("error") : null;
         if (error == null) throw new ApiException(r.statusCode(), "http_" + r.statusCode(), "The relay answered with error " + r.statusCode());

@@ -4,7 +4,7 @@ import com.google.gson.JsonObject;
 import dev.craftphone.net.ServerChat;
 
 /**
- * Presence wording. CraftPhone presence (account connected) and Minecraft presence (actually in a game, as the
+ * Presence wording. PhoneOS presence (account connected) and Minecraft presence (actually in a game, as the
  * player's own client reports it) are always described separately; missing fields mean "hidden", never "yes".
  */
 public final class PresenceText {
@@ -27,7 +27,7 @@ public final class PresenceText {
         return server.isEmpty() ? "In Minecraft" : "In Minecraft on " + server;
     }
 
-    /** One line for lists: "Online - In Minecraft - Using CraftPhone". */
+    /** One line for lists: "Online - In Minecraft - Using PhoneOS". */
     public static String brief(JsonObject u) {
         if (ServerChat.isServer(u)) return "Minecraft server - " + status(u);
         StringBuilder b = new StringBuilder(status(u));

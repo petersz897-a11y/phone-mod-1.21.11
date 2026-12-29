@@ -15,14 +15,14 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The CraftPhone server on this computer, for a phone whose account server is localhost: started when the phone needs it
+ * The PhoneOS server on this computer, for a phone whose account server is localhost: started when the phone needs it
  * and nothing answers there. It is the jar in the folder "phoneOS-server" of the user's home, only this computer can
  * reach it, and it closes itself when the game has gone.
  */
 public final class LocalServer {
     private LocalServer() {}
 
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final int SERVER_JAVA = 21, START_SECONDS = 60;
     private static CompletableFuture<Boolean> start;
 
@@ -42,7 +42,7 @@ public final class LocalServer {
         if (!installed() || URI.create(address).getPort() < 0) return CompletableFuture.completedFuture(false);
         int port = URI.create(address).getPort();
         return start = CompletableFuture.supplyAsync(() -> run(port), task -> {
-            Thread t = new Thread(task, "CraftPhone-Server");
+            Thread t = new Thread(task, "PhoneOS-Server");
             t.setDaemon(true);
             t.start();
         });
@@ -52,19 +52,19 @@ public final class LocalServer {
         List<String> javas = new ArrayList<>(List.of("java"));
         if (Runtime.version().feature() >= SERVER_JAVA) javas.add(0, Path.of(System.getProperty("java.home"), "bin", "java").toString()); // the game's own
         for (String java : javas) {
-            LOG.info("[CraftPhone] Starting the server on this computer, port {}", port);
+            LOG.info("[PhoneOS] Starting the server on this computer, port {}", port);
             try {
                 Process p = new ProcessBuilder(java, "-Xmx512m", "-jar", jar().toString(), "--server.address=127.0.0.1", "--server.port=" + port, "--craftphone.stop-with-parent")
                         .directory(folder().toFile()).redirectErrorStream(true).redirectOutput(folder().resolve("server.log").toFile()).start();
                 if (answers(p, port)) return true;
             } catch (IOException e) {
-                LOG.warn("[CraftPhone] The server did not start with {}: {}", java, e.toString());
+                LOG.warn("[PhoneOS] The server did not start with {}: {}", java, e.toString());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return false;
             }
         }
-        LOG.warn("[CraftPhone] The server on this computer did not start; see {}", folder().resolve("server.log"));
+        LOG.warn("[PhoneOS] The server on this computer did not start; see {}", folder().resolve("server.log"));
         return false;
     }
 

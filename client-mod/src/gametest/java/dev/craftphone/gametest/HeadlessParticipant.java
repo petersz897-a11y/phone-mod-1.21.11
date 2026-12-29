@@ -18,7 +18,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
 /**
- * A third call participant without a Minecraft client: a real CraftPhone account talking to the backend over the
+ * A third call participant without a Minecraft client: a real PhoneOS account talking to the backend over the
  * same HTTP and WebSocket API, running the mod's own {@link VideoCall} (real WebRTC) with the synthetic pattern.
  */
 final class HeadlessParticipant implements AutoCloseable {

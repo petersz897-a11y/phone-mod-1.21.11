@@ -77,9 +77,9 @@ class BackendClientTest {
         answer = "<html>Bad gateway</html>";
         ApiException e = (ApiException) assertThrows(ExecutionException.class, () -> client.get("/api/v1/friends").get(10, TimeUnit.SECONDS)).getCause();
         assertTrue(e.temporary());
-        assertEquals("The CraftPhone server is not available right now", e.getMessage());
+        assertEquals("The PhoneOS server is not available right now", e.getMessage());
         status = 200;
         e = (ApiException) assertThrows(ExecutionException.class, () -> client.get("/api/v1/friends").get(10, TimeUnit.SECONDS)).getCause();
-        assertEquals("There is no CraftPhone server at this address", e.getMessage());
+        assertEquals("There is no PhoneOS server at this address", e.getMessage());
     }
 }

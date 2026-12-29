@@ -107,7 +107,7 @@ public final class CameraSettingsSection {
         ui.toggle(new Rect(x, y, w, 16), "Mirror my self view", s.mirrorSelfView, () -> { s.mirrorSelfView = !s.mirrorSelfView; os.saveSettings(); });
         y += 20;
         y += ui.wrapped("Windows: if no picture appears, open Settings > Privacy & security > Camera and allow camera access for desktop apps. "
-                + "Video goes directly between players (encrypted with DTLS-SRTP), or through your server's TURN relay; audio stays on the CraftPhone voice line.", x, y, w, ui.theme.muted());
+                + "Video goes directly between players (encrypted with DTLS-SRTP), or through your server's TURN relay; audio stays on the PhoneOS voice line.", x, y, w, ui.theme.muted());
         Gfx.round(ui.ctx, new Rect(x, y + 2, w, 1), 0, ui.theme.card());
         return y + 6;
     }

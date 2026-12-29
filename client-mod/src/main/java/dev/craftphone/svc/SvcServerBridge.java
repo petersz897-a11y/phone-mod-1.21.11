@@ -58,7 +58,7 @@ public final class SvcServerBridge implements VoiceGroups {
         if (g == null) {
             byte[] pw = new byte[12];
             RANDOM.nextBytes(pw);
-            g = api.groupBuilder().setName("CraftPhone call").setPassword(java.util.HexFormat.of().formatHex(pw))
+            g = api.groupBuilder().setName("PhoneOS call").setPassword(java.util.HexFormat.of().formatHex(pw))
                     .setHidden(true).setPersistent(false).setType(Group.Type.ISOLATED).build();
             callGroups.put(callKey, g.getId());
         }
@@ -108,7 +108,7 @@ public final class SvcServerBridge implements VoiceGroups {
 
     // ---- events (registered by the plugin) ----
 
-    /** CraftPhone mute inside a call group: drop the player's microphone packets on the server. */
+    /** PhoneOS mute inside a call group: drop the player's microphone packets on the server. */
     void onMicrophone(MicrophonePacketEvent e) {
         VoicechatConnection sender = e.getSenderConnection();
         if (sender != null && muted.contains(sender.getPlayer().getUuid()) && memberOf.containsKey(sender.getPlayer().getUuid())) e.cancel();
@@ -176,7 +176,7 @@ public final class SvcServerBridge implements VoiceGroups {
 
     public static boolean isEligible(UUID player) { SvcServerBridge b = current; return b != null && b.eligible(player); }
 
-    /** Server drops this player's microphone packets (CraftPhone mute in a call group). */
+    /** Server drops this player's microphone packets (PhoneOS mute in a call group). */
     public static boolean mutedOnServer(UUID player) { SvcServerBridge b = current; return b != null && b.muted.contains(player) && b.memberOf.containsKey(player); }
 
     /** Tests: put a player into a new ordinary group, as if they had joined one themselves. */

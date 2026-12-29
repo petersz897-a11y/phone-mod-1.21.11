@@ -1,16 +1,27 @@
-name: CraftPhone
+name: PhoneOS
 version: '${version}'
 main: dev.craftphone.server.CraftPhonePlugin
 api-version: '1.21'
-description: Text messages between the players of this server and CraftPhone users on any server.
+description: Text messages between the players of this server and PhoneOS users on any server.
 commands:
   phone:
-    description: Send and receive CraftPhone messages.
+    description: Send and receive PhoneOS messages.
     usage: /phone help
 permissions:
-  craftphone.use:
-    description: Write to the server's CraftPhone contacts and read what they write to you.
+  phoneos.use:
+    description: Write to the server's PhoneOS contacts and read what they write to you.
     default: true
-  craftphone.admin:
-    description: Add and remove the server's CraftPhone contacts.
+  phoneos.admin:
+    description: Add and remove the server's PhoneOS contacts.
     default: op
+  # The names before 1.0: what a server has granted or denied under them still counts.
+  craftphone.use:
+    description: Old name of phoneos.use.
+    default: false
+    children:
+      phoneos.use: true
+  craftphone.admin:
+    description: Old name of phoneos.admin.
+    default: false
+    children:
+      phoneos.admin: true

@@ -384,7 +384,7 @@ public final class BrowserHost {
         });
         client.addDialogHandler((CefBrowser b, CefDialogHandler.FileDialogMode mode, String title, String path, Vector<String> filters,
                                  Vector<String> exts, Vector<String> descs, CefFileDialogCallback cb) -> {
-            tabEvent(b, "dialog").ifPresent(e -> emit(e.put("kind", "FILE").put("text", "File uploads are not supported in CraftPhone's browser.")));
+            tabEvent(b, "dialog").ifPresent(e -> emit(e.put("kind", "FILE").put("text", "File uploads are not supported in PhoneOS's browser.")));
             cb.Cancel();
             return true;
         });

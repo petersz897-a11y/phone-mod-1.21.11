@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.function.IntConsumer;
 
 /**
- * The Chromium package for this exact version, pinned by SHA-256. CraftPhone downloads it itself (jcefmaven's own
+ * The Chromium package for this exact version, pinned by SHA-256. PhoneOS downloads it itself (jcefmaven's own
  * downloader is switched off), checks the hash before anything is unpacked, and deletes the file on a mismatch.
  */
 public final class ChromiumPackage {

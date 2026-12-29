@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
  * Game sound for recordings, taken from what Windows plays: this game only, or everything on the output device.
  * Placed by the time Windows says it was played, so it stays in step with the picture however long the recording is.
  *
- * <p>Voices of a CraftPhone call are part of the game's sound. While {@code mayRecord} says no, silence is written:
+ * <p>Voices of a PhoneOS call are part of the game's sound. While {@code mayRecord} says no, silence is written:
  * the recording is stopped anyway when a call starts, but not a single word may slip in before that.
  */
 final class LoopbackSource implements AudioSources.Source {

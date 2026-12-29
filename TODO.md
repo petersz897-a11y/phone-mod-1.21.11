@@ -8,7 +8,7 @@ Needs a person or hardware that wasn't there:
 5. Put the relay online and go through the test plan with a second person on another server, see `deployment/relay/README.md`.
 
 Next to build:
-6. Voice for players of a Minecraft server without the mod (Simple Voice Chat to CraftPhone calls), see the end of `deployment/relay/README.md`.
+6. Voice for players of a Minecraft server without the mod (Simple Voice Chat to PhoneOS calls), see the end of `deployment/relay/README.md`.
 7. A button that removes the encrypted history from this PC.
 8. Moderator endpoints (suspend, ban, appeals) and password reset by email.
 9. Attachments (images) with type checks, size limits and expiring links, encrypted like messages.

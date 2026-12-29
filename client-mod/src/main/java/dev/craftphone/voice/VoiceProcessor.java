@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory;
  * Threads: {@link #playback} speaker thread, {@link #process} microphone thread, loopback writes on its own.
  */
 class VoiceProcessor implements AutoCloseable {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final int FRAME = AudioEngine.FRAME;
     private static final long FRAME_NANOS = 20_000_000;
     static final int SETTLED = 15; // frames until the microphone clock has seen an arrival without delay
@@ -68,7 +68,7 @@ class VoiceProcessor implements AutoCloseable {
         if (webrtc == null) { if (cancelling) java.process(ref, pcm); return; }
         try { webrtc.process(pcm, ref); }
         catch (RuntimeException e) {
-            LOG.warn("[CraftPhone] {}; using the built-in echo canceller", e.getMessage());
+            LOG.warn("[PhoneOS] {}; using the built-in echo canceller", e.getMessage());
             fallBack(e.getMessage());
         }
     }

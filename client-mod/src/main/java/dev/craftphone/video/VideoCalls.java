@@ -31,10 +31,10 @@ import java.util.concurrent.Executors;
  * ends. Runs on the client thread; opening and closing WebRTC happen on a worker so the game never stalls.
  */
 public final class VideoCalls {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final VideoCalls INSTANCE = new VideoCalls();
 
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "CraftPhone-VideoSetup"); t.setDaemon(true); return t; });
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "PhoneOS-VideoSetup"); t.setDaemon(true); return t; });
     private volatile VideoCall current;
     private long startingFor = -1;
     // Signals that arrive before our side of the call is set up (e.g. an offer that overtakes our own join response).
@@ -109,17 +109,17 @@ public final class VideoCalls {
             VideoCall.Config cfg = new VideoCall.Config(callId, me, ice.getAsJsonObject(), camera,
                     synthetic, s.videoQuality, s.videoAutoQuality, s.videoCodec,
                     () -> 1000.0 / Math.max(1, mc.getCurrentFps()));
-            daemon("CraftPhone-VideoSetup", () -> {
+            daemon("PhoneOS-VideoSetup", () -> {
                 VideoCall call;
                 try {
                     call = new VideoCall(cfg, (to, kind, payload) -> mc.execute(() -> send(conversation, callId, to, kind, payload)));
                 } catch (RuntimeException ex) {
-                    LOG.error("[CraftPhone] video call setup failed", ex);
+                    LOG.error("[PhoneOS] video call setup failed", ex);
                     mc.execute(() -> { if (startingFor == callId) error = "Video unavailable: " + ex.getMessage(); });
                     return;
                 }
                 mc.execute(() -> {
-                    if (startingFor != callId) { daemon("CraftPhone-VideoClose", call::close); return; }
+                    if (startingFor != callId) { daemon("PhoneOS-VideoClose", call::close); return; }
                     current = call;
                     syncParticipants(os, call);
                     for (JsonObject ev : early) if (ev.get("callId").getAsLong() == callId) deliver(call, ev);
@@ -163,7 +163,7 @@ public final class VideoCalls {
             b.addProperty("kind", kind);
             b.add("payload", JsonParser.parseString(sealed));
             return backend.post("/api/v1/calls/" + callId + "/signal", b);
-        }).handle((r, e) -> { if (e != null) LOG.debug("[CraftPhone] signal {} to {} failed: {}", kind, to, BackendClient.message(e)); return null; });
+        }).handle((r, e) -> { if (e != null) LOG.debug("[PhoneOS] signal {} to {} failed: {}", kind, to, BackendClient.message(e)); return null; });
     }
 
     private void onEvent(JsonObject ev) {
@@ -187,7 +187,7 @@ public final class VideoCalls {
         long from = d.get("from").getAsLong(), conversation = call.get("conversationId").getAsLong();
         String kind = d.get("kind").getAsString();
         PhoneOS.get().backend().encrypted(k -> k.openSignal(conversation, v.callId(), from, kind, d.get("payload").toString())).whenComplete((payload, e) -> {
-            if (e != null) LOG.warn("[CraftPhone] A video signal was refused: {}", BackendClient.message(e));
+            if (e != null) LOG.warn("[PhoneOS] A video signal was refused: {}", BackendClient.message(e));
             else v.onSignal(from, kind, JsonParser.parseString(payload).getAsJsonObject());
         });
     }
@@ -197,7 +197,7 @@ public final class VideoCalls {
         current = null;
         startingFor = -1;
         lastParticipants = Set.of();
-        if (v != null) daemon("CraftPhone-VideoClose", v::close); // own thread: never queued behind a stuck camera
+        if (v != null) daemon("PhoneOS-VideoClose", v::close); // own thread: never queued behind a stuck camera
     }
 
     private static void daemon(String name, Runnable r) { Thread t = new Thread(r, name); t.setDaemon(true); t.start(); }

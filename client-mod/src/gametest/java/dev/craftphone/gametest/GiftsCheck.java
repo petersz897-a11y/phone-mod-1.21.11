@@ -162,7 +162,7 @@ final class GiftsCheck {
         check.accept(TwoClients.click(ctx, "Send gift"), "send pressed while the server is unreachable");
         waitFor(() -> !app().sending(), 200);
         String failKey = ctx.computeOnClient(c -> app().pendingKey());
-        check.accept(message().contains("No CraftPhone server is running") && !ctx.computeOnClient(c -> app().sentOk()), "unreachable: useful error, no success (" + message() + ")");
+        check.accept(message().contains("No PhoneOS server is running") && !ctx.computeOnClient(c -> app().sentOk()), "unreachable: useful error, no success (" + message() + ")");
         ctx.runOnClient(c -> PhoneOS.get().settings().backendUrl = base);
         check.accept(TwoClients.click(ctx, "Send gift"), "retried");
         String retryKey = ctx.computeOnClient(c -> app().pendingKey()); // still set while the retry is in flight, cleared after success

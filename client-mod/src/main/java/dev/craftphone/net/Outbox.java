@@ -36,7 +36,7 @@ public final class Outbox {
         public transient boolean sending;
     }
 
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final Gson GSON = new Gson();
     static final int MAX = 200;
 
@@ -94,7 +94,7 @@ public final class Outbox {
             } else if (error instanceof ApiException a && a.temporary()) {
                 if (!retryPlanned) { retryPlanned = true; link.later(() -> { retryPlanned = false; if (mine == account) flush(); }); }
             } else { // blocked, no longer a member, keys not trusted: waiting would not help
-                LOG.info("[CraftPhone] A text was not sent: {}", error.toString());
+                LOG.info("[PhoneOS] A text was not sent: {}", error.toString());
                 i.refused = error.getMessage() == null ? "Not sent" : error.getMessage();
                 save();
                 flush(); // the ones after it may still go
@@ -111,7 +111,7 @@ public final class Outbox {
             List<Item> old = new ArrayList<>(List.of(GSON.fromJson(json, Item[].class)));
             old.removeIf(o -> o == null || o.clientId == null || o.text == null || items.stream().anyMatch(i -> i.clientId.equals(o.clientId)));
             items.addAll(0, old);
-        } catch (RuntimeException e) { LOG.warn("[CraftPhone] The unsent texts could not be read: {}", e.toString()); }
+        } catch (RuntimeException e) { LOG.warn("[PhoneOS] The unsent texts could not be read: {}", e.toString()); }
         flush();
     }
 

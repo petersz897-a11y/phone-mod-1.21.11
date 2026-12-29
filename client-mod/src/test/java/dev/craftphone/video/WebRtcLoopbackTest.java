@@ -40,7 +40,7 @@ class WebRtcLoopbackTest {
 
     static int webrtcThreads() {
         int n = 0;
-        for (Thread t : Thread.getAllStackTraces().keySet()) if (t.isAlive() && (t.getName().startsWith("webrtc-client") || t.getName().startsWith("CraftPhone-Video") || t.getName().startsWith("CraftPhone-TestPattern"))) n++;
+        for (Thread t : Thread.getAllStackTraces().keySet()) if (t.isAlive() && (t.getName().startsWith("webrtc-client") || t.getName().startsWith("PhoneOS-Video") || t.getName().startsWith("PhoneOS-TestPattern"))) n++;
         return n;
     }
 

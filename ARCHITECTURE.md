@@ -1,7 +1,7 @@
 # Architecture
 
 ```
- Minecraft client (Fabric mod)                       CraftPhone backend (Spring Boot)          PostgreSQL
+ Minecraft client (Fabric mod)                       PhoneOS backend (Spring Boot)          PostgreSQL
  ┌─────────────────────────────┐   HTTPS REST /api/v1   ┌──────────────────────────────┐   JDBC  ┌──────────┐
  │ PhoneScreen (render thread) │ ─────────────────────▶ │ Controllers -> Services      │ ──────▶ │ Flyway V5│
  │ PhoneOS / apps / Ui toolkit │   WSS /ws (events)     │ RealtimeHandler + Presence   │         └──────────┘
@@ -28,7 +28,7 @@
 - `net/BackendClient`: `java.net.http` REST + WebSocket. All callbacks land on the client thread. Access token kept in memory only; refresh token in the system's credential store. Reconnects with exponential backoff and jitter; on reconnect, apps re-fetch missed messages by sequence number.
 - `e2ee/`: `E2ee` (engine for one device, own thread), `MlsGroup`/`MlsKeys`/`MlsState` (Bouncy Castle MLS), `CallCrypto`/`SFrame`/`CallKeys` (audio and signals), `SecretFiles` (encrypted files), `SafetyNumber`.
 - `voice/`: `CallManager` (one call, the audio route), `AudioEngine`, `VoiceProcessor` (WebRTC echo cancellation, noise suppression, volume; `EchoCanceller` as fallback), `LoopbackCapture` (what the PC plays, through WASAPI), `PushToTalk`, `GameAudioDucker`, `CallRecovery`.
-- `video/`: `VideoCalls` (glue), `VideoCall`, `MeshTransport` (one WebRTC link per participant), `QualityController`, `VideoCallView`, `VideoHud`. `AudioRoute` says who carries the sound: nobody, CraftPhone or a voice chat group.
+- `video/`: `VideoCalls` (glue), `VideoCall`, `MeshTransport` (one WebRTC link per participant), `QualityController`, `VideoCallView`, `VideoHud`. `AudioRoute` says who carries the sound: nobody, PhoneOS or a voice chat group.
 - `svc/`: optional Simple Voice Chat integration. The server side moves a call's players into a private group; only two classes touch the voice chat API, and they load only when it is installed.
 - `record/`: Recording Studio. `FrameGrabber` copies frames without blocking the game, `Recorder` feeds FFmpeg, `CallConsent` asks everybody in a call.
 - `browser/`: the in-phone browser. `EdgeHost` runs the PC's own Edge or Chrome without a window and speaks the DevTools protocol with it (`Cdp`, `WinPipes`); `SiteQuality` picks YouTube's resolution. The source set `browserHost` is the fallback: Chromium through JCEF in its own Java process. Both take the same commands from `BrowserEngine`, and a crash in either can't take Minecraft down.
@@ -54,7 +54,7 @@
  third person: PhoneFeatureRenderer (+ BipedEntityModelMixin arm pose)
  others' phones: server companion relay (same server)  or  backend /minecraft/nearby (linked accounts, mutual sighting)
 ```
-Friends, discovery, messages, notifications and calls never depend on the Minecraft server: they go through the CraftPhone backend, so players on different servers (or none) can find and talk to each other.
+Friends, discovery, messages, notifications and calls never depend on the Minecraft server: they go through the PhoneOS backend, so players on different servers (or none) can find and talk to each other.
 
 ## Data flow: sending a message
 Phone encrypts the text for the chat's group, creates a `clientId`, shows the bubble as "Sending...", POSTs the ciphertext. Server checks friendship/membership/blocks, stores with the next `seq`, returns it, then pushes `message.new` to every member's live sockets. The other phone shows a notification (or appends to the open chat, filling any sequence gap first). A retry with the same `clientId` returns the stored message without a second event.
@@ -62,5 +62,5 @@ Phone encrypts the text for the chat's group, creates a `clientId`, shows the bu
 ## Data flow: a call
 1. `POST /api/v1/calls`; the others get `call.incoming`. Answering opens `/voice` (sound) and, in a video call, one WebRTC link per person, whose signals go through `POST /calls/{id}/signal`.
 2. Sound: microphone -> `VoiceProcessor` -> Opus -> SFrame (key from the chat's MLS group) -> backend -> the others. The backend can't decode it.
-3. If everybody is on one Minecraft server with Simple Voice Chat and the companion, the companion first stops CraftPhone's own sound and then forms the private group, so nothing is heard twice.
+3. If everybody is on one Minecraft server with Simple Voice Chat and the companion, the companion first stops PhoneOS's own sound and then forms the private group, so nothing is heard twice.
 4. After a lost connection the client asks for its active call and joins it again. With Redis the call itself survives a backend restart.

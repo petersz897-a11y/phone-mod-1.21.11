@@ -5,7 +5,7 @@ import net.fabricmc.loader.api.SemanticVersion;
 import net.fabricmc.loader.api.VersionParsingException;
 
 /**
- * What CraftPhone knows about Simple Voice Chat, without touching its classes (safe when it is not installed).
+ * What PhoneOS knows about Simple Voice Chat, without touching its classes (safe when it is not installed).
  * Client-side connection state is only what the API reported through events; until an event arrives it is unknown.
  */
 public final class SvcStatus {

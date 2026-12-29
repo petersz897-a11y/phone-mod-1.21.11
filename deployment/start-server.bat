@@ -1,7 +1,7 @@
 @echo off
-rem Starts the CraftPhone server for this computer only. Accounts and messages are kept in the "data" folder beside this file.
+rem Starts the PhoneOS server for this computer only. Accounts and messages are kept in the "data" folder beside this file.
 rem To let other people connect, follow deployment/relay/README.md instead of changing this file.
-title CraftPhone server
+title PhoneOS server
 cd /d "%~dp0"
 where java >nul 2>nul || (echo Java 21 is needed: https://adoptium.net & pause & exit /b 1)
 echo In the phone: Settings, Account server, http://localhost:8080   (http, not https)

@@ -32,12 +32,12 @@ import org.slf4j.LoggerFactory;
 
 public final class CraftPhoneClient implements ClientModInitializer {
     public static final String MOD_ID = "craftphone";
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static KeyBinding toggleKey, pushToTalkKey;
 
     public static KeyBinding toggleKey() { return toggleKey; }
 
-    /** Simple Voice Chat binds M, N, H and V by default, and Minecraft triggers every action on a shared key: with it installed, CraftPhone defaults to K, U and Y (call mute). */
+    /** Simple Voice Chat binds M, N, H and V by default, and Minecraft triggers every action on a shared key: with it installed, PhoneOS defaults to K, U and Y (call mute). */
     public static final boolean SVC_KEYS = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat");
 
     @Override
@@ -85,7 +85,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STARTED.register(c -> PhoneOS.get().backend().start());
         ClientLifecycleEvents.CLIENT_STOPPING.register(c -> { dev.craftphone.voice.GameAudioDucker.reset(); PhoneOS.get().calls().shutdown(); PhoneOS.get().closeAll(); });
         // Don't ask GLFW for the key's name here: GLFW is not initialised yet and Minecraft treats that as fatal.
-        LOG.info("[CraftPhone] Ready. Default keys: {} open phone, {} take out / put away, G interact (change them in Controls).", SVC_KEYS ? "K" : "M", SVC_KEYS ? "U" : "H");
+        LOG.info("[PhoneOS] Ready. Default keys: {} open phone, {} take out / put away, G interact (change them in Controls).", SVC_KEYS ? "K" : "M", SVC_KEYS ? "U" : "H");
     }
 
     private static KeyBinding register(String name, int key, KeyBinding.Category category) {

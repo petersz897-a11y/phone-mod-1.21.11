@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "craftphone-gametest",
   "version": "1.0.0",
-  "name": "CraftPhone Client Game Tests",
+  "name": "PhoneOS Client Game Tests",
   "environment": "client",
   "entrypoints": { "fabric-client-gametest": ["dev.craftphone.gametest.CraftPhoneClientGameTest"] },
   "depends": { "craftphone": "*", "fabric-client-gametest-api-v1": "*" }

@@ -26,14 +26,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * The optional server companion. The same jar works client-only on any server; installed on a server it adds:
  * <ul>
  *   <li>a real, server-recognised {@code craftphone:phone} item (craft it, or /give) that counts as the held phone;</li>
- *   <li>a relay so players see who is holding a CraftPhone (cosmetic phone or item) in third person.</li>
+ *   <li>a relay so players see who is holding a PhoneOS (cosmetic phone or item) in third person.</li>
  * </ul>
- * Finding friends, messages, notifications and calls never need it: they go through the CraftPhone backend.
+ * Finding friends, messages, notifications and calls never need it: they go through the PhoneOS backend.
  * Clients detect the companion by whether the server accepts the held-phone channel.
  */
 public final class CraftPhoneCommon implements ModInitializer {
     public static final String MOD_ID = "craftphone";
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     public static final RegistryKey<Item> PHONE_KEY = RegistryKey.of(RegistryKeys.ITEM, Identifier.of(MOD_ID, "phone"));
     public static Item PHONE;
 
@@ -47,7 +47,7 @@ public final class CraftPhoneCommon implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(HeldS2C.ID, HeldS2C.CODEC);
         dev.craftphone.svc.CallRouter.registerPayloads();
         // Test hook: lets the client game test run a world whose server behaves as if the companion were absent.
-        if (Boolean.getBoolean("craftphone.companion.disabled")) { LOG.info("[CraftPhone] Server companion disabled"); return; }
+        if (Boolean.getBoolean("craftphone.companion.disabled")) { LOG.info("[PhoneOS] Server companion disabled"); return; }
         ServerPlayNetworking.registerGlobalReceiver(HeldC2S.ID, (payload, ctx) -> {
             ServerPlayerEntity p = ctx.player();
             HeldS2C state = new HeldS2C(p.getUuid(), payload.held(), payload.screenOn());
@@ -63,7 +63,7 @@ public final class CraftPhoneCommon implements ModInitializer {
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> HELD.clear()); // singleplayer worlds share the JVM
         dev.craftphone.svc.CallRouter.initServer(); // call audio in a Simple Voice Chat group when everyone is here
-        LOG.info("[CraftPhone] Server companion active: phone item and held-phone relay");
+        LOG.info("[PhoneOS] Server companion active: phone item and held-phone relay");
     }
 
     private static void broadcast(MinecraftServer server, HeldS2C state) {

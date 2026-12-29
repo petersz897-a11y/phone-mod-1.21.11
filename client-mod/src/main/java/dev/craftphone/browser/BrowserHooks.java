@@ -15,7 +15,7 @@ public final class BrowserHooks {
             // Watched here rather than through the disconnect event, which in game tests also fired while joining.
             boolean now = c.world != null;
             if (inWorld && !now) {
-                org.slf4j.LoggerFactory.getLogger("CraftPhone").info("[CraftPhone] Left the world: freeing the browser");
+                org.slf4j.LoggerFactory.getLogger("PhoneOS").info("[PhoneOS] Left the world: freeing the browser");
                 BrowserEngine.get().stop();
             }
             inWorld = now;

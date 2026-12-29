@@ -19,13 +19,13 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Server companion side of call audio routing. Clients announce their CraftPhone call; when all of a call's participants are
+ * Server companion side of call audio routing. Clients announce their PhoneOS call; when all of a call's participants are
  * on this server and connected to Simple Voice Chat, they are moved into a private voice chat group and told to stop the
- * CraftPhone relay; otherwise everyone stays on the relay. Holds no Simple Voice Chat types: those live in
+ * PhoneOS relay; otherwise everyone stays on the relay. Holds no Simple Voice Chat types: those live in
  * {@link SvcServerBridge}, which exists only when Simple Voice Chat is installed. All state is touched on the server thread.
  */
 public final class CallRouter {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final Map<UUID, Announcement> ANNOUNCED = new HashMap<>();
     private static Map<UUID, Decision> last = new HashMap<>();
     private static final Set<String> OPTED_OUT = new HashSet<>();
@@ -104,7 +104,7 @@ public final class CallRouter {
                 Decision d = now.get(e.getKey());
                 if (e.getValue().svc() && (d == null || !d.svc() || !d.callKey().equals(e.getValue().callKey())) && g != null) g.release(e.getKey());
             }
-        } catch (RuntimeException | LinkageError ex) { LOG.warn("[CraftPhone] Leaving voice chat group failed", ex); }
+        } catch (RuntimeException | LinkageError ex) { LOG.warn("[PhoneOS] Leaving voice chat group failed", ex); }
         Set<UUID> everyone = new HashSet<>(last.keySet());
         everyone.addAll(now.keySet());
         MinecraftServer s = server;
@@ -127,14 +127,14 @@ public final class CallRouter {
             for (Map.Entry<String, Set<UUID>> c : svcCalls.entrySet()) {
                 boolean ok;
                 try { ok = g.group(c.getKey(), c.getValue()); }
-                catch (RuntimeException | LinkageError ex) { LOG.warn("[CraftPhone] Forming voice chat group failed", ex); ok = false; }
+                catch (RuntimeException | LinkageError ex) { LOG.warn("[PhoneOS] Forming voice chat group failed", ex); ok = false; }
                 if (!ok) { // never leave clients believing in a group that isn't there: back to the relay
-                    LOG.warn("[CraftPhone] Voice chat group for a call could not be formed; using the CraftPhone relay");
+                    LOG.warn("[PhoneOS] Voice chat group for a call could not be formed; using the PhoneOS relay");
                     OPTED_OUT.add(c.getKey());
                     if (s != null) s.execute(CallRouter::reevaluate);
                 }
             }
-        } catch (RuntimeException | LinkageError ex) { LOG.warn("[CraftPhone] Voice chat routing failed", ex); }
+        } catch (RuntimeException | LinkageError ex) { LOG.warn("[PhoneOS] Voice chat routing failed", ex); }
     }
 
     private static void send(ServerPlayerEntity p, Decision d) {

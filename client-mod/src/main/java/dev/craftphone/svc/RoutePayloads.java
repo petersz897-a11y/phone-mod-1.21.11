@@ -7,12 +7,12 @@ import net.minecraft.network.codec.PacketCodecs;
 import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.util.Identifier;
 
-/** Payloads between a client and the server companion that decide where call audio flows (Simple Voice Chat group or CraftPhone relay). */
+/** Payloads between a client and the server companion that decide where call audio flows (Simple Voice Chat group or PhoneOS relay). */
 public final class RoutePayloads {
     private RoutePayloads() {}
 
     /**
-     * Client -> companion: "I am in CraftPhone call {@code callId}, which has {@code participants} joined people; here is the
+     * Client -> companion: "I am in PhoneOS call {@code callId}, which has {@code participants} joined people; here is the
      * call's route key (only joined participants can get it from the backend)". callId -1 = not in a call.
      */
     public record Announce(long callId, String key, int participants, boolean muted) implements CustomPayload {

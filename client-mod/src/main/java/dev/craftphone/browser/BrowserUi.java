@@ -134,7 +134,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
                 if (target != null) engine.adopt(n, target);
                 if (n == null) { if (WebPolicy.loadable(url)) engine.navigate(tab, url); else notice("Tab limit reached (" + WebPolicy.MAX_TABS + "). Close a tab first."); }
             }
-            case "url" -> { if (WebPolicy.mayRefuseSignIn(e.get("url").getAsString())) notice("Google may refuse to sign in here, because CraftPhone controls this browser."); }
+            case "url" -> { if (WebPolicy.mayRefuseSignIn(e.get("url").getAsString())) notice("Google may refuse to sign in here, because PhoneOS controls this browser."); }
             case "state" -> {
                 if (tab.loading) return;
                 if (!tab.privateTab && tab.error == null && tab.crashed == null) app.recordHistory(tab.url, tab.title);
@@ -151,7 +151,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
             case "download" -> {
                 Download d = downloads.get(e.get("id").getAsInt());
                 if (!"progress".equals(e.get("state").getAsString()))
-                    org.slf4j.LoggerFactory.getLogger("CraftPhone").info("[CraftPhone] Download {} {}", e.get("id"), e.get("state"));
+                    org.slf4j.LoggerFactory.getLogger("PhoneOS").info("[PhoneOS] Download {} {}", e.get("id"), e.get("state"));
                 if (d == null) return;
                 d.pct = e.get("pct").getAsInt();
                 d.state = e.get("state").getAsString();
@@ -159,7 +159,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
                     // Mark of the Web, so SmartScreen and Office treat it as from the Internet. Nothing is ever opened or run automatically.
                     if (WinSecurity.windows() && !d.marked) {
                         try { WinSecurity.markOfTheWeb(d.path, d.url); d.marked = true; }
-                        catch (Exception ex) { org.slf4j.LoggerFactory.getLogger("CraftPhone").warn("[CraftPhone] Could not mark {} as downloaded: {}", d.path, ex.toString()); }
+                        catch (Exception ex) { org.slf4j.LoggerFactory.getLogger("PhoneOS").warn("[PhoneOS] Could not mark {} as downloaded: {}", d.path, ex.toString()); }
                     }
                     notice("Downloaded " + d.name + " (not opened)");
                 }
@@ -374,7 +374,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
         Gfx.round(ui.ctx, card, 8, th.card());
         ui.text("Save this file?", card.x() + 6, card.y() + 6, th.text());
         String size = ask.size() > 0 ? String.format(" (%.1f MB)", ask.size() / 1048576.0) : "";
-        ui.wrapped(ask.name() + size + " to CraftPhone downloads", card.x() + 6, card.y() + 18, card.w() - 12, th.muted());
+        ui.wrapped(ask.name() + size + " to PhoneOS downloads", card.x() + 6, card.y() + 18, card.w() - 12, th.muted());
         int cancelW = (card.w() - 16) / 2;
         ui.button(new Rect(card.x() + 6, card.bottom() - 20, cancelW, 14), "Cancel", () -> decide(false));
         ui.button(new Rect(card.x() + 10 + cancelW, card.bottom() - 20, card.w() - 16 - cancelW, 14), "Save", true, () -> decide(true));

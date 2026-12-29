@@ -100,7 +100,7 @@ public final class PhoneTextures {
             int n = img.getWidth();
             return img.getRGB(0, 0, n, n, null, 0, n);
         } catch (IOException e) {
-            LoggerFactory.getLogger("CraftPhone").warn("[CraftPhone] No picture {}: {}", file, e.toString());
+            LoggerFactory.getLogger("PhoneOS").warn("[PhoneOS] No picture {}: {}", file, e.toString());
             return null;
         }
     }

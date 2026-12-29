@@ -47,7 +47,7 @@ import org.slf4j.LoggerFactory;
 public final class PhoneLayer {
     private PhoneLayer() {}
 
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/phone_layer");
     private static final int SAMPLES = 2, STEP = 64;   // samples per pixel and axis; region sizes are rounded up to this
     private static final int RELEASE_AFTER_TICKS = 40;
@@ -122,7 +122,7 @@ public final class PhoneLayer {
             HeldPhoneRenderer.drawOwnPhone(m, queue, light, true);
             //? if >=26.3
             //- try (var frame = Minecraft.getInstance().gameRenderer.featureRenderDispatcher().prepareFrame(queue);
-            //-      var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "CraftPhone phone layer", target.getColorTextureView(), java.util.Optional.empty(), target.getDepthTextureView(), java.util.OptionalDouble.empty())) {
+            //-      var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "PhoneOS phone layer", target.getColorTextureView(), java.util.Optional.empty(), target.getDepthTextureView(), java.util.OptionalDouble.empty())) {
             //-     RenderSystem.bindDefaultUniforms(pass);
             //-     FeatureRenderDispatcher.renderAllFeatures(pass, frame);
             //- }
@@ -136,7 +136,7 @@ public final class PhoneLayer {
             //? end
             pending = true;
         } catch (RuntimeException e) {
-            LOG.error("[CraftPhone] Smooth phone edges failed; drawing the phone without them until it is put away", e);
+            LOG.error("[PhoneOS] Smooth phone edges failed; drawing the phone without them until it is put away", e);
             failed = true;
         } finally {
             //? if >=1.21.6
@@ -193,7 +193,7 @@ public final class PhoneLayer {
             //- queue = new OrderedRenderCommandQueue(immediate);
             //? end
             //? if >=1.21.6
-            projection = new RawProjectionMatrix("CraftPhone phone layer");
+            projection = new RawProjectionMatrix("PhoneOS phone layer");
             //? end
         }
         int tw = target == null ? 0 : target.textureWidth, th = target == null ? 0 : target.textureHeight;
@@ -205,7 +205,7 @@ public final class PhoneLayer {
         int nw = Math.max(tw, (w + STEP - 1) / STEP * STEP * SAMPLES), nh = Math.max(th, (h + STEP - 1) / STEP * STEP * SAMPLES);
         if (nw == tw && nh == th) return;
         if (target != null) { c.getTextureManager().destroyTexture(TEXTURE); target.delete(); }
-        target = new SimpleFramebuffer("CraftPhone phone layer", nw, nh, true);
+        target = new SimpleFramebuffer("PhoneOS phone layer", nw, nh, true);
         c.getTextureManager().registerTexture(TEXTURE, new LiveScreen.LiveTexture(target));
     }
 

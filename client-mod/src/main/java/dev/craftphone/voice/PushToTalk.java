@@ -27,10 +27,10 @@ import java.util.Locale;
  * Push-to-talk that works with any screen open, including the phone. Minecraft only updates key bindings during
  * gameplay, so the bound key's physical state is read from GLFW every client tick instead. Ignored while text is being
  * typed (phone text fields, chat, signs, books, the controls screen, any focused text field) and, if the player
- * chooses, while other non-CraftPhone screens are open. Hold or toggle mode.
+ * chooses, while other non-PhoneOS screens are open. Hold or toggle mode.
  */
 public final class PushToTalk {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
 
     /** Microphone state shown by the HUD indicator and the call screen. */
     public enum MicState { IDLE, TALKING, MUTED, UNAVAILABLE }
@@ -99,7 +99,7 @@ public final class PushToTalk {
         };
     }
 
-    /** True while the player is typing somewhere, or (optionally) while a non-CraftPhone screen is open. */
+    /** True while the player is typing somewhere, or (optionally) while a non-PhoneOS screen is open. */
     static boolean suppressed(Screen screen, boolean allowInOtherScreens) {
         if (screen == null) return false;
         if (screen instanceof PhoneScreen) return PhoneDisplay.live().typing();
@@ -143,14 +143,14 @@ public final class PushToTalk {
         String found = null;
         if (key != null && !key.isUnbound() && FabricLoader.getInstance().isModLoaded("voicechat")) {
             for (KeyBinding k : client.options.allKeys) {
-                // Looked up by name, so CraftPhone needs no compile-time dependency on Simple Voice Chat.
+                // Looked up by name, so PhoneOS needs no compile-time dependency on Simple Voice Chat.
                 if (k == key || k.getId().startsWith("key.craftphone") || !looksLikeSvcPushToTalk(k.getId()) || !k.equals(key)) continue;
                 found = "Simple Voice Chat's push-to-talk also uses " + key.getBoundKeyLocalizedText().getString()
                         + ". Both will transmit; pick another key in Controls.";
                 break;
             }
         }
-        if (found != null && !found.equals(conflict)) LOG.warn("[CraftPhone] {}", found);
+        if (found != null && !found.equals(conflict)) LOG.warn("[PhoneOS] {}", found);
         conflict = found;
     }
 }

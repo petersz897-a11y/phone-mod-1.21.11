@@ -192,7 +192,7 @@ tasks.register('dist', Copy) {
     def modJar = tasks.named(ownNames ? 'jar' : 'remapJar')
     from(modJar.flatMap { it.archiveFile })
     into(rootProject.layout.projectDirectory.dir('../dist'))
-    rename { "CraftPhone-${project.mod_version}-${project.minecraft_version}.jar" }
+    rename { "PhoneOS-${project.mod_version}-${project.minecraft_version}.jar" }
 }
 
 // ./gradlew mojangSource: the source in Minecraft's own names, which the builds for 26.1 and newer start from.

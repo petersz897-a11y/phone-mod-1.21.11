@@ -21,7 +21,7 @@ final class VoiceConnection {
     private final Supplier<String> token;
     private final Receiver receiver;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "CraftPhone-Voice");
+        Thread t = new Thread(r, "PhoneOS-Voice");
         t.setDaemon(true);
         return t;
     });

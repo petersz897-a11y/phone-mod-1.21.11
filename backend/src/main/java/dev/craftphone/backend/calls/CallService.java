@@ -268,7 +268,7 @@ public class CallService {
         voiceControl("D " + callId + " " + uid);
     }
 
-    /** The call's route key, only for users who joined it. Clients give it to a CraftPhone server companion to prove call membership. */
+    /** The call's route key, only for users who joined it. Clients give it to a PhoneOS server companion to prove call membership. */
     public Map<String, Object> routeKey(long uid, long callId) {
         CallState c = load(callId).orElseThrow(() -> ApiException.notFound("Call"));
         if (c.ended() || !c.joined().contains(uid)) throw ApiException.forbidden("not_in_call", "You are not in this call");

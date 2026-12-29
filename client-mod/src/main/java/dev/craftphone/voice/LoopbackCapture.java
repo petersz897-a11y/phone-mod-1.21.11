@@ -33,7 +33,7 @@ public final class LoopbackCapture implements AutoCloseable {
     /** Called on the capture thread. Nothing is delivered while nothing plays. startNanos: System.nanoTime() of the first frame. */
     public interface Sink { void audio(short[] stereo, int frames, long startNanos); }
 
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final int RATE = AudioEngine.RATE, CHECK_DEVICE_MS = 100, REOPEN_MS = 250;
     private static final int CLSCTX_ALL = 23, RENDER = 0, CONSOLE = 0, ACTIVE = 1;
     private static final int LOOPBACK = 0x00020000, EVENT = 0x00040000, AUTOCONVERT = 0x80000000, GOOD_SRC = 0x08000000;
@@ -58,7 +58,7 @@ public final class LoopbackCapture implements AutoCloseable {
         this.pid = pid;
         this.device = device == null || device.isEmpty() ? null : device;
         this.sink = sink;
-        thread = new Thread(this::run, "CraftPhone-Loopback");
+        thread = new Thread(this::run, "PhoneOS-Loopback");
         thread.setDaemon(true);
         thread.setPriority(Thread.MAX_PRIORITY); // little work, but a late packet is a gap in a recording
         thread.start();
@@ -108,10 +108,10 @@ public final class LoopbackCapture implements AutoCloseable {
                     firstTry.countDown();
                     s.pump();
                 } catch (AudioException e) {
-                    if (!e.getMessage().equals(error)) LOG.info("[CraftPhone] Loopback capture: {}", e.getMessage());
+                    if (!e.getMessage().equals(error)) LOG.info("[PhoneOS] Loopback capture: {}", e.getMessage());
                     error = e.getMessage();
                 } catch (Throwable t) { // a missing export, a native fault: this feature is off, nothing else
-                    LOG.warn("[CraftPhone] Loopback capture failed", t);
+                    LOG.warn("[PhoneOS] Loopback capture failed", t);
                     error = t.toString();
                     return;
                 } finally {

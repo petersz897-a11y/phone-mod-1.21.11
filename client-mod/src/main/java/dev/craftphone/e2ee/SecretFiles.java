@@ -31,7 +31,7 @@ final class SecretFiles implements AutoCloseable {
     private byte[] key; // null once closed, so nothing can be written with a wiped key
 
     SecretFiles(Path dir, CredentialStore store, String target) {
-        if (store == null) throw new E2eeException("This system has no secure credential store CraftPhone can use");
+        if (store == null) throw new E2eeException("This system has no secure credential store PhoneOS can use");
         this.dir = dir;
         this.store = store;
         this.target = target;

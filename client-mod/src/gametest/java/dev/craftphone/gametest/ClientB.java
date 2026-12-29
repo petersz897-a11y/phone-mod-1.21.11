@@ -18,7 +18,7 @@ import java.util.function.Consumer;
 
 /**
  * The second Minecraft client ("Blake", game folder clientGameTestB). Plays in its own singleplayer world whose server
- * has no CraftPhone companion, so it is on a different server from client A; later it joins A's world (with companion).
+ * has no PhoneOS companion, so it is on a different server from client A; later it joins A's world (with companion).
  */
 final class ClientB {
     private final ClientGameTestContext ctx;
@@ -45,7 +45,7 @@ final class ClientB {
 
     private void script() {
         TwoClients.register(ctx, base, me, "Blake");
-        check.accept(ctx.computeOnClient(c -> PhoneOS.get().backend().signedIn()), "B registered a CraftPhone account");
+        check.accept(ctx.computeOnClient(c -> PhoneOS.get().backend().signedIn()), "B registered a PhoneOS account");
         TwoClients.patchMe(ctx, "{\"showStatus\":\"everyone\",\"shareServer\":\"friends\"}");
         ctx.runOnClient(c -> {
             PhoneOS.get().settings().shareServerAddress = true;
@@ -95,7 +95,7 @@ final class ClientB {
             check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL, 200), "B answered: in a call with A");
             sync.put("b-in-call", "1");
             ctx.waitTicks(20);
-            check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE, "B's own world (no shared server): call audio uses the CraftPhone relay");
+            check.accept(ctx.computeOnClient(c -> PhoneOS.get().calls().audioRoute()) == dev.craftphone.video.AudioRoute.CRAFTPHONE_VOICE, "B's own world (no shared server): call audio uses the PhoneOS relay");
             check.accept(ctx.computeOnClient(c -> dev.craftphone.svc.SvcClient.serverSvc()) == null, "B's own world has no companion: nothing routed through Simple Voice Chat");
             TwoClients.encryptedCall(ctx, "B", aId, check);
             if (LeakCheck.captureDir() != null) leaks.addKeys(chat, ctx.computeOnClient(c -> PhoneOS.get().calls().callId()));

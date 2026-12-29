@@ -11,7 +11,7 @@ import java.util.function.Predicate;
  * Pure routing rule (unit-tested). Players are grouped by the call they announce (call id + route key). A call goes through
  * Simple Voice Chat only when every joined participant of that call announced it from this server, all of them agree on the
  * participant count, there are at least two, each is connected to voice chat, the server's voice chat is available, and no
- * participant opted out by leaving the group. Anything else keeps the CraftPhone relay, which works across servers.
+ * participant opted out by leaving the group. Anything else keeps the PhoneOS relay, which works across servers.
  */
 public final class RouteDecision {
     private RouteDecision() {}

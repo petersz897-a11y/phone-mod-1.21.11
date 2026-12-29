@@ -98,10 +98,10 @@ final class ProfileSheet {
         else if (verified) y += ui.wrapped("✔ Minecraft: " + AccountApp.str(u, "minecraftName"), x, y, w, ui.theme.success()) + 1;
         else y += ui.wrapped("Minecraft not linked", x, y, w, ui.theme.muted()) + 1;
         String status = PresenceText.status(u), msg = AccountApp.str(u, "statusMessage");
-        y += ui.wrapped("CraftPhone: " + status + (msg.isEmpty() ? "" : " - " + msg), x, y, w, ui.theme.text()) + 1;
+        y += ui.wrapped("PhoneOS: " + status + (msg.isEmpty() ? "" : " - " + msg), x, y, w, ui.theme.text()) + 1;
         String mc = PresenceText.minecraft(u);
         y += ui.wrapped(mc == null ? "Minecraft: hidden or offline" : mc, x, y, w, mc == null ? ui.theme.muted() : ui.theme.text()) + 1;
-        if (u.has("usingCraftPhone") && u.get("usingCraftPhone").getAsBoolean()) y += ui.wrapped("Using CraftPhone right now", x, y, w, ui.theme.muted()) + 1;
+        if (u.has("usingCraftPhone") && u.get("usingCraftPhone").getAsBoolean()) y += ui.wrapped("Using PhoneOS right now", x, y, w, ui.theme.muted()) + 1;
         if (!AccountApp.str(u, "bio").isEmpty()) y += ui.wrapped(AccountApp.str(u, "bio"), x, y + 2, w, ui.theme.muted()) + 4;
         if (u.has("mutualFriends") && u.get("mutualFriends").getAsLong() > 0) {
             long n = u.get("mutualFriends").getAsLong();

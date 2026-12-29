@@ -212,7 +212,7 @@ public class E2eeService {
     public void check(long conv, long sid, Cipher c) {
         Optional<Group> g = group(conv);
         if (c == null) {
-            if (g.isPresent()) throw ApiException.conflict("encryption_required", "This chat is end-to-end encrypted. Update CraftPhone to write in it");
+            if (g.isPresent()) throw ApiException.conflict("encryption_required", "This chat is end-to-end encrypted. Update PhoneOS to write in it");
             return;
         }
         if (g.isEmpty() || g.get().generation() != c.generation() || g.get().epoch() != c.epoch() || !inGroup(conv, deviceOf(sid)))

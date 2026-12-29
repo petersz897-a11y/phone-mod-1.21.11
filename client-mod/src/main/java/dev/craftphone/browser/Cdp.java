@@ -39,14 +39,14 @@ import java.util.function.Consumer;
  * Callbacks arrive on the reading thread.
  */
 final class Cdp implements AutoCloseable {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final Gson GSON = new Gson();
     private static final int START_SECONDS = 20, BUFFER = 1 << 20;
 
     private final Process process;
     private final OutputStream out;
     private final Consumer<JsonObject> onEvent;
-    private final ExecutorService writer = Executors.newSingleThreadExecutor(r -> daemon(r, "CraftPhone-Browser-Write"));
+    private final ExecutorService writer = Executors.newSingleThreadExecutor(r -> daemon(r, "PhoneOS-Browser-Write"));
     private final AtomicInteger ids = new AtomicInteger();
     private final Map<Integer, CompletableFuture<JsonObject>> waiting = new ConcurrentHashMap<>();
     private volatile boolean closed;
@@ -94,7 +94,7 @@ final class Cdp implements AutoCloseable {
             in = process.getInputStream();
             out = process.getOutputStream();
         }
-        daemon(() -> read(in), "CraftPhone-Browser-Read").start();
+        daemon(() -> read(in), "PhoneOS-Browser-Read").start();
         try { awaitStart(send(null, "Browser.getVersion")); }
         catch (IOException e) { kill(); throw e; }
     }
@@ -137,7 +137,7 @@ final class Cdp implements AutoCloseable {
                 try { out.write(text); out.flush(); }
                 catch (IOException e) { waiting.remove(id); answer.completeExceptionally(e); }
             });
-        } catch (RejectedExecutionException e) { LOG.debug("[CraftPhone] {} after closing", method); }
+        } catch (RejectedExecutionException e) { LOG.debug("[PhoneOS] {} after closing", method); }
         if (closed && waiting.remove(id) != null) answer.completeExceptionally(new IOException("The browser was closed"));
         return answer;
     }
@@ -158,11 +158,11 @@ final class Cdp implements AutoCloseable {
                 }
                 message.write(buffer, from, n - from);
             }
-        } catch (IOException e) { LOG.debug("[CraftPhone] The browser's pipe ended: {}", e.toString()); }
+        } catch (IOException e) { LOG.debug("[PhoneOS] The browser's pipe ended: {}", e.toString()); }
         closed = true;
         waiting.values().forEach(f -> f.completeExceptionally(new IOException("The browser was closed")));
         waiting.clear();
-        writer.execute(() -> { try { out.close(); } catch (IOException e) { LOG.debug("[CraftPhone] {}", e.toString()); } });
+        writer.execute(() -> { try { out.close(); } catch (IOException e) { LOG.debug("[PhoneOS] {}", e.toString()); } });
         writer.shutdown();
     }
 
@@ -174,7 +174,7 @@ final class Cdp implements AutoCloseable {
             if (f == null) return;
             if (o.has("error")) f.completeExceptionally(new CompletionException(o.getAsJsonObject("error").get("message").getAsString(), null));
             else f.complete(o.getAsJsonObject("result"));
-        } catch (RuntimeException e) { LOG.warn("[CraftPhone] Ignored a bad browser message: {}", e.toString()); }
+        } catch (RuntimeException e) { LOG.warn("[PhoneOS] Ignored a bad browser message: {}", e.toString()); }
     }
 
     /** Asks the browser to quit (so cookies are saved) and makes sure every one of its processes is gone. */

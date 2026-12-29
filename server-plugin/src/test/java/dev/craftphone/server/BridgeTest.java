@@ -97,7 +97,7 @@ class BridgeTest {
         }
     }
 
-    /** A CraftPhone user: an account, and the mod's encryption. */
+    /** A PhoneOS user: an account, and the mod's encryption. */
     private static final class Phone {
         final String name = "p" + UUID.randomUUID().toString().substring(0, 8);
         final Relay http = new Relay(new Settings(url, name, PASSWORD, 1, 1, 1, 1));

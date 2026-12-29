@@ -23,7 +23,7 @@ import java.util.function.Supplier;
  * chosen preset, the hotkey, call-recording consent and the "saved" notification. Client thread unless noted.
  */
 public final class RecordingStudio {
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final DateTimeFormatter NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
     private static JsonStore<RecordingSettings> store;
     private static KeyBinding key;
@@ -72,7 +72,7 @@ public final class RecordingStudio {
     public static String checkFolder(String f) {
         try {
             Path p = Path.of(f.strip());
-            if (!p.isAbsolute()) return "Use a full path, e.g. D:\\Videos\\CraftPhone";
+            if (!p.isAbsolute()) return "Use a full path, e.g. D:\\Videos\\PhoneOS";
             Files.createDirectories(p);
             if (!Files.isDirectory(p) || !Files.isWritable(p)) return "Can't write to that folder";
             return null;
@@ -117,7 +117,7 @@ public final class RecordingStudio {
                 encoderStatus = String.join(", ", report);
                 List<String> devices = Ffmpeg.parseDshowAudio(Ffmpeg.run(List.of(ff.toString(), "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"), 15).out());
                 audioDevices = devices;
-                LOG.info("[CraftPhone] Encoders: {}; audio devices: {}", encoderStatus, devices);
+                LOG.info("[PhoneOS] Encoders: {}; audio devices: {}", encoderStatus, devices);
             } catch (Exception e) {
                 encoderStatus = "Encoder check failed: " + e.getMessage();
             } finally {
@@ -184,9 +184,9 @@ public final class RecordingStudio {
         try { tracks = testTracks != null ? testTracks.get() : tracks(s, ff, callId >= 0); }
         catch (IllegalArgumentException e) { return e.getMessage(); }
         Path dir = folder();
-        String base = "CraftPhone_" + LocalDateTime.now().format(NAME);
-        for (int i = 2; Files.exists(dir.resolve(base + ".mp4")) || Files.exists(dir.resolve(base + ".mkv")); i++) base = "CraftPhone_" + LocalDateTime.now().format(NAME) + "_" + i;
-        String desc = "CraftPhone Recording Studio | " + out.label() + " | " + modeLabelOf(s.mode) + " | " + fps + " fps | " + encoder
+        String base = "PhoneOS_" + LocalDateTime.now().format(NAME);
+        for (int i = 2; Files.exists(dir.resolve(base + ".mp4")) || Files.exists(dir.resolve(base + ".mkv")); i++) base = "PhoneOS_" + LocalDateTime.now().format(NAME) + "_" + i;
+        String desc = "PhoneOS Recording Studio | " + out.label() + " | " + modeLabelOf(s.mode) + " | " + fps + " fps | " + encoder
                 + (tracks.isEmpty() ? " | no audio" : " | audio: " + String.join(", ", tracks.stream().map(Recorder.Track::name).toList()));
         try {
             Recorder r = Recorder.start(new Recorder.Session(ff.toString(), out, fps, encoder, kbps, p.speed, s.audioCodec, s.audioKbps, tracks,

@@ -10,7 +10,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Chats with a Minecraft server that runs the CraftPhone plugin. All its players write from the server's one account
+ * Chats with a Minecraft server that runs the PhoneOS plugin. All its players write from the server's one account
  * and the plugin puts "[Player@Server] " in front, so the player's name is what that server says, not proven.
  */
 public final class ServerChat {

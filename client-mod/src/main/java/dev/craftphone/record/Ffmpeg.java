@@ -68,7 +68,7 @@ public final class Ffmpeg {
     public static Result run(List<String> cmd, long timeoutSec) throws IOException {
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(nullFile())).start();
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        Thread drain = new Thread(() -> copy(p.getInputStream(), buf), "CraftPhone-ffmpeg-out");
+        Thread drain = new Thread(() -> copy(p.getInputStream(), buf), "PhoneOS-ffmpeg-out");
         drain.setDaemon(true);
         drain.start();
         try {

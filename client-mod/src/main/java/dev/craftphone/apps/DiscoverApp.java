@@ -15,7 +15,7 @@ import dev.craftphone.ui.Ui;
 import java.util.function.Consumer;
 
 /**
- * Find other CraftPhone players through the CraftPhone server, whatever Minecraft server anyone is on:
+ * Find other PhoneOS players through the PhoneOS server, whatever Minecraft server anyone is on:
  * search (username, display name, verified Minecraft name), suggestions, who is online / in Minecraft / on the
  * phone, and players you really met in game. Every list honours the other players' privacy settings.
  */
@@ -76,7 +76,7 @@ public final class DiscoverApp extends PhoneApp {
     private String empty() {
         return switch (tab) {
             case 0 -> "Nobody found. People can hide from search in their privacy settings.";
-            case 1 -> "No suggestions yet. Add a friend first, or play with other CraftPhone users.";
+            case 1 -> "No suggestions yet. Add a friend first, or play with other PhoneOS users.";
             case 2 -> "Nobody you can see is online right now.";
             default -> "Players you play with (both with a linked Minecraft account) appear here.";
         };
@@ -85,7 +85,7 @@ public final class DiscoverApp extends PhoneApp {
     @Override public void render(Ui ui, Rect a) {
         if (!os.backend().signedIn()) {
             Rect body = AppHeader.draw(ui, a, "Discover", null, null, null);
-            AppHeader.signIn(ui, body, "Sign in to find players", "CraftPhone friends work across every Minecraft server.");
+            AppHeader.signIn(ui, body, "Sign in to find players", "PhoneOS friends work across every Minecraft server.");
             return;
         }
         if (profile.open()) { profile.render(ui, a); return; }
@@ -114,7 +114,7 @@ public final class DiscoverApp extends PhoneApp {
         }
         Rect list = new Rect(body.x(), y, body.w(), body.bottom() - y);
         if (results.isEmpty()) {
-            String hint = loading ? "Loading..." : message != null ? message : tab == 0 ? "Search for a CraftPhone username, display name or Minecraft name." : null;
+            String hint = loading ? "Loading..." : message != null ? message : tab == 0 ? "Search for a PhoneOS username, display name or Minecraft name." : null;
             if (hint != null) ui.wrapped(hint, list.x() + 10, list.y() + 6, list.w() - 20, ui.theme.muted());
             return;
         }
@@ -138,7 +138,7 @@ public final class DiscoverApp extends PhoneApp {
         if (tab == 1) {
             String reason = AccountApp.str(u, "reason");
             long mutual = u.has("mutualFriends") ? u.get("mutualFriends").getAsLong() : 0;
-            sub = reason.equals("mutual") ? mutual + " mutual" : reason.equals("met") ? "Met in Minecraft" : "New on CraftPhone";
+            sub = reason.equals("mutual") ? mutual + " mutual" : reason.equals("met") ? "Met in Minecraft" : "New on PhoneOS";
         } else if (tab == 3 && u.has("lastSeen")) {
             sub = "Met " + dev.craftphone.ui.PhoneScreen.ago(u.get("lastSeen").getAsLong());
         } else {

@@ -46,7 +46,7 @@ public final class E2ee implements AutoCloseable {
 
     private interface Step<T> { T run() throws Exception; }
 
-    private static final Logger LOG = LoggerFactory.getLogger("CraftPhone");
+    private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final int TRIES = 8, PACKAGES = 20, LOW = 10, MAX_KEPT = 100, MAX_TEXT = 4000, MAX_CALL_KEYS = 4;
     static final String GROUP_PREFIX = "CraftPhone/";
     public static final Info UNKNOWN = new Info(false, Set.of(), Set.of(), Set.of(), Set.of(), null);
@@ -57,7 +57,7 @@ public final class E2ee implements AutoCloseable {
     final String target;
     private final Http http;
     private final LongConsumer onKeysChanged;
-    private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "CraftPhone-E2EE"); t.setDaemon(true); return t; });
+    private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "PhoneOS-E2EE"); t.setDaemon(true); return t; });
     private final Map<Long, Chat> chats = new HashMap<>();
     private final Map<Long, Info> infos = new ConcurrentHashMap<>();
     private final Map<Long, Set<Long>> firstLists = new HashMap<>(), lists = new HashMap<>(); // the members this session showed for a chat: at first, and now
@@ -134,7 +134,7 @@ public final class E2ee implements AutoCloseable {
         String notice = null;
         try { s = DeviceData.load(files, "state", State.class); }
         catch (E2eeException e) {
-            LOG.warn("[CraftPhone] The encryption keys on this device are damaged; starting with new ones");
+            LOG.warn("[PhoneOS] The encryption keys on this device are damaged; starting with new ones");
             files.setAside("state");
             notice = "The encryption keys on this device were damaged, so it got new ones. Your contacts will see that your safety number changed.";
         }
@@ -178,14 +178,14 @@ public final class E2ee implements AutoCloseable {
             Chat c = null;
             try { c = DeviceData.load(files, "chat-" + conv, Chat.class); }
             catch (E2eeException e) {
-                LOG.warn("[CraftPhone] The saved messages of chat {} are damaged and were set aside", conv);
+                LOG.warn("[PhoneOS] The saved messages of chat {} are damaged and were set aside", conv);
                 files.setAside("chat-" + conv);
             }
             if (c == null) c = new Chat();
             c.id = conv;
             if (state.device.deviceId().equals(c.device)) {
                 try { if (c.group != null) c.live = MlsGroup.restore(c.group); }
-                catch (E2eeException e) { LOG.warn("[CraftPhone] The saved keys of chat {} are damaged; they will be replaced", conv); }
+                catch (E2eeException e) { LOG.warn("[PhoneOS] The saved keys of chat {} are damaged; they will be replaced", conv); }
             } else {
                 c.device = state.device.deviceId();
                 c.group = c.pendingGroup = null;
@@ -217,7 +217,7 @@ public final class E2ee implements AutoCloseable {
             s = http.call("GET", "/api/v1/e2ee/conversations/" + c.id + "?after=" + c.cursor, null).getAsJsonObject();
             if (c.cursorAt != 0 && !(has(s, "afterAt") && s.get("afterAt").getAsLong() == c.cursorAt)) {
                 // The server was reset or restored: its message numbers now mean something else, so old texts must not be shown under them.
-                LOG.warn("[CraftPhone] Chat {}: the server's history changed; the local copy was set aside", c.id);
+                LOG.warn("[PhoneOS] Chat {}: the server's history changed; the local copy was set aside", c.id);
                 files.setAside("chat-" + c.id);
                 c.reset();
                 state.notice = "The server's record of a chat was replaced, so its earlier encrypted messages can't be shown any more. This happens when a server is restored from a backup.";
@@ -295,7 +295,7 @@ public final class E2ee implements AutoCloseable {
     private MlsGroup follow(Chat c, JsonObject e, long generation, long epoch) {
         if (c.live != null && c.generation == generation && c.live.epoch() == epoch - 1 && has(e, "data")) {
             try { return c.live.apply(bytes(e, "data")); }
-            catch (E2eeException x) { LOG.info("[CraftPhone] Chat {}: not part of key change {}: {}", c.id, epoch, x.getMessage()); }
+            catch (E2eeException x) { LOG.info("[PhoneOS] Chat {}: not part of key change {}: {}", c.id, epoch, x.getMessage()); }
         }
         if (!has(e, "welcome")) return null;
         try {
@@ -313,7 +313,7 @@ public final class E2ee implements AutoCloseable {
             if (state.packages.remove(p)) saveState();
             return g;
         } catch (E2eeException x) {
-            LOG.warn("[CraftPhone] Chat {}: could not join the encrypted group: {}", c.id, x.getMessage());
+            LOG.warn("[PhoneOS] Chat {}: could not join the encrypted group: {}", c.id, x.getMessage());
             return null;
         }
     }
@@ -337,7 +337,7 @@ public final class E2ee implements AutoCloseable {
             if (before != null && (!edit || before.from() != o.sender().userId())) throw new E2eeException("It would replace someone's message");
             c.texts.put(message, new Text(o.sender().userId(), replyTo, new String(o.data(), StandardCharsets.UTF_8), accepted(c.live, o.sender()) ? null : b64(o.sender().signatureKey())));
         } catch (E2eeException x) {
-            LOG.warn("[CraftPhone] Message {} could not be decrypted: {}", message, x.getMessage());
+            LOG.warn("[PhoneOS] Message {} could not be decrypted: {}", message, x.getMessage());
         }
     }
 
@@ -355,7 +355,7 @@ public final class E2ee implements AutoCloseable {
             for (int i = 0; i < TRIES; i++) {
                 if (reconcile(c, sync(c), refused, true)) continue;
                 if (c.live == null || c.live.members().stream().allMatch(m -> m.userId() == me))
-                    throw new E2eeException("The others have not set up encryption yet. They need to open an up-to-date CraftPhone once");
+                    throw new E2eeException("The others have not set up encryption yet. They need to open an up-to-date PhoneOS once");
                 requireTrusted(c);
                 remember(c, null);
                 return c;
@@ -425,7 +425,7 @@ public final class E2ee implements AutoCloseable {
                     throw new E2eeException("The keys belong to another device");
                 out.add(kp);
             } catch (E2eeException x) {
-                LOG.warn("[CraftPhone] Chat {}: a device was left out: {}", c.id, x.getMessage());
+                LOG.warn("[PhoneOS] Chat {}: a device was left out: {}", c.id, x.getMessage());
             }
         }
         // A lost race means these devices are still missing, so allow another try for the usable ones.
@@ -585,7 +585,7 @@ public final class E2ee implements AutoCloseable {
             collect(json, messages);
             for (JsonObject m : messages) {
                 try { if (isTrue(m, "encrypted")) { ready(); catchUp(m); } }
-                catch (Exception e) { LOG.info("[CraftPhone] Encrypted messages are not available: {}", e instanceof E2eeException || e instanceof ApiException ? e.getMessage() : e.getClass().getSimpleName()); }
+                catch (Exception e) { LOG.info("[PhoneOS] Encrypted messages are not available: {}", e instanceof E2eeException || e instanceof ApiException ? e.getMessage() : e.getClass().getSimpleName()); }
                 fill(m);
             }
             return json;
@@ -615,7 +615,7 @@ public final class E2ee implements AutoCloseable {
         } else if (isTrue(m, "encrypted")) {
             Text t = c.texts.get(id);
             if (t != null && has(m, "sender") && m.getAsJsonObject("sender").get("id").getAsLong() != t.from()) {
-                LOG.warn("[CraftPhone] The server named another sender for message {}", id);
+                LOG.warn("[PhoneOS] The server named another sender for message {}", id);
                 t = null;
             }
             m.addProperty("body", t != null ? t.text() : "This message can't be read on this device");

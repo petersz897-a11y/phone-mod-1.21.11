@@ -44,7 +44,7 @@ public final class PhoneCallApp extends PhoneApp {
     @Override public void render(Ui ui, Rect a) {
         Rect body = AppHeader.draw(ui, a, "Phone", null, null, null);
         if (!os.backend().signedIn()) {
-            AppHeader.signIn(ui, body, "Sign in to call friends", "Calls need a CraftPhone account. Open Account to sign in.");
+            AppHeader.signIn(ui, body, "Sign in to call friends", "Calls need a PhoneOS account. Open Account to sign in.");
             return;
         }
         String[] tabs = {"Recents", "Contacts"};

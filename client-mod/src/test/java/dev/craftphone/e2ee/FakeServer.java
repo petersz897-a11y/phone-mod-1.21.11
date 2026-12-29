@@ -43,7 +43,7 @@ final class FakeServer {
                         : path.endsWith("/commits") ? commit(user, device[0], body)
                         : path.endsWith("/key-packages") ? claim(body)
                         : state(device[0], Long.parseLong(path.substring(path.indexOf("after=") + 6)));
-                if (loseNextReply && method.equals("POST")) { loseNextReply = false; throw new ApiException(0, "network", "Cannot reach the CraftPhone server"); }
+                if (loseNextReply && method.equals("POST")) { loseNextReply = false; throw new ApiException(0, "network", "Cannot reach the PhoneOS server"); }
                 return r;
             }
         };
@@ -70,7 +70,7 @@ final class FakeServer {
         s.add("since", since.containsKey(device) ? new com.google.gson.JsonPrimitive(since.get(device)) : JsonNull.INSTANCE);
         JsonArray es = new JsonArray();
         List<JsonObject> page = log.stream().filter(e -> e.get("id").getAsLong() > after).limit(5).toList();
-        if (cutOff && page.isEmpty()) throw new ApiException(0, "network", "Cannot reach the CraftPhone server");
+        if (cutOff && page.isEmpty()) throw new ApiException(0, "network", "Cannot reach the PhoneOS server");
         page.forEach(es::add);
         s.add("entries", es);
         s.addProperty("more", cutOff || page.size() == 5);
