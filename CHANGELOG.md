@@ -1,8 +1,23 @@
 # Changelog
 
-## Unreleased
-- Account app: "Link Minecraft account" is one tap on the first page. Two linked players on the same account server see the phone in each other's hand on any Minecraft server.
-- `deployment/vps/setup.sh`: sets up a public account server on a VPS (not run on a real one yet).
+## 1.0.0 - not released yet
+CraftPhone OS is now **PhoneOS**. The mod id, saved data and network names stay `craftphone`, so everything keeps working.
+
+**New**
+- Games app: chess, tic-tac-toe and 2048, alone or against a friend.
+- Voice goes straight between the players (WebRTC), with the server as fallback. Settings > Calls can switch that off.
+- Texts written offline wait encrypted and are sent by themselves. Older messages load when you scroll up. "Delivered" in all chats.
+- Account > Security: password, other devices, clear this PC, delete the account.
+- Account app: "Link Minecraft account" is one tap. Two linked players on the same account server see the phone in each other's hand on any Minecraft server.
+- One look for tabs, symbols and empty screens; friends online on the home screen; new logo and phone item.
+- `deployment/vps/setup.sh` and Docker Compose set up a public server with https and a TURN relay. A pushed tag builds the release.
+
+**Fixed**
+- See [reports/audit-1.0.md](reports/audit-1.0.md).
+
+**Changed**
+- One release has the files for all Minecraft versions. They are called `PhoneOS-<version>+<Minecraft version>.jar`.
+- Paper plugin: `PhoneOSServer`, folder `plugins/PhoneOS`, permissions `phoneos.use` and `phoneos.admin`. The old folder is taken over and the old permissions still count. Delete the old jar.
 
 ## 0.7.4 - 2026-12-27
 **New**

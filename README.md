@@ -1,8 +1,8 @@
-# PhoneOS
+# <img src="client-mod/src/main/resources/assets/craftphone/icon_64.png" width="40" alt=""> PhoneOS
 
 A smartphone operating system inside Minecraft Java Edition (Fabric), with its own account backend for friends, encrypted messages, voice and video calls, and gifts.
 
-**Download:** the [releases](https://github.com/petersz897-a11y/phoneOS/releases) have one file for each Minecraft version from 1.19 to 1.21.11 (24 files). Take the one for exactly your version.
+**Download:** the [latest release](https://github.com/petersz897-a11y/phoneOS/releases/latest) has a file for each Minecraft version from 1.19 to 1.21.11. Take the one that ends in exactly your version. Until 0.7.4 the mod was called CraftPhone OS; inside, its id still is `craftphone`.
 
 In game: **H** takes the phone out (or puts it away), **right-click** or **G** opens it, **M** opens it straight from your pocket, **Esc** closes. You can walk while it is open; drag the mouse beside the phone to look around. The pause menu also has a **Phone** button. In a call **N** mutes, **B** switches the camera and holding **J** hangs up. **F9** starts and stops a recording. Rebind under Options > Controls > PhoneOS. With Simple Voice Chat installed the defaults are **K** (open), **U** (take out) and **Y** (mute), because it uses M, H and N itself.
 
@@ -10,11 +10,11 @@ Friends work across servers: open **Discover** to find people by PhoneOS name or
 
 | Folder | What it is |
 |---|---|
-| `client-mod/` | The Fabric mod: phone OS, 25 apps including voice and video calls, Recording Studio and a web browser |
+| `client-mod/` | The Fabric mod: phone OS, 26 apps including games, voice and video calls, Recording Studio and a web browser |
 | `backend/` | Spring Boot 4.2 service: accounts, friends, messages, gifts, presence, WebSocket events |
 | `server-plugin/` | Paper plugin: text messages between a Minecraft server's players and phones. Setup: `deployment/relay/README.md` |
 | `shared-contracts/` | `openapi.yaml` (REST) and `websocket-events.md` |
-| `deployment/` | Docker Compose (backend, PostgreSQL 17, Redis), env template, backup script |
+| `deployment/` | [Public server on a VPS](deployment/vps/README.md) (also a free one), Docker Compose, release notes |
 | `reports/` | One report per feature: design, tests, measurements, limits. Start with `final-report.md` |
 | `dist/` | Built jars (not in git) |
 

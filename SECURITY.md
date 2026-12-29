@@ -25,10 +25,10 @@
 
 ## Known gaps (fix before a public launch)
 - Messages from before the encryption and the metadata of all messages (who, when, how long) are stored in plain text on the server; database backups must be encrypted. New messages and calls are end-to-end encrypted, with the limits in `reports/e2ee.md` (trust on first use, metadata, young MLS library without an audit).
-- The log of encryption key changes is emptied only 90 days after every device has read it. An account can cause up to 600 changes an hour, so watch the size of the database.
+- The log of encryption key changes is emptied only 90 days after every device has read it. An account can cause up to 200 changes an hour, so watch the size of the database.
 - **Minecraft servers with the plugin** are one more reader: messages are encrypted up to the plugin, which decrypts them for the players. Its key and secret are plain files in the plugin's folder. The phone says so in the chat.
 - The relay believes the `X-Forwarded-For` header of whoever connects to it, so its port must only be reachable by the web server in front (`server.address: 127.0.0.1`).
-- Encrypted history and keys stay on the PC after signing out, and there is no button to remove them.
+- Encrypted history and keys stay on the PC after signing out, until "Clear this PC" in Account > Security removes the key and the files.
 - The encryption was reviewed in four rounds by a second AI agent, not by a professional auditor.
 - The bundled WebRTC library contains FFmpeg code (LGPL) and H.264. Get a licence review before distributing publicly.
 - No password-reset email (needs an email provider); account recovery is not available yet.

@@ -1,4 +1,4 @@
-# Feature status (0.7.4, 2026-12-27)
+# Feature status (1.0.0, 2026-12-29)
 
 All of this is in the file for every Minecraft version from 1.19 to 1.21.11; how each one was tested is in [TESTING.md](TESTING.md).
 
@@ -109,6 +109,16 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Discord and Google: the page opens | Tested up to the sign-in page | game test |
 | Signed-in use, Discord voice, paid streaming (DRM) | Not tested | needs your accounts |
 | Fallback without Edge or Chrome: downloaded Chromium | Tested | game test `-PgametestOnly=browser` |
+
+## New in 1.0.0
+| Feature | Status | Evidence |
+|---|---|---|
+| Chess, tic-tac-toe, 2048 alone; saved and resumed; take a move back | Tested | unit tests, game test with real clicks |
+| Chess and tic-tac-toe against a friend | Tested with two games on one PC | live test |
+| Voice straight between players, server as fallback | Tested with two games on one PC; **not over the internet** | unit tests, `restart-test.sh` |
+| Texts written offline are sent later, once | Tested, with the server killed in between | unit tests, `restart-test.sh` |
+| Account > Security | Tested with real clicks | live test |
+| Public server: `setup.sh`, Docker Compose, TURN relay, release workflow | Implemented, **never run** | needs Linux |
 
 ## Not built yet
 | Feature | Status | Why / what it needs |

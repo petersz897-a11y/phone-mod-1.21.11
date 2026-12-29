@@ -1,12 +1,13 @@
 # Known issues and limits
 
-Details and measurements are in `reports/`. Everything here is true for version 0.7.4.
+Details and measurements are in `reports/`. Everything here is true for version 1.0.0.
 
 ## Never tried, so unknown
 - **Real webcams in a call.** Video calls were tested with a generated picture. The one webcam that could be opened on the test PC delivered only black pictures.
 - **Echo cancellation on real speakers.** Measured only in simulated rooms; the test PC plays through a headset that its microphone can't hear.
-- **Docker Compose** has never been started (Docker isn't installed on the build PC). Redis mode was tested against a Redis stand-in in Java, not a real Redis server.
-- **Two separate computers**, networks that lose packets, and TURN relays. All two-player tests ran two Minecraft games on one PC.
+- **Redis**: tested against a stand-in in Java, not a real Redis server.
+- **Two homes, two cities.** All two-player tests ran two Minecraft games on one PC. Nobody has called over the internet yet, or through the TURN relay.
+- **The public server setup.** `setup.sh`, Docker Compose and the release workflow were only checked for mistakes in their syntax: this PC has no Linux. The workflow runs them on GitHub when it is pushed.
 - **Minecraft account linking** with real Microsoft accounts, and seeing each other's phones that way.
 - **macOS and Linux.** Only Windows 11 x64 was run.
 - **Other mods**: only Simple Voice Chat was tested alongside. Sodium, Iris, shader packs and mods that change the first-person hands were not.
@@ -21,10 +22,9 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - Minecraft 26.1 and newer: no release. The source has unfinished work for them, and 26.3 and 26.4.1 sometimes crash while starting (cause not found).
 
 ## Calls
-- In a group video call your own picture covers part of the name of the person beside it.
 - When both sides talk at once on speakers, parts of your own voice get quieter, most in the first seconds. Headphones remain best. If Windows can't provide the speaker sound, only the call's own sound is removed, and the settings say so.
 - Noise suppression treats steady sounds as noise, so a held note of an instrument suffers. It can be switched off.
-- Calls go through your PhoneOS server, video directly between players (or through a TURN server). Both are end-to-end encrypted, except the sound in a Simple Voice Chat group; the call screen says which. The server sees who calls whom and when.
+- Sound and video go directly between the players, or through a TURN server; sound also has the account server as fallback. All of it is end-to-end encrypted, except the sound in a Simple Voice Chat group; the call screen says which. The server sees who calls whom and when. In a direct call the others could see your IP address: Settings > Calls > "Direct connection" switches that off for sound.
 - Video calls are limited to 4 people. More needs a media server (see `reports/video-calls.md`). Sound and picture are not synchronised by a shared clock.
 - Whoever loses the connection to the server for more than about 20 seconds leaves the call. Without Redis, a restart of the backend ends all calls.
 - In a Simple Voice Chat group the speaking dots stay idle, and volume per person is set in Simple Voice Chat's own screen.
@@ -33,7 +33,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - A new phone or game folder has no old messages. Versions before 0.5.0 can neither read nor write in encrypted chats.
 - Without a system credential store, sending messages and calls are off, with the reason on screen.
 - The first keys of a contact are trusted until you compare safety numbers. The MLS library is young and has no independent audit that we know of. The rest is in `reports/e2ee.md`.
-- Encrypted history and keys stay on the PC after signing out; there is no button to remove them.
+- Encrypted history and keys stay on the PC after signing out. Account > Security > "Clear this PC" removes them.
 - Phones in a chat with a Minecraft server need version 0.7.0: older ones don't confirm messages and don't say that the server's owner can read them.
 
 ## Messages with Minecraft servers (plugin)
@@ -67,9 +67,13 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - Other players see your phone only if the server runs the PhoneOS companion, or if both of you use the same account server and linked a Minecraft account. The second way takes a few seconds, always shows the phone in the default hand, and doesn't work on offline-mode servers.
 - G is also Minecraft's "Quick Actions" key, which does something only on servers that offer such a menu. Rebind either one there.
 - Existing installs keep their saved keys. With Simple Voice Chat, new installs use K, U and Y instead of M, H and N; if you installed an earlier build, check J and N under Controls.
-- Folders can't be nested, and the clock is the only widget.
+- Folders can't be nested, and the clock is the only widget (it also shows friends online).
 - Whether players without the mod can join a server that has the companion is untested.
 
 ## Server
 - No password-reset email and no moderator screens yet.
 - While Redis is unreachable, rate limits are counted per server instance.
+
+## Games
+- The strongest computer level in chess is that of a casual player. There is no clock and no offer of a draw.
+- One running game of each kind with each friend.

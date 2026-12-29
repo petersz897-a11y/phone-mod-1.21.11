@@ -15,17 +15,17 @@ The brief also says that CraftPhone's own ids must not change and that existing 
 - [x] Server fixes with tests
 - [x] Mod network fixes, texts that wait while offline
 - [x] Voice directly between players (WebRTC), server as fallback
-- [ ] Two-game test of that, with the server killed in the middle
-- [ ] Minigames: chess (computer or friend), tic-tac-toe, 2048
-- [ ] Look: light and dark, every GUI scale
-- [ ] Free VPS setup: TLS, TURN, systemd, Docker Compose, Oracle steps
-- [ ] Release workflow, version 1.0.0, release notes, install guide
+- [x] Two-game test of that, with the server killed in the middle
+- [x] Minigames: chess (computer or friend), tic-tac-toe, 2048
+- [x] Look: light and dark, every GUI scale
+- [x] Free VPS setup: TLS, TURN, systemd, Docker Compose, Oracle steps
+- [x] Release workflow, version 1.0.0, release notes, install guide
 
 ## Afterwards
-- [ ] Review of the whole project, fix what turns up
-- [ ] Own improvements, one commit each
-- [ ] Rename to PhoneOS
-- [ ] Icon: 512, 128, 64 pixels
+- [x] Review of the whole project, fix what turns up
+- [x] Own improvements, one commit each
+- [x] Rename to PhoneOS
+- [x] Icon: 512, 128, 64 pixels
 - [ ] Full tests, the packaged jar starts
 - [ ] REPORT.md
 
