@@ -141,7 +141,8 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             }
             return found;
         });
-        check(clashes.isEmpty(), "no default key of the phone is used by anything else " + clashes);
+        if (Boolean.getBoolean("craftphone.otherMods")) log("keys shared with the other mods: " + clashes); // there are more mods than letters
+        else check(clashes.isEmpty(), "no default key of the phone is used by anything else " + clashes);
     }
 
     private void offline(ClientGameTestContext ctx) {

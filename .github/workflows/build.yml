@@ -33,6 +33,7 @@ jobs:
     needs: server
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: server, path: vps }
       - name: Set up a server without a domain
@@ -56,6 +57,20 @@ jobs:
           sudo cmp /etc/craftphone.env before.env
           sudo ls /var/backups/craftphone | grep dump
 
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: A call between two players who can only meet at the relay
+        working-directory: client-mod
+        run: |
+          token=$(curl -fsS -H 'Content-Type: application/json' -d '{"username":"relaytest","displayName":"Relay","password":"only-for-this-test","inviteCode":"TEST-CODE"}' http://127.0.0.1:8080/api/v1/auth/register | jq -r .accessToken)
+          ip=$(sudo sed -n 's/^listening-ip=//p' /etc/turnserver.conf)
+          # The machine's public name doesn't lead back to it here, so the relay is used by its own address.
+          export PHONE_ICE=$(curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:8080/api/v1/calls/ice | jq -c --arg ip "$ip" '.iceServers[].urls |= map(sub("^(?<k>(turn|stun)s?:)[^:?]+"; .k + $ip))')
+          echo "$PHONE_ICE" | jq -r '.iceServers[].urls[]'
+          ./gradlew test --tests '*DirectVoiceTest' --console=plain
+          grep -q 'tests="3" skipped="0" failures="0"' build/test-results/test/*DirectVoiceTest.xml
+
   docker:
     runs-on: ubuntu-24.04
     steps:
@@ -75,6 +90,28 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew.bat build --console=plain
         working-directory: client-mod
+
+  systems:
+    # The packaged mod in a real game on the systems this project has no computer for.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -qy xvfb libgl1-mesa-dri libpulse0 libasound2t64
+      - run: ./gradlew build --console=plain
+        working-directory: client-mod
+      - run: ./gradlew prodClientGameTest --console=plain
+        working-directory: client-mod
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "game-${{ matrix.os }}", path: "client-mod/build/run/prodClientGameTest/*/*.png\nclient-mod/build/run/prodClientGameTest/logs\nclient-mod/build/reports/tests" }
 
   versions:
     if: startsWith(github.ref, 'refs/tags/v')

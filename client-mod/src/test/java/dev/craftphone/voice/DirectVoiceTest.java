@@ -3,6 +3,7 @@ package dev.craftphone.voice;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.util.Map;
 import java.util.Set;
@@ -20,12 +21,15 @@ class DirectVoiceTest {
     private final Map<Long, AtomicInteger> heard = new ConcurrentHashMap<>();
     private final ScheduledExecutorService relay = Executors.newSingleThreadScheduledExecutor();
     private volatile String last;
+    private String ice = "{\"iceServers\":[]}";
+    private boolean onlyRelay; // addresses of the computers themselves are kept from the other side
 
     private DirectVoice join(long id) {
         AtomicInteger n = new AtomicInteger();
         heard.put(id, n);
-        DirectVoice v = new DirectVoice(id, JsonParser.parseString("{\"iceServers\":[]}").getAsJsonObject(), (to, p) -> {
-            String copy = p.toString();
+        DirectVoice v = new DirectVoice(id, JsonParser.parseString(ice).getAsJsonObject(), (to, p) -> {
+            String copy = onlyRelay ? p.toString().replaceAll("a=candidate:[^\\\\]* typ (host|srflx|prflx)[^\\\\]*(\\\\r)?\\\\n", "") : p.toString();
+            if (onlyRelay && copy.contains(" typ ") && !copy.contains(" typ relay")) return;
             relay.execute(() -> { DirectVoice d = phones.get(to); if (d != null) d.onSignal(id, JsonParser.parseString(copy).getAsJsonObject()); });
         }, (sender, seq, frame) -> { n.incrementAndGet(); last = sender + ":" + seq + ":" + new String(frame); });
         phones.put(id, v);
@@ -61,6 +65,28 @@ class DirectVoiceTest {
         assertTrue(waitFor(() -> !a.reaches(Set.of(2L)), 3000));
         a.close();
         again.close();
+        relay.shutdownNow();
+    }
+
+    /** Two homes that can't reach each other. PHONE_ICE is a real server's answer to GET /api/v1/calls/ice; the workflow has one. */
+    @Test @EnabledIfEnvironmentVariable(named = "PHONE_ICE", matches = ".+") void aCallThroughTheRelayServer() throws Exception {
+        onlyRelay = true;
+        DirectVoice a = join(1), b = join(2);
+        a.sync(Set.of(2L));
+        b.sync(Set.of(1L));
+        assertFalse(waitFor(() -> a.reaches(Set.of(2L)), 6000), "without a relay server these two can't connect");
+        a.close();
+        b.close();
+
+        ice = System.getenv("PHONE_ICE");
+        DirectVoice c = join(3), d = join(4);
+        c.sync(Set.of(4L));
+        d.sync(Set.of(3L));
+        assertTrue(waitFor(() -> c.reaches(Set.of(4L)) && d.reaches(Set.of(3L)), 20_000), "connected through the relay server");
+        for (int i = 0; i < 100; i++) { c.send(i, "frame".getBytes()); d.send(i, "back".getBytes()); Thread.sleep(20); }
+        assertTrue(waitFor(() -> heard.get(4L).get() >= 95 && heard.get(3L).get() >= 95, 3000), heard.toString());
+        c.close();
+        d.close();
         relay.shutdownNow();
     }
 

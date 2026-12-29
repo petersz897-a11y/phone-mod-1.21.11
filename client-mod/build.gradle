@@ -181,10 +181,18 @@ dependencies {
 }
 tasks.register('prodClientGameTest', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
     mods.from remapGametestJar
-    if (project.hasProperty('extraMods')) mods.from fileTree(project.property('extraMods')) { include '*.jar' } // together with a player's other mods
     runDir = file('build/run/prodClientGameTest')
-    doFirst { delete runDir } // like runClientGameTest: files of an earlier run must not decide this one
+    doFirst {
+        delete runDir // like runClientGameTest: files of an earlier run must not decide this one
+        // -PextraMods=<folder>: together with a player's other mods (a copy of them).
+        if (project.hasProperty('extraMods')) copy {
+            into runDir
+            from(project.property('extraMods')) { include '*.jar'; into 'mods' }
+            from(project.property('extraMods')) { include 'config/**' }
+        }
+    }
     jvmArgs.addAll '-Dfabric.client.gametest', '-Dfabric.client.gametest.disableNetworkSynchronizer=true', noServer
+    if (project.hasProperty('extraMods')) jvmArgs.add '-Dcraftphone.otherMods=true'
     for (String option : ['gametestOnly', 'testBackend']) if (project.hasProperty(option)) jvmArgs.add "-Dcraftphone.${option}=${project.property(option)}"
     if (project.hasProperty('browserTest')) jvmArgs.add '-Dcraftphone.browserTest=true'
 }
