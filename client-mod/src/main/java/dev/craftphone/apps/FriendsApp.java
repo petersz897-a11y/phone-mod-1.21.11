@@ -22,7 +22,17 @@ public final class FriendsApp extends PhoneApp {
     /** Last loaded friend list, for search and pickers. Empty when signed out. */
     public static List<JsonElement> cachedFriends() { return dev.craftphone.os.PhoneOS.get().backend().signedIn() ? List.copyOf(CACHE) : List.of(); }
 
-    public static void forget() { CACHE.clear(); }
+    private static final long FRESH_MS = 30_000;
+    private static long asked;
+
+    /** How many friends are online, for the home screen. Asks the server again only when the list is older than {@link #FRESH_MS}. */
+    public static int online() {
+        if (System.currentTimeMillis() - asked > FRESH_MS) { asked = System.currentTimeMillis(); loadFriends(null); }
+        return (int) cachedFriends().stream().map(f -> f.getAsJsonObject().getAsJsonObject("user"))
+                .filter(u -> !dev.craftphone.net.ServerChat.isServer(u) && !PresenceText.status(u).equals("Offline")).count();
+    }
+
+    public static void forget() { CACHE.clear(); asked = 0; }
 
     private final Scroll scroll = new Scroll();
     private final TextInput query = new TextInput(40, false).placeholder("Search by username").onSubmit(this::search);

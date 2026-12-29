@@ -300,10 +300,15 @@ public final class HomeScreen {
         ui.scaled(time, w.x() + 7, w.y() + 4, scale, t.text());
         int unread = os.notifications().unreadCount();
         BackendClient b = os.backend();
-        String status = unread > 0 ? unread + " new" : switch (b.state()) { case ONLINE -> "Online"; case CONNECTING -> "..."; case OFFLINE -> "Offline"; default -> ""; };
+        String status = unread > 0 ? unread + " new" : switch (b.state()) { case ONLINE -> friendsOnline(); case CONNECTING -> "..."; case OFFLINE -> "Offline"; default -> ""; };
         int ty = Math.min(w.bottom() - 10, w.y() + 6 + Math.round(8 * scale));
         ui.muted(date, w.x() + 8, ty);
         if (ui.font.getWidth(status) < w.w() - ui.font.getWidth(date) - 24) ui.right(status, w.right() - 7, ty, unread > 0 ? t.accent() : t.muted());
+    }
+
+    private static String friendsOnline() {
+        int n = dev.craftphone.apps.FriendsApp.online();
+        return n == 0 ? "Online" : n == 1 ? "1 friend on" : n + " friends on";
     }
 
     private void drawDragged(Ui ui, HomeLayout.Model m) {
