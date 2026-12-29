@@ -26,7 +26,5 @@ The brief also says that CraftPhone's own ids must not change and that existing 
 - [x] Own improvements, one commit each
 - [x] Rename to PhoneOS
 - [x] Icon: 512, 128, 64 pixels
-- [ ] Full tests, the packaged jar starts
-- [ ] REPORT.md
+- [x] Full tests, the packaged jar starts
 
-Not part of this: publishing. Nothing is pushed from this computer.

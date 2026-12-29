@@ -1,6 +1,23 @@
 # Testing
 
-## Unreleased: phones seen without the companion
+## 1.0.0 (2026-12-29)
+
+| Suite | Command (in `client-mod` unless noted) | Result |
+|---|---|---|
+| Mod: build and unit tests | `.\gradlew.bat build` | 261 run, 0 failed |
+| Server | `.\gradlew.bat test` in `backend` | 68 run, 0 failed |
+| Paper plugin | `.\gradlew.bat test` in `server-plugin` | 10 run, 0 failed |
+| Two games on one PC, the server killed and restarted | `./restart-test.sh <empty folder> -PgametestOnly=live` | 234 passed, 0 failed: chat, games with a friend, Account > Security, voice, video and group calls; after the restart both are back in the same call, sound 1.1 s after reconnecting. The camera was a test picture |
+| Plugin on a real Paper 1.21.11 server | `./paper-test.sh <paper.jar> <empty folder>` | all passed, including taking over `plugins/CraftPhone` |
+| Pictures of every app, dark and light | `.\gradlew.bat runClientGameTest -PgametestOnly=tour` | looked at, nothing cut off or overlapping |
+| The finished 1.21.11 jar in a real game, started like a player starts it | `.\gradlew.bat prodClientGameTest --rerun "-PserverDir=<folder with craftphone-backend.jar>"` | 384 passed, 0 failed. Skipped: the in-phone browser and the live server checks, which need their own switches |
+| Recording, packaged jar alone in the foreground, no FPS limit, another game and Medal running | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=recording` | before the fix 0 of 4 runs passed, after it 3 of 3; repeated pictures 626 of 631 before, 0 to 2 of 543 after. Also passed on 1.21.1 and 1.19. Details: [reports/recording-stall.md](reports/recording-stall.md) |
+| The jars for 1.21.10 to 1.19, 23 versions | `.\gradlew.bat prodClientGameTest "-Pmc=<version>" -PgametestOnly=look` | every one starts and passes: icons, clock, chess, tic-tac-toe, 2048; pictures compared. The full test ran on 1.21.11 only |
+
+Not run: setup.sh, Docker Compose, the TURN relay and the release workflow (no Linux here), a call between two homes, and a real camera
+in a call (the one here opened but showed only black).
+
+## Phones seen without the companion
 Two games on 1.21.11 in a world without the companion: each sees the phone in the other's hand, and it goes away when put away. All checks of the run passed (without video calls).
 Start the account server with `--craftphone.mojang-session-url=http://127.0.0.1:18281` and run
 `.\gradlew.bat runClientGameTest -PgametestOnly=live -PskipVideo -PtestBackend=<its address> -PtestSession=18281`. The test answers in Mojang's place.
