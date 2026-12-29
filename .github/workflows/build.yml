@@ -97,11 +97,11 @@ jobs:
         working-directory: client-mod
 
   systems:
-    # The packaged mod in a real game on the systems this project has no computer for.
+    # The packaged mod in a real game on the systems this project has no computer for. macos-15 belongs here too, but never got a machine.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

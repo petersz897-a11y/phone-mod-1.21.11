@@ -4,18 +4,18 @@
 
 | Suite | Command (in `client-mod` unless noted) | Result |
 |---|---|---|
-| Mod: build and unit tests | `.\gradlew.bat build` | @UNIT@ |
-| Server, Paper plugin | `.\gradlew.bat build` in `backend` and `server-plugin` | @SERVER@ |
+| Mod: build and unit tests | `.\gradlew.bat build` | 264 run, 0 failed (5 need a switch or a camera and are skipped) |
+| Server, Paper plugin | `.\gradlew.bat build` in `backend` and `server-plugin` | 69 and 10 run, 0 failed |
 | Two players on 1.21.11, with a third joining a recorded video call | `.\gradlew.bat runClientGameTest "-PtestBackend=<url>" -PnoWebcam` | 610 passed, 0 failed: the recording stops by itself when somebody joins who was not asked |
-| The finished 1.21.11 jar | `.\gradlew.bat prodClientGameTest --rerun "-PserverDir=<folder with craftphone-backend.jar>"` | @FINAL@ |
-| The whole test on the 23 older versions, finished jars | `.\gradlew.bat prodClientGameTest --rerun "-Pmc=<version>"` | @LANES@ |
-| Two players on older versions | `.\gradlew.bat runClientGameTest "-Pmc=<version>" -PgametestOnly=live "-PtestBackend=<url>" -PnoWebcam` | @LIVE@ |
-| With 97 other mods of one player | `.\gradlew.bat prodClientGameTest --rerun "-PextraMods=<folder>"` | @MODS@ |
-| Shader packs Photon 1.4 and Eclipse, with the same mods | the same with `-PgametestOnly=model` and the packs in `<folder>/shaderpacks` | @SHADERS@ |
-| In-phone browser with Google Chrome instead of Edge | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=online -PbrowserTest "-PbrowserExe=<chrome.exe>"` | @CHROME@ |
-| In-phone browser on Linux with that machine's own Edge or Chrome | the workflow's `systems` job, `-PgametestOnly=online-local` | @LINUXBROWSER@ |
+| The finished 1.21.11 jar | `.\gradlew.bat prodClientGameTest --rerun "-PserverDir=<folder with craftphone-backend.jar>"` | 388 passed, 0 failed |
+| The whole test on the 23 older versions, finished jars | `.\gradlew.bat prodClientGameTest --rerun "-Pmc=<version>"` | every one passed, 383 to 387 checks each. On 1.21.9, 1.20.1 and 1.19.3 the 4K recording stuttered while other games shared the graphics card; the recording part repeated alone passed (1 to 3 repeated pictures of about 544). Nine versions ran before the shader fix and passed the phone checks (46) again after it |
+| Two players on older versions | `.\gradlew.bat runClientGameTest "-Pmc=<version>" -PgametestOnly=live "-PtestBackend=<url>" -PnoWebcam` | 1.21.1: 609, 1.20.1: 611, 1.19.2: 611 passed, 0 failed. On the other versions the two-player part was not run |
+| With 97 other mods of one player | `.\gradlew.bat prodClientGameTest --rerun "-PextraMods=<folder>"` | 386 passed, 0 failed |
+| Shader packs Photon 1.4 and Eclipse, with the same mods | the same with `-PgametestOnly=model` and the packs in `<folder>/shaderpacks` | 46 passed with each. Before the fix the phone was not where it should be |
+| In-phone browser with Google Chrome instead of Edge | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=online -PbrowserTest "-PbrowserExe=<chrome.exe>"` | 59 passed, 0 failed, including YouTube in 1080p, TikTok and Twitch |
+| In-phone browser on Linux with that machine's own Edge or Chrome | the workflow's `systems` job, `-PgametestOnly=online-local` | 37 passed with each, 0 failed. A page of our own; the real sites were left out |
 | Linux (Ubuntu 24.04), finished jar in a real game | the workflow's `systems` job, `-PnoGpu` | 340 passed, 0 failed. That machine has no graphics card, so the speed checks were left out; no FFmpeg, so no recording |
-| macOS 15 | the same | @MAC@ |
+| macOS | the same | never run: GitHub had no Mac free in four attempts |
 | Public server: `setup.sh`, a call where both players can only meet at the relay | the workflow's `vps` job | passed |
 | Docker Compose | the workflow's `docker` job | passed |
 | Several copies of the server with a real Redis 7 | the workflow's `server` job | passed |
