@@ -40,6 +40,7 @@ import java.util.stream.Collectors;
 final class BrowserCheck {
     private static final int PORT = 18107;
     private static final String BASE = "http://127.0.0.1:" + PORT;
+    static final String DOWNLOAD = "PhoneOS download test\n".repeat(4000);
     private static final String PAGE = """
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>start</title>
             <style>body{margin:0;font:16px sans-serif}#btn{position:absolute;left:20px;top:20px;width:200px;height:80px;font-size:24px;background:#2a7;color:#fff;border:0}
@@ -85,7 +86,7 @@ final class BrowserCheck {
             ex.close();
         });
         server.createContext("/file", ex -> {
-            byte[] body = "PhoneOS download test\n".repeat(4000).getBytes(StandardCharsets.UTF_8);
+            byte[] body = DOWNLOAD.getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().add("Content-Type", "application/octet-stream");
             ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"../craftphone-test.txt\"");
             ex.sendResponseHeaders(200, body.length);
@@ -310,8 +311,8 @@ final class BrowserCheck {
         check.accept(TwoClients.click(ctx, "Save"), "clicked Save");
         check.accept(waitFor(() -> Files.exists(saved), 300), "download saved under craftphone/downloads with a safe name");
         check.accept(waitFor(() -> {
-            try { return Files.size(saved) == 25 * 4000; } catch (Exception e) { return false; }
-        }, 200), "downloaded file complete (100000 bytes)");
+            try { return Files.readString(saved).equals(DOWNLOAD); } catch (Exception e) { return false; }
+        }, 200), "downloaded file complete (" + DOWNLOAD.length() + " bytes)");
 
         check.accept(waitFor(() -> { String z = WinSecurity.zoneIdentifier(saved); return z != null && z.contains("ZoneId=3"); }, 100),
                 "downloaded file carries the Mark of the Web (" + String.valueOf(WinSecurity.zoneIdentifier(saved)).replace("\r\n", " ") + ")");

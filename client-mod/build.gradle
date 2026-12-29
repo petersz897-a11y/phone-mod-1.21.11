@@ -181,6 +181,7 @@ dependencies {
 }
 tasks.register('prodClientGameTest', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
     mods.from remapGametestJar
+    if (project.hasProperty('extraMods')) mods.from fileTree(project.property('extraMods')) { include '*.jar' } // together with a player's other mods
     runDir = file('build/run/prodClientGameTest')
     doFirst { delete runDir } // like runClientGameTest: files of an earlier run must not decide this one
     jvmArgs.addAll '-Dfabric.client.gametest', '-Dfabric.client.gametest.disableNetworkSynchronizer=true', noServer

@@ -47,6 +47,7 @@ final class OnlineCheck {
     void run() {
         if (!ctx.computeOnClient(c -> engine().hasPcBrowser())) { log.accept("SKIP online checks: this computer has no Edge or Chrome"); return; }
         int[] size = ctx.computeOnClient(c -> new int[]{c.getWindow().getWidth(), c.getWindow().getHeight()});
+        String clipboard = ctx.computeOnClient(c -> c.keyboard.getClipboard()); // the player's; games on one PC share it, so run only one at a time
         try {
             b.startServer();
             b.server.createContext("/links", x -> {
@@ -67,6 +68,7 @@ final class OnlineCheck {
             throw new RuntimeException(e);
         } finally {
             if (b.server != null) b.server.stop(0);
+            ctx.runOnClient(c -> c.keyboard.setClipboard(clipboard == null ? "" : clipboard));
             ctx.runOnClient(c -> { PhoneOS.get().closeApp("browser"); engine().stop(); });
             ctx.getInput().resizeWindow(size[0], size[1]);
             ctx.setScreen(() -> null); // client game tests must end on the title screen
@@ -161,7 +163,7 @@ final class OnlineCheck {
         check.accept(!Files.exists(saved), "and nothing is in the downloads folder before the answer");
         ctx.takeScreenshot("online-02-download");
         check.accept(TwoClients.click(ctx, "Save"), "clicked Save");
-        check.accept(b.waitFor(() -> { try { return Files.size(saved) == 100_000; } catch (java.io.IOException e) { return false; } }, 100), "the file is complete");
+        check.accept(b.waitFor(() -> { try { return Files.readString(saved).equals(BrowserCheck.DOWNLOAD); } catch (java.io.IOException e) { return false; } }, 100), "the file is complete");
         check.accept(b.waitFor(() -> String.valueOf(WinSecurity.zoneIdentifier(saved)).contains("ZoneId=3"), 60), "and marked as coming from the web");
         Path mods = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods");
         ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/file2"));
