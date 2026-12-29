@@ -178,6 +178,7 @@ final class TwoClients {
         if (restartDir() != null) cmd.add("-Dcraftphone.restartDir=" + restartDir());
         if (LeakCheck.captureDir() != null) cmd.add("-Dcraftphone.captureDir=" + LeakCheck.captureDir());
         cmd.add("-Dcraftphone.role=B");
+        if (System.getProperty("craftphone.serverDir") != null) cmd.add("-Dcraftphone.serverDir=" + System.getProperty("craftphone.serverDir")); // never the player's own server
         cmd.add("-Dcraftphone.sync=" + sync.toAbsolutePath());
         cmd.add("-Dcraftphone.testBackend=" + backend);
         cmd.add("-Dcraftphone.bname=" + bName);
