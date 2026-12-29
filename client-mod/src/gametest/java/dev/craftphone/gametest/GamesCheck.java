@@ -43,6 +43,11 @@ final class GamesCheck {
         ctx.waitTicks(25);
         click("game:chess");
         check.accept(ctx.computeOnClient(c -> moves()) == 2, "the game goes on where it was after the app was closed");
+        click("Undo");
+        check.accept(ctx.computeOnClient(c -> moves()) == 0, "Undo takes back both moves");
+        click("square:d2");
+        click("square:d4");
+        check.accept(TwoClients.waitFor(ctx, () -> moves() == 2, THINKING_TICKS), "and the game goes on");
         back();
         ticTacToe();
         tiles();
@@ -104,7 +109,7 @@ final class GamesCheck {
         ctx.setScreen(() -> null);
     }
 
-    /** Player A invites, B accepts; A wins tic-tac-toe and gives up a chess game. */
+    /** Player A invites, B accepts; whoever the server lets begin wins tic-tac-toe, and A gives up a chess game. */
     void withFriend(TwoClients.Sync sync, boolean inviter, long friend) {
         String me = inviter ? "a" : "b", other = inviter ? "b" : "a";
         for (String type : new String[]{"tictactoe", "chess"}) {
@@ -121,8 +126,10 @@ final class GamesCheck {
                 click("Accept");
             }
             String[] script = type.equals("chess") ? new String[]{"square:e2 square:e4", "square:e7 square:e5"} : new String[]{"cell:0", "cell:4", "cell:1", "cell:5", "cell:2"};
+            check.accept(TwoClients.waitFor(ctx, () -> app().friendsGameRuns(), FRIEND_TICKS), type + ": the game has started");
+            boolean first = ctx.computeOnClient(c -> app().friendsGameFirst());
             for (int i = 0; i < script.length; i++) {
-                if ((i % 2 == 0) != inviter) continue; // the friend's move
+                if ((i % 2 == 0) != first) continue; // the friend's move
                 int made = i;
                 check.accept(TwoClients.waitFor(ctx, () -> moves() == made && app().friendsGameRuns(), FRIEND_TICKS), type + ": " + made + " moves, my turn");
                 for (String mark : script[i].split(" ")) click(mark);

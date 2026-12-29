@@ -40,6 +40,8 @@ public final class GamesApp extends PhoneApp {
     public dev.craftphone.games.BoardGame board() { return match == null ? null : match.game(); }
     /** Whether the board on the screen is a running game with a friend whose moves the server all has. */
     public boolean friendsGameRuns() { return match != null && match.online() != null && match.online().active() && match.online().moves().size() == match.game().moves().size(); }
+    /** Whether this player makes the first move in the friend's game on the screen (the server draws lots). */
+    public boolean friendsGameFirst() { return match != null && match.online() != null && match.online().first(); }
     public int score2048() { return tiles == null ? -1 : tiles.game().score(); }
 
     @Override public void onOpen() {

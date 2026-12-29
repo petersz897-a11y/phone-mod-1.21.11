@@ -337,6 +337,7 @@ public final class Ui {
                 if (shown.isEmpty()) muted(trim(in.placeholder(), avail), r.x() + pad + 3, ty);
             }
         }
+        mark("input:" + in.placeholder(), r);
         onClick(r, () -> focus(in));
     }
 

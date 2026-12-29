@@ -116,6 +116,15 @@ final class MatchScreen {
         think();
     }
 
+    /** Takes back the player's last move and the computer's answer to it. */
+    private void undo() {
+        List<String> left = new java.util.ArrayList<>(game.moves());
+        do left.remove(left.size() - 1); while (!left.isEmpty() && (left.size() % 2 == 0) != solo.first);
+        game = BoardGame.replay(type, left);
+        store();
+        think();
+    }
+
     // ---- against a friend ----
 
     /** The server's state of the game. Known moves stay, so that only the new one is animated. */
@@ -189,7 +198,8 @@ final class MatchScreen {
 
     void render(Ui ui, Rect a, Runnable back) {
         if (solo != null) takeComputerMove();
-        Rect body = AppHeader.draw(ui, a, online == null ? OnlineGame.name(type) : online.other(), back, solo == null ? null : "New", solo == null ? null : this::restart);
+        boolean undo = solo != null && running() && game.moves().size() > (solo.first ? 0 : 1);
+        Rect body = AppHeader.draw(ui, a, online == null ? OnlineGame.name(type) : online.other(), back, solo == null ? null : "New", this::restart, undo ? "Undo" : null, this::undo);
         ui.fit(error != null ? error : status(), new Rect(body.x() + 6, body.y() + 1, body.w() - 12, 9), error != null ? ui.theme.danger() : myTurn() ? ui.theme.accent() : ui.theme.muted());
         int side = Math.min(body.w() - 8, body.h() - 38) / 8 * 8;
         Rect square = new Rect(body.cx() - side / 2, body.y() + 13, side, side);

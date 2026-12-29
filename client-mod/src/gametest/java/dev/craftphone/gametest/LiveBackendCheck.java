@@ -130,6 +130,7 @@ final class LiveBackendCheck {
         ctx.runOnClient(c -> PhoneOS.get().backend().logout());
         check.accept(ctx.computeOnClient(c -> !PhoneOS.get().backend().signedIn() && !new BackendClient(PhoneOS.get()).signedIn()),
                 "signing out removes the saved session (a fresh client is signed out)");
+        new SecurityCheck(ctx, check, base).run();
         ctx.runOnClient(c -> { PhoneOS.get().settings().backendUrl = "http://localhost:8080"; PhoneOS.get().saveSettings(); });
         ctx.setScreen(() -> null);
         log.accept("Live backend checks done against " + base);
