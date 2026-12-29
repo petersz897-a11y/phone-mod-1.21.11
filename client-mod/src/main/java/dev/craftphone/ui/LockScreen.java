@@ -16,11 +16,9 @@ import java.util.Locale;
 
 /** Lock screen with clock, notification previews and an optional PIN pad. */
 final class LockScreen {
-    private static final int MAX_ATTEMPTS_BEFORE_DELAY = 5;
     private final PhoneOS os = PhoneOS.get();
     private final StringBuilder pin = new StringBuilder();
-    private long errorAt, unlockingAt, lockedOutUntil;
-    private int failures;
+    private long errorAt, unlockingAt;
 
     void render(Ui ui, Rect s) {
         Theme t = ui.theme;
@@ -73,7 +71,7 @@ final class LockScreen {
         int padW = key * 3 + 12, padX = s.cx() - padW / 2, padY = s.bottom() - key * 4 - 22;
         boolean shake = now - errorAt < 300;
         int dx = shake ? (int) (Math.sin(now / 25.0) * 4) : 0;
-        String label = lockedOutUntil > now ? "Try again in " + ((lockedOutUntil - now) / 1000 + 1) + "s" : shake ? "Wrong PIN" : "Enter PIN";
+        String label = os.pinGuard().waiting(now) ? "Try again in " + os.pinGuard().secondsLeft(now) + "s" : shake ? "Wrong PIN" : "Enter PIN";
         ui.centered(label, s.cx(), padY - 22, shake ? t.danger() : fg);
         for (int i = 0; i < Math.max(4, pin.length()); i++) {
             int cx = s.cx() - (Math.max(4, pin.length()) * 10) / 2 + i * 10 + 5 + dx;
@@ -90,7 +88,7 @@ final class LockScreen {
     }
 
     private void press(String k) {
-        if (System.currentTimeMillis() < lockedOutUntil) return;
+        if (os.pinGuard().waiting(System.currentTimeMillis())) return;
         switch (k) {
             case "<" -> { if (!pin.isEmpty()) pin.setLength(pin.length() - 1); }
             case "OK" -> submit();
@@ -102,13 +100,12 @@ final class LockScreen {
         if (pin.length() < 4) { errorAt = System.currentTimeMillis(); return; }
         // Check now; the actual unlock happens after the slide-up animation.
         if (dev.craftphone.os.PinHasher.matches(pin.toString(), os.settings().pinSalt, os.settings().pinHash)) {
-            failures = 0;
+            os.pinGuard().right();
             beginUnlock();
         } else {
-            failures++;
             errorAt = System.currentTimeMillis();
             pin.setLength(0);
-            if (failures >= MAX_ATTEMPTS_BEFORE_DELAY) lockedOutUntil = errorAt + 30_000L * (failures - MAX_ATTEMPTS_BEFORE_DELAY + 1);
+            os.pinGuard().wrong(errorAt);
         }
     }
 

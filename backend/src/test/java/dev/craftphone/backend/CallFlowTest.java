@@ -6,6 +6,10 @@ import tools.jackson.databind.JsonNode;
 import java.net.URI;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletionStage;
@@ -131,6 +135,66 @@ class CallFlowTest extends TwoUserFlowTest {
         assertEquals("cancelled", next(bEv, "call.ended").path("data").path("reason").asString());
         assertTrue(call("GET", "/api/v1/calls", tb, null).body().get(0).path("missed").asBoolean(), "unanswered call is missed for Eve");
         assertEquals(404, call("POST", "/api/v1/calls/" + c2 + "/join", tb, null).status(), "ended calls cannot be joined");
+    }
+
+    @Test
+    void groupCallOfEight() throws Exception {
+        final int seats = 8;
+        List<String> tokens = new ArrayList<>();
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i <= seats; i++) { // one more than fits
+            JsonNode r = register(unique("grp" + i));
+            tokens.add(r.path("accessToken").asString());
+            ids.add(r.path("user").path("id").asLong());
+        }
+        BlockingQueue<JsonNode> ownerEvents = connect(tokens.getFirst());
+        for (int i = 1; i <= seats; i++) {
+            call("POST", "/api/v1/friends/requests", tokens.get(i), "{\"userId\":" + ids.getFirst() + "}");
+            long req = next(ownerEvents, "friend.request").path("data").path("id").asLong();
+            assertTrue(call("POST", "/api/v1/friends/requests/" + req + "/accept", tokens.getFirst(), null).status() < 300);
+        }
+        Res group = call("POST", "/api/v1/conversations/group", tokens.getFirst(), "{\"name\":\"Crew\",\"memberIds\":" + ids.subList(1, seats) + "}");
+        assertTrue(group.status() < 300, String.valueOf(group.body()));
+        long groupId = group.body().path("id").asLong();
+        Res started = call("POST", "/api/v1/calls", tokens.getFirst(), "{\"conversationId\":" + groupId + "}");
+        assertEquals(201, started.status(), String.valueOf(started.body()));
+        long callId = started.body().path("id").asLong();
+        assertTrue(call("POST", "/api/v1/conversations/" + groupId + "/members", tokens.getFirst(), "{\"userId\":" + ids.get(seats) + "}").status() < 300, "someone new comes into the group during the call");
+        for (int i = 1; i < seats; i++) assertEquals(200, call("POST", "/api/v1/calls/" + callId + "/join", tokens.get(i), null).status());
+        assertEquals(409, call("POST", "/api/v1/calls/" + callId + "/join", tokens.get(seats), null).status(), "a ninth person doesn't fit");
+
+        List<Voice> voices = new ArrayList<>();
+        for (int i = 0; i < seats; i++) voices.add(voice(tokens.get(i), callId));
+        for (Voice v : voices) assertEquals("{\"type\":\"ready\"}", v.text().poll(5, TimeUnit.SECONDS));
+
+        // All speak once: each hears the seven others, once each, and not itself.
+        for (int i = 0; i < seats; i++) voices.get(i).ws().sendBinary(packet(i, (byte) i), true).get();
+        for (int i = 0; i < seats; i++) assertEquals(others(ids, seats, i), heard(voices.get(i), seats - 1), "person " + i);
+
+        // One hangs up: the call goes on for the others.
+        assertEquals(204, call("POST", "/api/v1/calls/" + callId + "/leave", tokens.get(3), null).status());
+        voices.getFirst().ws().sendBinary(packet(9, (byte) 9), true).get();
+        for (int i = 1; i < seats; i++) if (i != 3) assertEquals(Set.of(ids.getFirst()), heard(voices.get(i), 1), "person " + i + " after one left");
+        assertNull(voices.get(3).packets().poll(300, TimeUnit.MILLISECONDS), "whoever left hears nothing more");
+        assertEquals(200, call("POST", "/api/v1/calls/" + callId + "/join", tokens.get(seats), null).status(), "the free seat can be taken");
+    }
+
+    private static Set<Long> others(List<Long> ids, int seats, int me) {
+        Set<Long> others = new HashSet<>(ids.subList(0, seats));
+        others.remove(ids.get(me));
+        return others;
+    }
+
+    /** Who spoke in the next packets; fails when fewer or more arrive. */
+    private static Set<Long> heard(Voice v, int packets) throws InterruptedException {
+        Set<Long> from = new HashSet<>();
+        for (int i = 0; i < packets; i++) {
+            ByteBuffer p = v.packets().poll(5, TimeUnit.SECONDS);
+            assertNotNull(p, "packet " + i + " of " + packets);
+            from.add(p.getLong());
+        }
+        assertNull(v.packets().poll(100, TimeUnit.MILLISECONDS), "nothing twice");
+        return from;
     }
 
     @Test @Override void fullFlow() {}

@@ -49,4 +49,18 @@ class CoreTest {
         c.setMuted("gifts", true);
         assertNull(c.post("gifts", "x", "y", null));
     }
+
+    @Test void wrongPinsMakeYouWaitLongerEachTime() {
+        var guard = new dev.craftphone.os.PinGuard();
+        for (int i = 0; i < 4; i++) guard.wrong(1000);
+        assertFalse(guard.waiting(1000), "four slips are free");
+        guard.wrong(1000);
+        assertTrue(guard.waiting(30_999));
+        assertEquals(30, guard.secondsLeft(1000));
+        assertFalse(guard.waiting(31_000));
+        guard.wrong(31_000);
+        assertTrue(guard.waiting(90_999), "the sixth costs a minute");
+        guard.right();
+        assertFalse(guard.waiting(31_000));
+    }
 }

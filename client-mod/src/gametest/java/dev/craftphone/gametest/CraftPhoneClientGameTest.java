@@ -58,6 +58,9 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             if ("look".equals(System.getProperty("craftphone.gametestOnly"))) { // icons, 12-hour clock, the server that starts by itself
                 new LookCheck(ctx, this::check, this::log).run();
                 new GamesCheck(ctx, this::check).alone();
+                ctx.setScreen(PhoneScreen::new);
+                pinLock(ctx);
+                ctx.setScreen(() -> null);
                 log("RESULT: ALL CHECKS PASSED (look checks only)");
                 return;
             }
@@ -233,6 +236,17 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(3);
         ctx.takeScreenshot("craftphone-06-pin-wrong");
         check(ctx.computeOnClient(c -> PhoneOS.get().locked()), "wrong PIN keeps the phone locked");
+        for (int i = 0; i < 4; i++) { ctx.getInput().typeChars("1111"); ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER); ctx.waitTicks(2); }
+        ctx.setScreen(() -> null);
+        ctx.waitTicks(2);
+        ctx.setScreen(PhoneScreen::new);
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("craftphone-06-pin-wait");
+        ctx.getInput().typeChars("2468");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
+        ctx.waitTicks(15);
+        check(ctx.computeOnClient(c -> PhoneOS.get().locked()), "five wrong PINs: the wait goes on after opening the phone again");
+        ctx.runOnClient(c -> PhoneOS.get().setPin("2468")); // ends the wait
         ctx.getInput().typeChars("2468");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
         ctx.waitTicks(15);

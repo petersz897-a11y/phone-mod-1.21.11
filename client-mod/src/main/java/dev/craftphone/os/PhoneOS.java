@@ -44,6 +44,8 @@ public final class PhoneOS {
         if (instance == null) instance = new PhoneOS(FabricLoader.getInstance().getConfigDir().resolve("craftphone"));
     }
 
+    private final PinGuard pinGuard = new PinGuard();
+
     /** For unit tests that need an OS without Minecraft. */
     public static void initForTest(Path dir) { instance = new PhoneOS(dir); }
 
@@ -69,6 +71,7 @@ public final class PhoneOS {
 
     // ---- lock ----
     public boolean locked() { return locked; }
+    public PinGuard pinGuard() { return pinGuard; }
     public boolean hasPin() { return settings().pinHash != null; }
     public void lock() { locked = true; }
 
@@ -80,6 +83,7 @@ public final class PhoneOS {
     }
 
     public void setPin(String pin) {
+        pinGuard.right();
         if (pin == null) { settings().pinHash = null; settings().pinSalt = null; }
         else { String salt = PinHasher.newSalt(); settings().pinSalt = salt; settings().pinHash = PinHasher.hash(pin, salt); }
         saveSettings();
