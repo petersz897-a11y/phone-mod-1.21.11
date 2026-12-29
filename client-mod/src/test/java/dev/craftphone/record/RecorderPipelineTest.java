@@ -123,6 +123,46 @@ class RecorderPipelineTest {
         for (double o : onsets) if (o > 0.5) assertEquals(0, (o - Math.round(o)) * 1000, 8, "ms off: " + onsets);
     }
 
+    /** An encoder that hangs without exiting (seen with NVENC at 4K): the player hears of it and keeps the part before. */
+    @Test void frozenEncoderEndsTheRecordingAndSaysSo() throws Exception {
+        Recorder r = start("frozen", true, List.of(new Recorder.Track("Test tone", List.of(new AudioSources.BeepSource(100)))));
+        AtomicBoolean run = new AtomicBoolean(true);
+        Thread t = feed(r, run);
+        Thread.sleep(3000);
+        freeze(r.ffmpegPid());
+        long at = System.nanoTime();
+        while (r.isActive() && System.nanoTime() - at < 30_000_000_000L) Thread.sleep(50);
+        run.set(false);
+        t.join();
+        assertEquals(Recorder.State.FAILED, r.state());
+        assertTrue(r.error().startsWith("The encoder stopped responding"), r.error());
+        assertTrue(ProcessHandle.of(r.ffmpegPid()).filter(ProcessHandle::isAlive).isEmpty(), "the frozen encoder is gone");
+        assertTrue(MediaProbe.streams(probe, r.result()).contains("width=320"), "the part before can be played");
+    }
+
+    @Test void frozenEncoderDoesNotHoldUpStopping() throws Exception {
+        Recorder r = start("frozen2", true, List.of());
+        AtomicBoolean run = new AtomicBoolean(true);
+        Thread t = feed(r, run);
+        Thread.sleep(3000);
+        freeze(r.ffmpegPid());
+        long at = System.nanoTime();
+        Path p = finish(r);
+        run.set(false);
+        t.join();
+        assertTrue(System.nanoTime() - at < 25_000_000_000L, "stopping took " + (System.nanoTime() - at) / 1_000_000 + " ms");
+        assertTrue(r.error().startsWith("The encoder stopped responding"), r.error());
+        assertTrue(MediaProbe.streams(probe, p).contains("width=320"), "the part before can be played");
+    }
+
+    /** The process stays, but none of its threads runs any more. */
+    private static void freeze(long pid) {
+        Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"), "uses a Windows call");
+        var process = com.sun.jna.Function.getFunction("kernel32", "OpenProcess").invokePointer(new Object[]{0x0800, 0, (int) pid}); // PROCESS_SUSPEND_RESUME
+        assertEquals(0, com.sun.jna.Function.getFunction("ntdll", "NtSuspendProcess").invokeInt(new Object[]{process}));
+        com.sun.jna.Function.getFunction("kernel32", "CloseHandle").invokeInt(new Object[]{process});
+    }
+
     @Test void pauseLeavesNoGap() throws Exception {
         Recorder r = start("pause", true, List.of(new Recorder.Track("Test tone", List.of(new AudioSources.BeepSource(100)))));
         AtomicBoolean run = new AtomicBoolean(true);

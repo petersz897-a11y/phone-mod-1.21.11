@@ -35,6 +35,7 @@ import java.util.function.Consumer;
 public final class Recorder {
     private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     public static final int QUEUE = 4; // frames in flight; also the number of GPU readback buffers
+    private static final long STALLED_NANOS = 15_000_000_000L; // FFmpeg writes twice a second; the start at 4K takes up to 3 s
     public static final String MARKER = ".recording"; // next to an MKV that is still being written; left behind by a crash
 
     public enum State { RECORDING, PAUSED, STOPPING, DONE, FAILED }
@@ -66,7 +67,7 @@ public final class Recorder {
     private final Thread writer, audio, monitor;
     private final List<Consumer<Recorder>> onFinish = new ArrayList<>();
     private volatile State state = State.RECORDING;
-    private volatile boolean stopVideo, stopAudio, writerDone;
+    private volatile boolean stopVideo, stopAudio, writerDone, stalled;
     private volatile long audioFrames;
     private volatile long endNanos = -1;
     private volatile long captured, dropQueue, fileBytes, freeBytes = Long.MAX_VALUE;
@@ -286,6 +287,7 @@ public final class Recorder {
         var os = (com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean();
         Path smi = NvidiaSmi.find();
         int tick = 0;
+        long grownAt = System.nanoTime(), grownTo = 0;
         while (isActive()) {
             try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
             try {
@@ -293,6 +295,8 @@ public final class Recorder {
                 freeBytes = Files.getFileStore(s.folder()).getUsableSpace();
             } catch (IOException ignored) { }
             long now = System.nanoTime();
+            if (fileBytes != grownTo || state == State.PAUSED || !ffmpeg.isAlive()) { grownTo = fileBytes; grownAt = now; }
+            else if (now - grownAt > STALLED_NANOS) { stalled(); return; }
             if (lastSample != 0) {
                 double secs = (now - lastSample) / 1e9;
                 captureFps = (captured - lastCaptured) / secs;
@@ -312,6 +316,17 @@ public final class Recorder {
         }
     }
 
+    /** The encoder hangs but doesn't exit. Killing it frees the writer thread, and everything written so far can be played. */
+    private void stalled() {
+        stalled = true;
+        ffmpeg.destroyForcibly();
+        if (state != State.STOPPING) fail(""); // else finish() is waiting for the encoder and goes on now
+    }
+
+    private String stalledText() {
+        return "The encoder stopped responding. The part before that was kept. If it happens again, choose another encoder in the recording settings.";
+    }
+
     // ---- finishing ----
 
     private void finish() {
@@ -324,8 +339,8 @@ public final class Recorder {
             if (!ffmpeg.waitFor(60, TimeUnit.SECONDS)) { ffmpeg.destroyForcibly(); error = "FFmpeg did not finish in time"; }
         } catch (InterruptedException e) { ffmpeg.destroyForcibly(); Thread.currentThread().interrupt(); }
         int exit = ffmpeg.isAlive() ? -1 : ffmpeg.exitValue();
-        if (state == State.FAILED) { done(); return; }
-        if (exit != 0) error = "FFmpeg exited with " + exit + ": " + lastLog();
+        if (state == State.FAILED) return; // fail() has told everybody
+        if (exit != 0) error = stalled ? stalledText() : "FFmpeg exited with " + exit + ": " + lastLog();
         Path file = mkv; // result() names it once it is final: the MKV disappears after a conversion
         if (exit == 0 && s.mp4()) {
             Path mp4 = s.folder().resolve(s.baseName() + ".mp4");
@@ -346,7 +361,7 @@ public final class Recorder {
     private void fail(String why) {
         synchronized (this) {
             if (state == State.FAILED || state == State.DONE) return;
-            error = why;
+            error = why = stalled ? stalledText() : why; // the killed encoder also breaks the writers' pipes: their message would hide the cause
             state = State.FAILED;
         }
         LOG.error("[PhoneOS] Recording failed: {}", why);
