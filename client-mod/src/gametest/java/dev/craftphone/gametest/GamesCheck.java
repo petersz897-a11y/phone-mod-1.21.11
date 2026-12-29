@@ -122,9 +122,10 @@ final class GamesCheck {
             }
             String[] script = type.equals("chess") ? new String[]{"square:e2 square:e4", "square:e7 square:e5"} : new String[]{"cell:0", "cell:4", "cell:1", "cell:5", "cell:2"};
             for (int i = 0; i < script.length; i++) {
+                if ((i % 2 == 0) != inviter) continue; // the friend's move
                 int made = i;
-                check.accept(TwoClients.waitFor(ctx, () -> moves() == made && app().friendsGameRuns(), FRIEND_TICKS), type + ": " + made + " moves on both phones");
-                if ((i % 2 == 0) == inviter) for (String mark : script[i].split(" ")) click(mark);
+                check.accept(TwoClients.waitFor(ctx, () -> moves() == made && app().friendsGameRuns(), FRIEND_TICKS), type + ": " + made + " moves, my turn");
+                for (String mark : script[i].split(" ")) click(mark);
             }
             int made = script.length;
             check.accept(TwoClients.waitFor(ctx, () -> moves() == made, FRIEND_TICKS), type + ": all moves on both phones");
