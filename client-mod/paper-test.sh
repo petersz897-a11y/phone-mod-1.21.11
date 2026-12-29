@@ -43,7 +43,9 @@ start_paper "$work/paper-first.log"; stop_paper
 expect "$work/paper-first.log" "Not started: relay.url is not set yet" "a fresh install says what to fill in"
 expect plugins/PhoneOS/config.yml "relay.example.com" "a fresh install writes config.yml"
 sed -i "s#https://relay.example.com#http://localhost:$relay_port#; s/YourServerName/PaperTestSMP/; s/CHANGE_ME/$secret/" plugins/PhoneOS/config.yml
+mv plugins/PhoneOS plugins/CraftPhone # as a server has it that used the plugin before 1.0
 start_paper "$work/paper.log"
+expect "$work/paper.log" "Took over the settings and messages of the CraftPhone plugin" "the folder from before the new name is taken over"
 for _ in $(seq 40); do grep -q "Connected to the relay" "$work/paper.log" && break; sleep 0.5; done
 expect "$work/paper.log" "Connected to the relay as PaperTestSMP" "the plugin connects after filling in config.yml"
 
