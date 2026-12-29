@@ -8,7 +8,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - **Two homes, two cities.** All two-player tests ran two Minecraft games on one PC. Nobody has called over the internet yet. A call through the TURN relay works on a test server at GitHub.
 - **The public server setup with a real address.** `setup.sh`, Docker Compose and the relay run on test machines at GitHub with every change. Nobody can reach those from outside, so the https certificate and a server at a real provider are untested.
 - **Minecraft account linking** with real Microsoft accounts, and seeing each other's phones that way.
-- **macOS and Linux.** Only Windows 11 x64 was run.
+- **macOS.** Never run; GitHub had no Mac free for the test. Linux was tested on Ubuntu 24.04 without a graphics card, sound or FFmpeg, so speed, calls with real sound and recording are unknown there.
 
 ## Other Minecraft versions
 - Each file works on exactly the Minecraft version in its name.
@@ -57,7 +57,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - Minecraft's volume sliders don't affect web pages.
 - A Twitch stream can stop for a second or two shortly after it starts, then goes on by itself (watched for 45 seconds, three times, on 1.21.11).
 - Without Edge and Chrome, the downloaded Chromium has no H.264, AAC or DRM and no sandbox of its own (it runs with low Windows rights instead): YouTube plays, most of TikTok and Twitch doesn't.
-- macOS and Linux: the code for their Chrome or Edge exists but was never run.
+- Linux: tested with Chrome and Edge on Ubuntu 24.04, on a page of our own, not on YouTube and the other sites. macOS: the code exists but was never run. Without Chrome or Edge there is no in-phone browser on either.
 
 ## Phone and home screen
 - On the flat phone in a very small window (854x480) some long hints and names end in dots.
