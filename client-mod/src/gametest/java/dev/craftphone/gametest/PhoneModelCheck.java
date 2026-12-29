@@ -186,7 +186,7 @@ final class PhoneModelCheck {
         log.accept(String.format("PERF phone stored          : %.0f frames, %.3f ms/frame render CPU, %.1f FPS wall", stored[0], stored[1], stored[2]));
         log.accept(String.format("PERF held, live screen off : %.0f frames, %.3f ms/frame render CPU, %.1f FPS wall", heldOff[0], heldOff[1], heldOff[2]));
         log.accept(String.format("PERF held, live screen on  : %.0f frames, %.3f ms/frame render CPU, %.1f FPS wall", heldOn[0], heldOn[1], heldOn[2]));
-        check.accept(heldOff[1] < stored[1] + 0.5, String.format("the phone mesh costs little: %.3f ms vs %.3f ms per frame", heldOff[1], stored[1]));
+        if (!CraftPhoneClientGameTest.NO_GPU) check.accept(heldOff[1] < stored[1] + 0.5, String.format("the phone mesh costs little: %.3f ms vs %.3f ms per frame", heldOff[1], stored[1]));
     }
 
     /** {frames, avg render CPU ms (refreshes excluded), wall FPS} over 60 ticks. */

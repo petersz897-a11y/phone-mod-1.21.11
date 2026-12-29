@@ -188,13 +188,14 @@ tasks.register('prodClientGameTest', net.fabricmc.loom.task.prod.ClientProductio
         if (project.hasProperty('extraMods')) copy {
             into runDir
             from(project.property('extraMods')) { include '*.jar'; into 'mods' }
-            from(project.property('extraMods')) { include 'config/**' }
+            from(project.property('extraMods')) { include 'config/**', 'shaderpacks/**' }
         }
     }
     jvmArgs.addAll '-Dfabric.client.gametest', '-Dfabric.client.gametest.disableNetworkSynchronizer=true', noServer
     if (project.hasProperty('extraMods')) jvmArgs.add '-Dcraftphone.otherMods=true'
     for (String option : ['gametestOnly', 'testBackend']) if (project.hasProperty(option)) jvmArgs.add "-Dcraftphone.${option}=${project.property(option)}"
     if (project.hasProperty('browserTest')) jvmArgs.add '-Dcraftphone.browserTest=true'
+    if (project.hasProperty('noGpu')) jvmArgs.add '-Dcraftphone.noGpu=true'
 }
 
 tasks.register('dist', Copy) {

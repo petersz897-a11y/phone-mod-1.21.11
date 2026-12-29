@@ -107,7 +107,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -qy xvfb libgl1-mesa-dri libpulse0 libasound2t64
       - run: ./gradlew build --console=plain
         working-directory: client-mod
-      - run: ./gradlew prodClientGameTest --console=plain
+      - run: ./gradlew prodClientGameTest -PnoGpu --console=plain
         working-directory: client-mod
       - if: always()
         uses: actions/upload-artifact@v4

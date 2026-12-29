@@ -25,6 +25,8 @@ import java.util.List;
  * notes persistence, PIN lock, themes, and the P keybind inside a singleplayer world. Writes run/craftphone-gametest.txt.
  */
 public class CraftPhoneClientGameTest implements FabricClientGameTest {
+    /** -PnoGpu: the processor draws the game (as on GitHub), so what a frame costs says nothing. */
+    static final boolean NO_GPU = Boolean.getBoolean("craftphone.noGpu");
     private final List<String> report = new ArrayList<>();
 
     @Override
@@ -141,8 +143,14 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             }
             return found;
         });
-        if (Boolean.getBoolean("craftphone.otherMods")) log("keys shared with the other mods: " + clashes); // there are more mods than letters
-        else check(clashes.isEmpty(), "no default key of the phone is used by anything else " + clashes);
+        if (Boolean.getBoolean("craftphone.otherMods")) { // there are more mods than letters: choose free keys, as a player does
+            log("keys shared with the other mods: " + clashes);
+            ctx.runOnClient(c -> {
+                int free = GLFW.GLFW_KEY_F13;
+                for (KeyBinding k : c.options.allKeys) if (k.getId().startsWith("key.craftphone.") && !k.getDefaultKey().equals(InputUtil.UNKNOWN_KEY)) k.setBoundKey(InputUtil.Type.KEYSYM.createFromCode(free++));
+                KeyBinding.updateKeysByCode();
+            });
+        } else check(clashes.isEmpty(), "no default key of the phone is used by anything else " + clashes);
     }
 
     private void offline(ClientGameTestContext ctx) {
@@ -150,7 +158,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         everyApp(ctx);
         calculatorTyping(ctx);
         notesPersist(ctx);
-        new NotesEditorCheck(ctx, this::check, this::log).run();
+        try (Alone clipboard = new Alone(ctx)) { new NotesEditorCheck(ctx, this::check, this::log).run(); }
         new HomeScreenCheck(ctx, this::check, this::log).run();
         pinLock(ctx);
         themes(ctx);
@@ -301,7 +309,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
     }
 
     private void recording(ClientGameTestContext ctx) {
-        try { new RecordingCheck(ctx, this::check, this::log).run(); }
+        try (Alone encoder = new Alone(ctx)) { new RecordingCheck(ctx, this::check, this::log).run(); }
         catch (RuntimeException | Error e) { throw e; }
         catch (Exception e) { throw new RuntimeException(e); }
     }

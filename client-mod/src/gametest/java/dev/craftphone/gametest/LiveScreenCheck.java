@@ -250,7 +250,7 @@ final class LiveScreenCheck {
         log.accept(String.format("PERF 60 Hz, 576x1216 : %.0f frames, %.2f ms/frame render CPU, %.0f refreshes at %.2f ms each, %.1f FPS wall", high[0], high[1], high[2], high[3], high[4]));
         check.accept(off[2] == 0 && on[2] > 0, "refreshes only while the live screen is on (" + (int) off[2] + " / " + (int) on[2] + ")");
         double perFrameOn = on[1] + on[2] * on[3] / Math.max(1, on[0]);
-        check.accept(perFrameOn < off[1] * 1.5 + 2, String.format("no large regression: %.2f ms vs %.2f ms per frame", perFrameOn, off[1]));
+        if (!CraftPhoneClientGameTest.NO_GPU) check.accept(perFrameOn < off[1] * 1.5 + 2, String.format("no large regression: %.2f ms vs %.2f ms per frame", perFrameOn, off[1]));
     }
 
     /** {frames, avg render ms, refreshes, avg refresh ms, wall FPS} over 200 ticks. */
