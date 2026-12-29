@@ -262,8 +262,8 @@ final class VideoCallCheck {
             check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().callId() > 0, 100), "A started a group video call");
             long callId = ctx.computeOnClient(c -> PhoneOS.get().calls().callId());
             sync.put("a-v2", "1");
-            cee.joinVideo(callId, SYNTH);
             check.accept(sync.await(ctx, "b-v2-in", 1500) != null, "B joined the group video call");
+            RecordingConsentCheck.thirdPersonA(ctx, sync, check, () -> { cee.joinVideo(callId, SYNTH); return null; });
             check.accept(patternLive(bId, "B (group)"), "group: A receives B");
             check.accept(patternLive(cee.id, "C (group)"), "group: A receives C");
             VideoCall cv = cee.video();
@@ -394,7 +394,9 @@ final class VideoCallCheck {
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
         check.accept(TwoClients.waitFor(ctx, () -> PhoneOS.get().calls().state() == CallManager.State.IN_CALL, 200), "B joined the group video call");
         sync.put("b-v2-in", "1");
+        RecordingConsentCheck.thirdPersonB(ctx, sync, check);
         check.accept(patternLive(aId, "A (group)"), "group: B receives A");
+        TwoClients.waitFor(ctx, () -> VideoCalls.get().current().feeds().keySet().stream().anyMatch(id -> id != aId), 600); // C joins last
         long cId = ctx.computeOnClient(c -> { VideoCall v = VideoCalls.get().current(); return v.feeds().keySet().stream().filter(id -> id != aId).findFirst().orElse(-1L); });
         check.accept(cId > 0 && patternLive(cId, "C (group)"), "group: B receives C");
         sync.await(ctx, "a-v2-live", 1200);

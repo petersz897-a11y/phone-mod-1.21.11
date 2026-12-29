@@ -11,6 +11,7 @@ import dev.craftphone.os.PhoneOS;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gl.SimpleFramebuffer;
@@ -54,6 +55,8 @@ public final class PhoneLayer {
     private static final float RAISED_MAX = 0.92f;     // the raised phone (86% at most) with its buttons, seen from close by
     private static final float HAND_FOV = 70f;         // GameRenderer draws the hand with a fixed 70 degree projection
 
+    private static final Class<?> IRIS = iris();
+
     private static SimpleFramebuffer target;
     //? if <26.2
     private static VertexConsumerProvider.Immediate immediate;
@@ -95,7 +98,7 @@ public final class PhoneLayer {
         PhoneLayer.raise = raise;
         PhoneLayer.open = open;
         PhoneLayer.leftHand = leftHand;
-        if (!inView || failed || !PhoneOS.get().settings().smoothEdges) {
+        if (!inView || failed || !PhoneOS.get().settings().smoothEdges || shaderPack()) {
             HeldPhoneRenderer.drawOwnPhone(m, fallback, light, true);
             return;
         }
@@ -147,6 +150,18 @@ public final class PhoneLayer {
             //? end
             RenderSystem.setProjectionMatrix(oldProjection, oldType);
         }
+    }
+
+    /** With a shader pack, Iris draws everything of the hand pass into its own buffers: our texture would stay empty and the cropped phone land in the game's picture. */
+    static boolean shaderPack() {
+        if (IRIS == null) return false;
+        try { return (boolean) IRIS.getMethod("isShaderPackInUse").invoke(IRIS.getMethod("getInstance").invoke(null)); }
+        catch (ReflectiveOperationException e) { return false; }
+    }
+
+    private static Class<?> iris() {
+        try { return FabricLoader.getInstance().isModLoaded("iris") ? Class.forName("net.irisshaders.iris.api.v0.IrisApi") : null; }
+        catch (ClassNotFoundException e) { LOG.warn("[PhoneOS] This Iris version is unknown; with shaders the phone may be drawn in the wrong place"); return null; }
     }
 
     /** Clip-space transform that makes the given window rectangle (pixels, y down) fill the whole target. */

@@ -71,7 +71,7 @@ class MultiInstanceTest {
                 "--spring.datasource.url=" + pg.getJdbcUrl("postgres", "postgres"),
                 "--spring.datasource.username=postgres",
                 "--spring.datasource.password=",
-                "--craftphone.redis.url=redis://" + redis.getHost() + ":" + redis.getBindPort(),
+                "--craftphone.redis.url=" + System.getenv().getOrDefault("TEST_REDIS", "redis://" + redis.getHost() + ":" + redis.getBindPort()), // a real one in the GitHub workflow
                 "--craftphone.presence.lease-ms=1500",
                 "--craftphone.calls.sweep-ms=200",
                 "--craftphone.calls.offline-grace-seconds=6",

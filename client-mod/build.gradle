@@ -195,6 +195,7 @@ tasks.register('prodClientGameTest', net.fabricmc.loom.task.prod.ClientProductio
     if (project.hasProperty('extraMods')) jvmArgs.add '-Dcraftphone.otherMods=true'
     for (String option : ['gametestOnly', 'testBackend']) if (project.hasProperty(option)) jvmArgs.add "-Dcraftphone.${option}=${project.property(option)}"
     if (project.hasProperty('browserTest')) jvmArgs.add '-Dcraftphone.browserTest=true'
+    if (project.hasProperty('browserExe')) jvmArgs.add "-Dcraftphone.browser.exe=${project.property('browserExe')}" // Chrome instead of Edge
     if (project.hasProperty('noGpu')) jvmArgs.add '-Dcraftphone.noGpu=true'
 }
 

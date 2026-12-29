@@ -1,13 +1,13 @@
 # Known issues and limits
 
-Details and measurements are in `reports/`. Everything here is true for version 1.0.0.
+Details and measurements are in `reports/`. Everything here is true for version 1.0.1.
 
 ## Never tried, so unknown
 - **Real webcams in a call.** Video calls were tested with a generated picture. The one webcam that could be opened on the test PC delivered only black pictures.
 - **Echo cancellation on real speakers.** Measured only in simulated rooms; the test PC plays through a headset that its microphone can't hear.
 - **Redis**: tested against a stand-in in Java, not a real Redis server.
-- **Two homes, two cities.** All two-player tests ran two Minecraft games on one PC. Nobody has called over the internet yet, or through the TURN relay.
-- **The public server setup.** `setup.sh`, Docker Compose and the release workflow were only checked for mistakes in their syntax: this PC has no Linux. The workflow runs them on GitHub when it is pushed.
+- **Two homes, two cities.** All two-player tests ran two Minecraft games on one PC. Nobody has called over the internet yet. A call through the TURN relay works on a test server at GitHub.
+- **The public server setup with a real address.** `setup.sh`, Docker Compose and the relay run on test machines at GitHub with every change. Nobody can reach those from outside, so the https certificate and a server at a real provider are untested.
 - **Minecraft account linking** with real Microsoft accounts, and seeing each other's phones that way.
 - **macOS and Linux.** Only Windows 11 x64 was run.
 - **Other mods**: only Simple Voice Chat was tested alongside. Sodium, Iris, shader packs and mods that change the first-person hands were not.
@@ -68,7 +68,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - G is also Minecraft's "Quick Actions" key, which does something only on servers that offer such a menu. Rebind either one there.
 - Existing installs keep their saved keys. With Simple Voice Chat, new installs use K, U and Y instead of M, H and N; if you installed an earlier build, check J and N under Controls.
 - Folders can't be nested, and the clock is the only widget (it also shows friends online).
-- Whether players without the mod can join a server that has the companion is untested.
+- A Fabric server with PhoneOS installed, and a world opened to LAN, let only players in who have PhoneOS too, because the mod adds an item. Other servers, also Paper with the plugin, are open to everybody.
 
 ## Server
 - No password-reset email and no moderator screens yet.

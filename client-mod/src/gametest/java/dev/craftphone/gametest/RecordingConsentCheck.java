@@ -100,6 +100,26 @@ final class RecordingConsentCheck {
         check.accept(ctx.computeOnClient(c -> Recorder.active()) == null && msg.contains("permission"), "in a call, a screen recording asks first: " + msg);
     }
 
+    /** A records a video call with B's permission; then someone joins who was never asked. */
+    static void thirdPersonA(ClientGameTestContext ctx, TwoClients.Sync sync, BiConsumer<Boolean, String> check, java.util.concurrent.Callable<?> join) throws Exception {
+        boolean ffmpeg = RecordingStudio.ffmpeg() != null;
+        if (ffmpeg) ask(ctx, check);
+        sync.put("a-v2-rec", ffmpeg ? "1" : "skip");
+        if (!ffmpeg) { join.call(); return; }
+        check.accept(TwoClients.waitFor(ctx, () -> Recorder.active() != null, 600), "B allowed it in the video call: A records");
+        Recorder r = ctx.computeOnClient(c -> Recorder.active());
+        ctx.waitTicks(40);
+        check.accept(r.isActive(), "A is still recording");
+        join.call();
+        check.accept(TwoClients.waitFor(ctx, () -> !r.isActive(), 600), "C joins and was not asked: A's recording stops by itself");
+        TwoClients.waitFor(ctx, () -> r.result() != null, 600);
+        delete(r.result());
+    }
+
+    static void thirdPersonB(ClientGameTestContext ctx, TwoClients.Sync sync, BiConsumer<Boolean, String> check) {
+        if (!"skip".equals(sync.await(ctx, "a-v2-rec", 1200))) answer(ctx, check, "Allow");
+    }
+
     static void runB(ClientGameTestContext ctx, TwoClients.Sync sync, BiConsumer<Boolean, String> check) {
         check.accept(sync.await(ctx, "a-rec-1", 2400) != null, "A asks to record");
         answer(ctx, check, "Decline");

@@ -38,6 +38,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             return;
         }
         try {
+            if (Boolean.getBoolean("craftphone.otherMods")) defaultKeysAreFree(ctx);
             if ("model".equals(System.getProperty("craftphone.gametestOnly"))) { // quick iteration on the 3D model only
                 try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
                     sp.getClientWorld().waitForChunksRender();

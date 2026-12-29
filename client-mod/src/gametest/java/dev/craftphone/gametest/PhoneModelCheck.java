@@ -108,12 +108,12 @@ final class PhoneModelCheck {
         // In the hand as played, then raised.
         style("classic", 0, "none");
         ctx.waitTicks(4);
-        ctx.takeScreenshot("craftphone-45-held-classic");
+        onScreen("held", ctx.takeScreenshot("craftphone-45-held-classic"));
         ctx.getInput().pressKey(HeldPhoneController.get().interactKey());
         waitFor(() -> ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen), 20);
         ctx.waitTicks(6);
         check.accept(ctx.computeOnClient(c -> LiveScreen.physical()), "raised phone still in physical mode with the new model");
-        ctx.takeScreenshot("craftphone-46-raised-classic");
+        onScreen("raised", ctx.takeScreenshot("craftphone-46-raised-classic"));
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         waitFor(() -> state() == PhoneHold.State.HELD, 20);
 
@@ -167,6 +167,23 @@ final class PhoneModelCheck {
 
         measure();
         log.accept("phone model checks done");
+    }
+
+    /** The dark home page is really in the picture where the phone should be: with shaders it once was somewhere else. */
+    private void onScreen(String how, java.nio.file.Path picture) {
+        float[] b = ctx.computeOnClient(c -> dev.craftphone.render.PhoneLayer.bounds());
+        double k = ctx.computeOnClient(c -> (double) c.getWindow().getScaleFactor());
+        try {
+            java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(picture.toFile());
+            double w = (b[2] - b[0]) * k, h = (b[3] - b[1]) * k;
+            int dark = 0, all = 0;
+            for (int y = (int) (b[1] * k + h * 0.2); y < b[1] * k + h * 0.8; y += 2) for (int x = (int) (b[0] * k + w * 0.2); x < b[0] * k + w * 0.8; x += 2) {
+                int p = img.getRGB(x, y);
+                all++;
+                if (Math.max(p >> 16 & 255, Math.max(p >> 8 & 255, p & 255)) < 80) dark++;
+            }
+            check.accept(dark > all * 0.4, "the " + how + " phone is seen where it should be (" + dark * 100 / all + "% of its place is dark home page)");
+        } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
     }
 
     /** Frame cost of the held phone (mesh, plus the live screen when on) against the phone in the pocket. */

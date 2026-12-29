@@ -29,7 +29,7 @@ class SharedStateTest {
     static void stop() throws Exception { redis.stop(); }
 
     private static SharedState make(String kind) {
-        return kind.equals("memory") ? new InMemorySharedState() : new RedisSharedState("redis://" + redis.getHost() + ":" + redis.getBindPort());
+        return kind.equals("memory") ? new InMemorySharedState() : new RedisSharedState(System.getenv().getOrDefault("TEST_REDIS", "redis://" + redis.getHost() + ":" + redis.getBindPort()));
     }
 
     private static String k() { return "t:" + UUID.randomUUID(); }

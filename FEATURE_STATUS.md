@@ -1,4 +1,4 @@
-# Feature status (1.0.0, 2026-12-29)
+# Feature status (1.0.1, 2026-12-30)
 
 All of this is in the file for every Minecraft version from 1.19 to 1.21.11; how each one was tested is in [TESTING.md](TESTING.md).
 
@@ -11,7 +11,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 |---|---|---|
 | Open with M (rebindable; was P, which is vanilla's Social Interactions key), ESC back/close, no input leaks to the game while typing | Tested | game test |
 | Lock screen: clock, date, notification previews, unlock animation | Tested | game test |
-| PIN lock (PBKDF2, never stored in plain text), wrong-PIN delay after 5 tries | Tested (lockout delay not tested) | game test |
+| PIN lock (PBKDF2, never stored in plain text), wrong-PIN delay after 5 tries | Tested | game test |
 | Sleep timeout auto-lock, not while a video plays | Tested | game test |
 | Home: clock widget, search, paged grid, dock, unread badges | Tested (render) | game test screenshots |
 | Drag-and-drop icons, folders, dock, clock widget; list of all apps | Tested | game test with a real mouse, 15 window sizes |
@@ -38,7 +38,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Other players see your phone: via the server companion | Tested | two-client test: A sees B holding the phone |
 | Other players see your phone without the companion (linked accounts, mutual sighting via the backend) | Tested with two games | two-client test, both directions; a stand-in answered for Mojang, so the link with two real Microsoft accounts is still untested |
 | Settings: hand, size, position x/y/z, tilt, model (4), colour (10), case (6), wallpaper (8), brightness, always-on display, animation speed, open method, prompt, left-click opens, auto put-away, sounds | Implemented (cosmetics rendered in a test) | game test screenshot |
-| Optional server companion: same jar on a server adds the `craftphone:phone` item (crafting recipe, /give) and the held-phone relay | Tested (singleplayer, LAN, dedicated server with two modded clients) | game tests; players without the mod were not tried |
+| Optional server companion: same jar on a server adds the `craftphone:phone` item (crafting recipe, /give) and the held-phone relay | Tested (singleplayer, LAN, dedicated server with two modded clients) | game tests; players without the mod can't join a Fabric server that has it |
 
 ## Apps
 | App | Status | Notes |
@@ -61,7 +61,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Gifts (collection, send, history, daily claim, animation) | Tested | live game test + backend tests |
 | Phone: 1:1 voice calls (ring, answer, decline, hang up, mute, duration, call screen over lock screen, in-game call/mic indicator) | Tested | game test: real client in a call with a scripted friend, audio measured both ways |
 | Phone: call history (missed/incoming/outgoing), contacts, Call button in chats | Implemented | |
-| Group voice calls (up to 8, from a group chat) | Implemented; backend relay is multi-party, not tested with 3+ people | |
+| Group voice calls (up to 8, from a group chat) | Tested: 8 people on the server, 3 in games | |
 | Audio settings: mic/speaker selection, call volume 0-200%, noise gate, push-to-talk key, microphone loopback test | Implemented | real microphone capture not covered by automated tests |
 
 ## Backend
@@ -118,7 +118,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Voice straight between players, server as fallback | Tested with two games on one PC; **not over the internet** | unit tests, `restart-test.sh` |
 | Texts written offline are sent later, once | Tested, with the server killed in between | unit tests, `restart-test.sh` |
 | Account > Security | Tested with real clicks | live test |
-| Public server: `setup.sh`, Docker Compose, TURN relay, release workflow | Implemented, **never run** | needs Linux |
+| Public server: `setup.sh`, Docker Compose, TURN relay, release workflow | Tested on GitHub's Linux machines, including a call through the relay; **not on a server with a real address** | release workflow |
 
 ## Not built yet
 | Feature | Status | Why / what it needs |
