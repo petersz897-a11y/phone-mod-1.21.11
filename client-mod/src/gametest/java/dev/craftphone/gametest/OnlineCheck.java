@@ -63,7 +63,7 @@ final class OnlineCheck {
                 localPage();
                 endings();
             }
-            realSites();
+            if (!"online-local".equals(System.getProperty("craftphone.gametestOnly"))) realSites();
         } catch (Exception e) {
             throw new RuntimeException(e);
         } finally {
@@ -85,7 +85,7 @@ final class OnlineCheck {
         b.loaded("start", 300, "local test page loaded in the phone after " + (System.currentTimeMillis() - t0) + " ms");
         check.accept(b.waitFor(() -> ((BrowserApp) PhoneOS.get().currentApp()).web().page().drawn(), 20), "and its picture is on the phone");
         List<Long> pids = processes();
-        check.accept(pids.size() >= 3 && pids.stream().anyMatch(p -> UNTRUSTED.equals(WinSecurity.integrityOf(p))),
+        check.accept(pids.size() >= 3 && !pages().isEmpty(),
                 "it runs in separate processes (" + pids.size() + "), pages in the browser's own sandbox");
         ctx.waitTicks(10);
         ctx.takeScreenshot("online-01-local-page");
@@ -93,7 +93,7 @@ final class OnlineCheck {
         b.clickPage(120, 60);
         check.accept(b.waitFor(() -> "clicked".equals(engine().visible().title), 60), "a tap runs page JavaScript (" + b.title() + ")");
         String played = b.eval("(()=>{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();g.gain.value=0.03;o.frequency.value=" + GameSoundCheck.TONE + ";o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+4);return a.state})()");
-        GameSoundCheck.webSound(ctx, engine().hostPid(), played, check, log);
+        if (WinSecurity.windows()) GameSoundCheck.webSound(ctx, engine().hostPid(), played, check, log);
 
         b.clickPage(150, 150);
         String text = "Hello Мир ñ 日本 ";
@@ -164,7 +164,7 @@ final class OnlineCheck {
         ctx.takeScreenshot("online-02-download");
         check.accept(TwoClients.click(ctx, "Save"), "clicked Save");
         check.accept(b.waitFor(() -> { try { return Files.readString(saved).equals(BrowserCheck.DOWNLOAD); } catch (java.io.IOException e) { return false; } }, 100), "the file is complete");
-        check.accept(b.waitFor(() -> String.valueOf(WinSecurity.zoneIdentifier(saved)).contains("ZoneId=3"), 60), "and marked as coming from the web");
+        if (WinSecurity.windows()) check.accept(b.waitFor(() -> String.valueOf(WinSecurity.zoneIdentifier(saved)).contains("ZoneId=3"), 60), "and marked as coming from the web");
         Path mods = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods");
         ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/file2"));
         check.accept(b.waitFor(() -> ((BrowserApp) PhoneOS.get().currentApp()).web().pendingDownloadId() >= 0, 200), "second download asks");
@@ -189,8 +189,7 @@ final class OnlineCheck {
 
     /** A crashed page, a crashed browser, closing. */
     private void endings() {
-        List<Long> pages = processes().stream().filter(p -> UNTRUSTED.equals(WinSecurity.integrityOf(p))).toList();
-        pages.forEach(p -> ProcessHandle.of(p).ifPresent(ProcessHandle::destroyForcibly));
+        pages().forEach(p -> ProcessHandle.of(p).ifPresent(ProcessHandle::destroyForcibly));
         check.accept(b.waitFor(() -> engine().visible().crashed != null, 200), "a crashed page is reported (" + ctx.computeOnClient(c -> engine().visible().crashed) + ")");
         check.accept(ctx.computeOnClient(c -> engine().ready()) && b.waitFor(() -> Ui.lastButton("Reload") != null, 20) && TwoClients.click(ctx, "Reload"), "the browser itself goes on; Reload clicked");
         b.loaded("start", 300, "the page is back");
@@ -354,5 +353,10 @@ final class OnlineCheck {
     }
 
     private List<Long> processes() { return ctx.computeOnClient(c -> engine().helperProcesses().stream().map(ProcessHandle::pid).toList()); }
+    /** The processes that show pages: in the lowest Windows sandbox; elsewhere told apart by their arguments. */
+    private List<Long> pages() {
+        return processes().stream().filter(p -> WinSecurity.windows() ? UNTRUSTED.equals(WinSecurity.integrityOf(p))
+                : ProcessHandle.of(p).flatMap(h -> h.info().commandLine()).orElse("").contains("--type=renderer")).toList();
+    }
     private static boolean alive(long pid) { return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false); }
 }

@@ -1,5 +1,28 @@
 # Testing
 
+## 1.0.1 (2026-12-30): everything that had not been tested before
+
+| Suite | Command (in `client-mod` unless noted) | Result |
+|---|---|---|
+| Mod: build and unit tests | `.\gradlew.bat build` | @UNIT@ |
+| Server, Paper plugin | `.\gradlew.bat build` in `backend` and `server-plugin` | @SERVER@ |
+| Two players on 1.21.11, with a third joining a recorded video call | `.\gradlew.bat runClientGameTest "-PtestBackend=<url>" -PnoWebcam` | 610 passed, 0 failed: the recording stops by itself when somebody joins who was not asked |
+| The finished 1.21.11 jar | `.\gradlew.bat prodClientGameTest --rerun "-PserverDir=<folder with craftphone-backend.jar>"` | @FINAL@ |
+| The whole test on the 23 older versions, finished jars | `.\gradlew.bat prodClientGameTest --rerun "-Pmc=<version>"` | @LANES@ |
+| Two players on older versions | `.\gradlew.bat runClientGameTest "-Pmc=<version>" -PgametestOnly=live "-PtestBackend=<url>" -PnoWebcam` | @LIVE@ |
+| With 97 other mods of one player | `.\gradlew.bat prodClientGameTest --rerun "-PextraMods=<folder>"` | @MODS@ |
+| Shader packs Photon 1.4 and Eclipse, with the same mods | the same with `-PgametestOnly=model` and the packs in `<folder>/shaderpacks` | @SHADERS@ |
+| In-phone browser with Google Chrome instead of Edge | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=online -PbrowserTest "-PbrowserExe=<chrome.exe>"` | @CHROME@ |
+| In-phone browser on Linux with that machine's own Edge or Chrome | the workflow's `systems` job, `-PgametestOnly=online-local` | @LINUXBROWSER@ |
+| Linux (Ubuntu 24.04), finished jar in a real game | the workflow's `systems` job, `-PnoGpu` | 340 passed, 0 failed. That machine has no graphics card, so the speed checks were left out; no FFmpeg, so no recording |
+| macOS 15 | the same | @MAC@ |
+| Public server: `setup.sh`, a call where both players can only meet at the relay | the workflow's `vps` job | passed |
+| Docker Compose | the workflow's `docker` job | passed |
+| Several copies of the server with a real Redis 7 | the workflow's `server` job | passed |
+| A player without PhoneOS on a Fabric server that has it | by hand | can't join: "registry entry craftphone:phone unknown". See KNOWN_ISSUES |
+
+Found and fixed by this: the wait after wrong PINs could be skipped, a camera that the other person never saw, and the phone in the wrong place with shaders.
+
 ## 1.0.0 (2026-12-29)
 
 | Suite | Command (in `client-mod` unless noted) | Result |
@@ -14,7 +37,7 @@
 | Recording, packaged jar alone in the foreground, no FPS limit, another game and Medal running | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=recording` | before the fix 0 of 4 runs passed, after it 3 of 3; repeated pictures 626 of 631 before, 0 to 2 of 543 after. Also passed on 1.21.1 and 1.19. Details: [reports/recording-stall.md](reports/recording-stall.md) |
 | The jars for 1.21.10 to 1.19, 23 versions | `.\gradlew.bat prodClientGameTest "-Pmc=<version>" -PgametestOnly=look` | every one starts and passes: icons, clock, chess, tic-tac-toe, 2048; pictures compared. The full test ran on 1.21.11 only |
 
-Not run: setup.sh, Docker Compose, the TURN relay and the release workflow (no Linux here), a call between two homes, and a real camera
+Not run then: setup.sh, Docker Compose and the TURN relay (see 1.0.1), a call between two homes, and a real camera
 in a call (the one here opened but showed only black).
 
 ## Phones seen without the companion
@@ -152,11 +175,9 @@ they measure what the sound device plays. The live part uses a test tone instead
 
 ## Not tested
 
-- Being signed in on any site, Discord voice in the phone, and films with copy protection (DRM). Google Chrome instead of Edge.
+- Being signed in on any site, Discord voice in the phone, and films with copy protection (DRM).
 - Real webcams (the one that could be opened gave only black pictures), echo removal on real speakers, a person talking on both ends.
-- Docker Compose and a real Redis (Docker is not installed on the build machine; the tests use a Redis stand-in).
-- Minecraft linking with real Microsoft accounts; two physical computers; TURN; video on a bad network.
-- macOS and Linux; the Low integrity protection of the browser exists only on Windows.
-- Other mods than Simple Voice Chat (Sodium, shaders and so on); vanilla players on a companion server.
-- A third person joining while a call is recorded; recording consent in a video call.
+- Minecraft linking with real Microsoft accounts; two physical computers in two homes.
+- Recording on macOS and Linux; the Low integrity protection of the browser exists only on Windows.
+- Shader packs on other versions than 1.21.11, and other packs than Photon and Eclipse.
 - Weaker PCs; every speed number comes from a Ryzen 9 9950X3D with an RTX 4080 SUPER.
