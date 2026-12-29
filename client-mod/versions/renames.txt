@@ -45,6 +45,8 @@
 <1.21.6 | m.translate(p * (pw - 12), 0); | m.translate(p * (pw - 12), 0, 0);
 <1.21.6 | m.translate(at[0], baseline); | m.translate(at[0], baseline, 0);
 <1.21.6 | m.translate(0, -baseline); | m.translate(0, -baseline, 0);
+<1.21.6 | m.translate(s.x() + (e.x() - s.x()) * k, s.y() + (e.y() - s.y()) * k); | m.translate(s.x() + (e.x() - s.x()) * k, s.y() + (e.y() - s.y()) * k, 0);
+<1.21.6 | m.translate((b.x() - a.x()) * way, (b.y() - a.y()) * way); | m.translate((b.x() - a.x()) * way, (b.y() - a.y()) * way, 0);
 <1.21.6 | m.scale(grow, grow); | m.scale(grow, grow, 1);
 <1.21.6 | m.scale(scale, scale); | m.scale(scale, scale, 1);
 <1.21.6 | m.scale(px, px); | m.scale(px, px, 1);
@@ -77,8 +79,8 @@
 <1.21.5 | super(id::toString, img); setFilter(true, false); | super(img); dev.craftphone.compat.GlDevice.smooth(this, false);
 <1.21.5 |  setFilter(true, false); |  dev.craftphone.compat.GlDevice.smooth(this, false);
 <1.21.5 |  setFilter(true, true); |  dev.craftphone.compat.GlDevice.smooth(this, true);
-<1.21.5 | new SimpleFramebuffer("CraftPhone phone layer",  | new SimpleFramebuffer(
-<1.21.5 | new SimpleFramebuffer("CraftPhone live screen",  | new SimpleFramebuffer(
+<1.21.5 | new SimpleFramebuffer("PhoneOS phone layer",  | new SimpleFramebuffer(
+<1.21.5 | new SimpleFramebuffer("PhoneOS live screen",  | new SimpleFramebuffer(
 <1.21.5 | new NativeImageBackedTexture(tid::toString, img) | new NativeImageBackedTexture(img)
 <1.21.5 | matrices.peek().loadIdentity(); | matrices.loadIdentity();
 <1.21.5 | c.mouse.getScaledX(c.getWindow()) | c.mouse.getX() * c.getWindow().getScaledWidth() / c.getWindow().getWidth()
@@ -355,7 +357,7 @@
 >=26.4 | tm.release(id) | dev.craftphone.compat.AbstractTexture.release(id)
 >=26.4 | device.createCommandEncoder().writeToTexture(texture, img, l, 0, 0, 0) | dev.craftphone.compat.DynamicTexture.write(texture, img, l)
 >=26.4 | (GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) { | (GuiGraphicsExtractor ctx) { int mouseX = ctx.mouseX(), mouseY = ctx.mouseY(); float delta = ctx.partialTicks();
->=26.4 | createRenderPass(() -> "CraftPhone phone layer", | createRenderPass(() -> "CraftPhone phone layer", net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+>=26.4 | createRenderPass(() -> "PhoneOS phone layer", | createRenderPass(() -> "PhoneOS phone layer", net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
 >=26.4 | RenderPipelines.GUI_TEXTURED | GuiPipeline.TEXTURED
 >=26.4 | net.minecraft.client.renderer.RenderPipelines | net.minecraft.client.gui.GuiPipeline
 >=26.4 | com.mojang.renderpearl.api.pipeline.RenderPipeline | com.mojang.blaze3d.pipeline.RenderPipeline
