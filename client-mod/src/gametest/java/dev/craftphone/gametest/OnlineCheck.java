@@ -355,8 +355,11 @@ final class OnlineCheck {
     private List<Long> processes() { return ctx.computeOnClient(c -> engine().helperProcesses().stream().map(ProcessHandle::pid).toList()); }
     /** The processes that show pages: in the lowest Windows sandbox; elsewhere told apart by their arguments. */
     private List<Long> pages() {
-        return processes().stream().filter(p -> WinSecurity.windows() ? UNTRUSTED.equals(WinSecurity.integrityOf(p))
-                : ProcessHandle.of(p).flatMap(h -> h.info().commandLine()).orElse("").contains("--type=renderer")).toList();
+        return processes().stream().filter(p -> WinSecurity.windows() ? UNTRUSTED.equals(WinSecurity.integrityOf(p)) : arguments(p).contains("--type=renderer")).toList();
+    }
+    private static String arguments(long pid) { // Java can't read them: the browser rewrites its own
+        try { return new String(new ProcessBuilder("ps", "-o", "args=", "-p", "" + pid).start().getInputStream().readAllBytes(), StandardCharsets.UTF_8); }
+        catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
     }
     private static boolean alive(long pid) { return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false); }
 }

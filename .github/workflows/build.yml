@@ -109,7 +109,9 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -qy xvfb libgl1-mesa-dri libpulse0 libasound2t64
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy xvfb libgl1-mesa-dri libpulse0 libasound2t64
+          sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox # as Edge's own package sets it; GitHub's machine lost it, and Edge rightly refuses to run
       - run: ./gradlew build --console=plain
         working-directory: client-mod
       - run: ./gradlew prodClientGameTest -PnoGpu --console=plain
