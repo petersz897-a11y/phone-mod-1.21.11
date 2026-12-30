@@ -56,11 +56,13 @@ public final class BrowserUi implements BrowserEngine.Listener {
         if (!WebPolicy.loadable(url)) { notice("Only web addresses open here."); return; }
         panel = Panel.NONE;
         WebTab t = engine.visible();
+        boolean desktop = WebPolicy.wantsDesktop(url, engine.usesPcBrowser());
         if (t == null || newTab) {
             WebTab n = engine.openTab(url, false);
-            if (n != null) { n.desktop = WebPolicy.sameSite(url, "https://discord.com"); return; } // Discord's phone site only points to its app
+            if (n != null) { n.desktop = desktop; return; }
             notice("Tab limit reached (" + WebPolicy.MAX_TABS + "). Close a tab first.");
         }
+        if (desktop && !t.desktop) engine.desktop(t, true);
         engine.navigate(t, url);
     }
 
@@ -266,7 +268,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
         ui.text("Protection is off", x, y, th.danger());
         y += 13;
         int buttons = r.bottom() - 21; // the choice stays on screen however long the text is
-        ui.ctx.enableScissor(r.x(), r.y(), r.right(), buttons - 2);
+        Gfx.clip(ui.ctx, new Rect(r.x(), r.y(), r.w(), buttons - 2 - r.y()));
         y += ui.wrapped("The browser couldn't start at Windows' Low integrity level. Without it, pages get your normal rights to your files.",
                 x, y, w, th.text()) + 4;
         ui.wrapped(friendly(engine.error()), x, y, w, th.muted());
@@ -287,7 +289,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
         Theme th = ui.theme;
         Gfx.round(ui.ctx, r, 0, th.surface());
         int buttons = r.bottom() - (action != null ? 19 : 0) - 4; // buttons always in view
-        ui.ctx.enableScissor(r.x(), r.y(), r.right(), buttons - 2);
+        Gfx.clip(ui.ctx, new Rect(r.x(), r.y(), r.w(), buttons - 2 - r.y()));
         int y = r.y() + 18;
         ui.centered(ui.trim(title, r.w() - 10), r.cx(), y, th.text());
         y += 14;

@@ -4,6 +4,7 @@ import dev.craftphone.CraftPhoneClient;
 import dev.craftphone.app.AppInfo;
 import dev.craftphone.app.AppRegistry;
 import dev.craftphone.app.PhoneApp;
+import dev.craftphone.hold.Spring;
 import dev.craftphone.hold.Walking;
 import dev.craftphone.net.BackendClient;
 import dev.craftphone.os.PhoneClock;
@@ -45,8 +46,16 @@ public final class PhoneDisplay {
     private CallManager.State lastCallState;
     private boolean recentsOpen, shadeOpen;
     private String shownApp; // app drawn last frame; focus is dropped whenever it changes
-    private String page;     // what fills the screen (an app, home, recents, the lock screen); a change fades and grows in
-    private float enter = 1, shade; // how far the page has come in, and how far the shade is pulled down (0..1)
+    private static final String LOCKED = "\0lock", RECENTS = "\0recents", HOME = "\0home";
+    /** 1 / stiffness: an app has filled the screen, or is back in its icon, after about 0.4 seconds. */
+    private static final double WINDOW_MS = 62;
+    private static final float CORNER = 15;
+    private String page;     // what fills the screen (an app, home, recents, the lock screen)
+    private final Spring enter = new Spring(1 / Ui.EASE_MS, 1), shade = new Spring(1 / Ui.EASE_MS); // how far the page has come in, and the shade is pulled down (0..1)
+    /** An app that is growing out of its icon on the home screen, or shrinking back into it. */
+    private record Window(String app, Rect icon) {}
+    private Window window;
+    private final Spring opened = new Spring(1 / WINDOW_MS, 1);
 
     /** @param publishButtons whether button positions are published for game tests (only the live display does) */
     public PhoneDisplay(boolean publishButtons) { ui = new Ui(publishButtons); }
@@ -54,7 +63,9 @@ public final class PhoneDisplay {
     /** A fresh start when the phone is opened: no shade, switcher, half-typed PIN or focus left over. */
     public void reset() {
         recentsOpen = shadeOpen = callHidden = false;
-        shade = 0;
+        shade.snap(0);
+        window = null;
+        page = null;
         home = new HomeScreen();
         lock = new LockScreen();
         ui.focus(null);
@@ -85,44 +96,44 @@ public final class PhoneDisplay {
         ctx.enableScissor(screen.x(), screen.y(), screen.right(), screen.bottom());
         ui.begin(ctx, t, mx, my, screen);
         dev.craftphone.app.Scroll.smooth = !os.settings().reducedMotion;
-        String nowOn = locked ? "\0lock" : recents ? "\0recents" : app == null ? "\0home" : os.currentId();
-        if (page != null && !nowOn.equals(page) && !locked) enter = 0;
+        String nowOn = locked ? LOCKED : recents ? RECENTS : app == null ? HOME : os.currentId();
+        if (page != null && !nowOn.equals(page)) change(page, nowOn);
         page = nowOn;
-        enter = locked ? 1 : ui.glide(enter, 1, 0.004f);
-        if (locked) {
-            lock.render(ui, screen);
-        } else {
+        float grown = window == null ? 1 : ui.glide(opened, app == null ? 0 : 1, 0.002);
+        if (window != null && grown == (app == null ? 0 : 1)) window = null;
+        PhoneApp front = window != null && grown < 0.6f ? null : window != null ? os.app(window.app) : app; // whose colours the bars have
+        boolean unlocking = locked && live && lock.unlocking(); // the lock screen slides away over what is behind it
+        if (!locked || unlocking) {
+            ui.inert = unlocking;
             Rect content = new Rect(screen.x(), screen.y() + STATUS_H, screen.w(), screen.h() - STATUS_H - NAV_H);
-            Gfx.vGradient(ctx, screen, t.wallpaperTop(), t.wallpaperBottom());
-            var m = ctx.getMatrices();
-            m.pushMatrix(); // grows from 92% to full size around the middle; clicks already count where things end up
-            float grow = 0.92f + 0.08f * enter;
-            m.translate(screen.cx() * (1 - grow), screen.cy() * (1 - grow));
-            m.scale(grow, grow);
-            if (app != null && !recents) Gfx.round(ctx, screen, enter < 1 ? 15 : 0, t.surface());
-            ui.setClip(content);
-            ctx.enableScissor(content.x(), content.y(), content.right(), content.bottom()); // apps never draw over the bars
-            if (recents) renderRecents(content);
-            else if (app == null) home.render(ui, content);
-            else app.render(ui, content);
-            ctx.disableScissor();
-            m.popMatrix();
-            int veil = Math.round(255 * (1 - enter));
-            if (veil > 0) Gfx.vGradient(ctx, screen, Theme.alpha(t.wallpaperTop(), veil), Theme.alpha(t.wallpaperBottom(), veil));
+            Gfx.wallpaper(ctx, screen, t);
+            if (window != null) renderWindow(screen, content, app != null, grown);
+            else {
+                float in = ui.glide(enter, 1, 0.004);
+                Gfx.push(ctx, screen, 0.92f + 0.08f * in); // grows around the middle; clicks already count where things end up
+                if (app != null && !recents) Gfx.round(ctx, screen, in < 1 ? (int) CORNER : 0, t.surface());
+                renderPage(content, () -> { if (recents) renderRecents(content); else if (app == null) home.render(ui, content); else app.render(ui, content); });
+                Gfx.pop(ctx);
+                if (in < 1) Gfx.wallpaper(ctx, screen, t, 1 - in);
+            }
             ui.setClip(screen);
-            renderNavBar(new Rect(screen.x(), screen.bottom() - NAV_H, screen.w(), NAV_H), app, recents);
-            shade = live ? ui.glide(shade, shadeOpen ? 1 : 0, 0.004f) : 0;
-            if (shade > 0) {
-                ctx.enableScissor(content.x(), content.y(), content.right(), content.bottom());
-                m.pushMatrix();
-                m.translate(0, (shade - 1) * content.h());
-                ui.setClip(shadeOpen ? content : new Rect(0, 0, 0, 0)); // on its way out it takes no clicks
+            renderNavBar(new Rect(screen.x(), screen.bottom() - NAV_H, screen.w(), NAV_H), front, recents);
+            float down = live ? ui.glide(shade, shadeOpen ? 1 : 0, 0.004) : 0;
+            if (down > 0) {
+                Gfx.clip(ctx, content);
+                Gfx.push(ctx, 0, (down - 1) * content.h(), 1);
+                boolean inert = ui.inert;
+                ui.inert |= !shadeOpen; // on its way out it takes no clicks
+                ui.setClip(content);
                 renderShade(content);
                 ui.setClip(screen);
-                m.popMatrix();
+                ui.inert = inert;
+                Gfx.pop(ctx);
                 ctx.disableScissor();
             }
+            ui.inert = false;
         }
+        if (locked) lock.render(ui, screen);
         CallManager cm = os.calls();
         if (live) {
             if (cm.state() != lastCallState) { if (cm.state() == CallManager.State.INCOMING) callHidden = false; lastCallState = cm.state(); }
@@ -135,13 +146,76 @@ public final class PhoneDisplay {
                 }
             }
         }
-        renderStatusBar(new Rect(screen.x(), screen.y(), screen.w(), STATUS_H), locked, app, recents, live);
+        renderStatusBar(new Rect(screen.x(), screen.y(), screen.w(), STATUS_H), locked, front, recents, live);
         ui.end();
         ctx.disableScissor();
         // Camera cut-out over the screen edge.
         Gfx.round(ctx, screen.cx() - 14, screen.y() + 3, 28, 8, 4, 0xFF000000);
         Gfx.circle(ctx, screen.cx() + 8, screen.y() + 7, 2, 0xFF1A2230);
     }
+
+    /** Another page: an app grows out of its icon and shrinks back into it, anything else comes in from a little behind. */
+    private void change(String from, String to) {
+        Window before = window;
+        window = null;
+        enter.snap(1);
+        if (from.equals(LOCKED) || to.equals(LOCKED)) return;
+        String id = to.equals(HOME) ? from : from.equals(HOME) ? to : null;
+        Rect icon = id == null || os.app(id) == null ? null : before != null && before.app.equals(id) ? before.icon : home.placeOf(id);
+        if (icon == null) { enter.snap(0); return; }
+        if (before == null || !before.app.equals(id)) opened.snap(to.equals(HOME) ? 1 : 0);
+        window = new Window(id, icon);
+    }
+
+    /** Draws a page; it never runs over the bars. */
+    private void renderPage(Rect content, Runnable draw) {
+        Gfx.clip(ui.ctx, content);
+        ui.setClip(content);
+        draw.run();
+        ui.endClip();
+        ui.ctx.disableScissor();
+    }
+
+    /** The home screen with an app between its icon (p = 0) and the whole screen (1). */
+    private void renderWindow(Rect screen, Rect content, boolean opening, float p) {
+        DrawContext ctx = ui.ctx;
+        Theme t = os.theme();
+        boolean inert = ui.inert;
+        ui.inert |= opening;
+        Gfx.push(ctx, screen, 1 - 0.07f * p); // the home screen moves back a little
+        renderPage(content, () -> home.render(ui, content));
+        Gfx.pop(ctx);
+        Rect now = opening ? null : home.placeOf(window.app);
+        if (now != null) window = new Window(window.app, now);
+        ctx.fill(screen.x(), screen.y(), screen.right(), screen.bottom(), Math.round(0x70 * p) << 24);
+
+        Rect icon = window.icon;
+        float x = lerp(p, icon.x(), screen.x()), y = lerp(p, icon.y(), screen.y()), w = lerp(p, icon.w(), screen.w()), h = lerp(p, icon.h(), screen.h()), scale = w / screen.w();
+        float corner = lerp(p, Math.min(icon.w(), icon.h()) * 0.24f, CORNER);
+        Gfx.round(ctx, x, y, w, h, corner, Theme.alpha(t.surface(), Math.round(255 * Math.min(1, p * 8))));
+        int left = (int) Math.floor(x), top = (int) Math.floor(y);
+        Gfx.clip(ctx, new Rect(left, top, (int) Math.ceil(x + w) - left, (int) Math.ceil(y + h) - top));
+        if (p > CONTENT_FROM) {
+            ui.inert = inert || !opening;
+            Gfx.push(ctx, x - screen.x() * scale, y - screen.y() * scale, scale);
+            renderPage(content, () -> os.app(window.app).render(ui, content));
+            Gfx.pop(ctx);
+            Gfx.round(ctx, x, y, w, h, corner, Theme.alpha(t.surface(), Math.round(255 * Math.max(0, 1 - (p - CONTENT_FROM) * 2.5f))));
+        }
+        float size = Math.min(w, h), picture = Math.max(0, 1 - p * 2.2f);
+        if (picture > 0 && icon.w() == icon.h()) { // not for the search bar or the clock
+            Gfx.push(ctx, x + (w - size) / 2, y + (h - size) / 2, size / ICON);
+            Gfx.appIcon(ctx, window.app, 0, 0, ICON, Theme.alpha(0xFFFFFF, Math.round(255 * picture)));
+            Gfx.pop(ctx);
+        }
+        ctx.disableScissor();
+        ui.inert = inert;
+    }
+
+    private static final float CONTENT_FROM = 0.12f;
+    private static final int ICON = 64;
+
+    private static float lerp(float p, float from, float to) { return from + (to - from) * p; }
 
     private void renderStatusBar(Rect r, boolean locked, PhoneApp app, boolean recents, boolean live) {
         Theme t = os.theme();
@@ -179,14 +253,20 @@ public final class PhoneDisplay {
         int third = r.w() / 3;
         Rect back = new Rect(r.x(), r.y(), third, r.h()), homeR = new Rect(r.x() + third, r.y(), third, r.h()),
                 rec = new Rect(r.x() + 2 * third, r.y(), r.w() - 2 * third, r.h());
-        Gfx.symbol(ui.ctx, "<", back.cx(), r.y() + 8, 12, ui.hovered(back) ? t.accent() : fg);
-        Gfx.round(ui.ctx, homeR.cx() - 16, r.y() + 7, 32, 3, 1, ui.hovered(homeR) ? t.accent() : fg);
+        Gfx.push(ui.ctx, back, 1 - 0.25f * ui.press("nav:back"));
+        Gfx.symbol(ui.ctx, "<", back.cx(), r.y() + 8, 12, Theme.mix(fg, t.accent(), ui.hover("nav:back", back)));
+        Gfx.pop(ui.ctx);
+        Gfx.push(ui.ctx, homeR, 1 - 0.2f * ui.press("nav:home"));
+        Gfx.round(ui.ctx, homeR.cx() - 16, r.y() + 7, 32, 3, 1, Theme.mix(fg, t.accent(), ui.hover("nav:home", homeR)));
+        Gfx.pop(ui.ctx);
         Rect box = new Rect(rec.cx() - 4, r.y() + 4, 8, 8);
-        Gfx.round(ui.ctx, box, 2, ui.hovered(rec) ? t.accent() : fg);
-        Gfx.round(ui.ctx, box.inset(1), 1, app == null || recents ? t.wallpaperBottom() : t.surface());
-        ui.onClick(back, () -> back(null));
-        ui.onClick(homeR, this::goHome);
-        ui.onClick(rec, () -> { recentsOpen = !recentsOpen; shadeOpen = false; });
+        Gfx.push(ui.ctx, box, 1 - 0.25f * ui.press("nav:recents"));
+        Gfx.round(ui.ctx, box, 2, Theme.mix(fg, t.accent(), ui.hover("nav:recents", rec)));
+        Gfx.round(ui.ctx, box.inset(1), 1, onWallpaper ? t.wallpaperBottom() : t.surface());
+        Gfx.pop(ui.ctx);
+        ui.onClick(back, "nav:back", () -> back(null));
+        ui.onClick(homeR, "nav:home", this::goHome);
+        ui.onClick(rec, "nav:recents", () -> { recentsOpen = !recentsOpen; shadeOpen = false; });
     }
 
     private void renderRecents(Rect area) {
@@ -204,12 +284,17 @@ public final class PhoneDisplay {
             AppInfo info = AppRegistry.byId(id);
             if (info == null || y + 30 > area.bottom()) continue;
             Rect card = new Rect(area.x() + 8, y, area.w() - 16, 28);
-            Gfx.round(ui.ctx, card, 7, ui.hovered(card) ? t.surfaceHover() : t.card());
-            HomeScreen.icon(ui, info, card.x() + 4, card.y() + 4, 20, false);
+            String key = "recent:" + id;
+            Gfx.push(ui.ctx, 0, ui.ease(key + "~y", y) - y, 1); // closes up when one is closed
+            Gfx.push(ui.ctx, card, 1 - 0.04f * ui.press(key));
+            Gfx.round(ui.ctx, card, 7, Theme.mix(t.card(), t.surfaceHover(), ui.hover(key, card)));
+            HomeScreen.icon(ui, info, card.x() + 4, card.y() + 4, 20);
             ui.text(info.name(), card.x() + 30, card.y() + 10, t.text());
             Rect x = new Rect(card.right() - 20, card.y() + 6, 16, 16);
-            ui.onClick(card, () -> { os.open(id); recentsOpen = false; });
+            Gfx.pop(ui.ctx);
+            ui.onClick(card, key, () -> { os.open(id); recentsOpen = false; });
             ui.button(x, "x", () -> os.closeApp(id));
+            Gfx.pop(ui.ctx);
             y += 32;
         }
     }

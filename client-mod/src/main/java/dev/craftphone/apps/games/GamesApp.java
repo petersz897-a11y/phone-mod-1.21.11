@@ -143,7 +143,7 @@ public final class GamesApp extends PhoneApp {
         Rect body = AppHeader.draw(ui, a, "Games", null, null, null);
         int banner = AppHeader.offline(ui, body);
         body = new Rect(body.x(), body.y() + banner, body.w(), body.h() - banner);
-        ui.setClip(body);
+        ui.scrollClip(body, scroll);
         int scrolled = scroll.offset(), y = body.y() - scrolled;
         if (error != null) y += ui.wrapped(error, body.x() + 8, y, body.w() - 16, ui.theme.danger()) + 3;
         GamesData d = store.get();
@@ -207,7 +207,7 @@ public final class GamesApp extends PhoneApp {
         List<JsonElement> friends = FriendsApp.cachedFriends().stream().filter(f -> !ServerChat.isServer(f.getAsJsonObject().getAsJsonObject("user"))).toList();
         if (friends.isEmpty()) { AppHeader.empty(ui, body, "No friends yet", "Add friends in the Friends app first."); return; }
         if (error != null) { ui.fit(error, new Rect(body.x() + 8, body.y(), body.w() - 16, 9), ui.theme.danger()); body = new Rect(body.x(), body.y() + 12, body.w(), body.h() - 12); }
-        ui.setClip(body);
+        ui.scrollClip(body, friendScroll);
         int y = body.y() - friendScroll.offset();
         for (JsonElement f : friends) {
             JsonObject u = f.getAsJsonObject().getAsJsonObject("user");

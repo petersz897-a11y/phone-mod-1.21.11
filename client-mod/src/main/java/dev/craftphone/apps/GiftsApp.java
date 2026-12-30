@@ -143,7 +143,7 @@ public final class GiftsApp extends PhoneApp {
         }
         if (catalog.isEmpty()) { AppHeader.empty(ui, list, "Loading gifts...", null); return; }
         int cols = 3, cw = (list.w() - 16) / cols, ch = 44;
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int i = 0;
         for (JsonElement e : catalog) {
             JsonObject g = e.getAsJsonObject();
@@ -162,7 +162,7 @@ public final class GiftsApp extends PhoneApp {
 
     private void renderHistory(Ui ui, Rect list) {
         if (history.isEmpty()) { AppHeader.empty(ui, list, "No gifts yet", "Gifts you send and receive appear here."); return; }
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int y = list.y() - scroll.offset();
         long me = os.backend().myId();
         for (JsonElement e : history) {

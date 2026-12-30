@@ -3,6 +3,7 @@ package dev.craftphone.ui;
 import dev.craftphone.app.AppInfo;
 import dev.craftphone.app.AppRegistry;
 import dev.craftphone.app.Scroll;
+import dev.craftphone.hold.Spring;
 import dev.craftphone.net.BackendClient;
 import dev.craftphone.os.PhoneClock;
 import dev.craftphone.os.PhoneOS;
@@ -65,13 +66,19 @@ public final class HomeScreen {
     private int gapIndex = -1; // where the dragged item would go back into the grid; kept while hovering a folder target
     private long edgeSince;
     private int edgeDir;
-    private final Map<String, float[]> pos = new HashMap<>();
+    private final Map<String, Spring[]> pos = new HashMap<>();
+    /** Where each app is on the screen now: its icon, or the folder it is in. */
+    private final Map<String, Rect> places = new HashMap<>();
+    private boolean leaveList; // an app was opened from the "All apps" list, which stays until the app covers it
 
     // geometry of the last frame
     private Rect gridR = new Rect(0, 0, 0, 0), dockR = new Rect(0, 0, 0, 0), folderPanel;
     private HomeLayout.Metrics metrics = HomeLayout.metrics(100, 100);
     private int gridX0, pages = 1;
-    private float slide; // page change: the new page comes in from this side (1 right, -1 left), gliding to 0
+    private static final double PAGE_MS = 55;
+    private final Spring view = new Spring(1 / PAGE_MS); // the page on the screen; between two pages while it moves
+    private double swipe; // how far the mouse has pulled the pages, in GUI pixels
+    private boolean swiping;
     private List<HomeLayout.Slot> slots = List.of();
     private List<String> display = List.of(), dockDisplay = List.of();
 
@@ -103,7 +110,12 @@ public final class HomeScreen {
     }
 
     // ---------------------------------------------------------------- render
+    /** Where an app's icon was drawn last, or null: it opens from there. */
+    Rect placeOf(String app) { return places.get(app); }
+
     void render(Ui ui, Rect area) {
+        if (leaveList && !ui.inert) leaveList = allApps = false;
+        places.clear();
         if (allApps) { renderAllApps(ui, area); return; }
         Theme t = ui.theme;
         int fg = Ui.contrastOn(t.wallpaperTop());
@@ -117,9 +129,11 @@ public final class HomeScreen {
         // Top row: search, and All apps (or Done while editing).
         int top = area.y() + 4;
         Rect search = new Rect(area.x() + 8, top, area.w() - 16 - 38, 14);
-        Gfx.round(ui.ctx, search, 7, ui.hovered(search) ? t.surfaceHover() : Theme.alpha(t.surface(), 0xB0));
+        Gfx.push(ui.ctx, search, 1 - 0.04f * ui.press("home:search"));
+        Gfx.round(ui.ctx, search, 7, Theme.mix(Theme.alpha(t.surface(), 0xB0), t.surfaceHover(), ui.hover("home:search", search)));
         ui.muted("Search", search.x() + 8, search.y() + 3);
-        ui.onClick(search, () -> os.open("search"));
+        Gfx.pop(ui.ctx);
+        ui.onClick(search, "home:search", () -> os.open("search"));
         Rect topBtn = new Rect(search.right() + 4, top, 34, 14);
         if (editMode) ui.button(topBtn, "Done", true, this::exitEdit);
         else ui.button(topBtn, "All", () -> { allApps = true; allScroll.toTop(); menuFor = null; });
@@ -143,10 +157,9 @@ public final class HomeScreen {
         if (page < 0) page = 0;
 
         ui.onPointer(gridR, backgroundPointer());
-        slide = ui.glide(slide, 0, 0.004f);
-        ui.ctx.enableScissor(area.x(), gridR.y() - 3, area.right(), gridR.bottom() + 4);
-        ui.ctx.getMatrices().pushMatrix();
-        ui.ctx.getMatrices().translate(slide * gridR.w(), 0);
+        boolean inert = ui.inert;
+        float at = pageShown(ui, area.w());
+        Gfx.clip(ui.ctx, new Rect(area.x(), gridR.y() - 3, area.w(), gridR.h() + 7));
         Map<String, Rect> items = new LinkedHashMap<>();
         Map<String, List<String>> labels = new LinkedHashMap<>();
         String tooltip = null;
@@ -154,35 +167,27 @@ public final class HomeScreen {
         int idx = 0;
         for (HomeLayout.Slot sl : slots) {
             idx++;
-            if (sl.page() != page) continue;
+            if (Math.abs(sl.page() - at) >= 1) continue;
+            boolean here = sl.page() == page;
             Rect cell = cell(sl);
-            if (sl.id().isEmpty()) { // drop gap
-                Gfx.round(ui.ctx, cell.inset(3), 6, Theme.alpha(t.accent(), 0x40));
-                continue;
-            }
+            ui.inert = inert || !here;
+            Gfx.push(ui.ctx, (sl.page() - at) * area.w(), 0, 1);
+            tile(ui, m, sl, cell, idx, fg);
+            Gfx.pop(ui.ctx);
+            if (!here || sl.id().isEmpty()) continue;
             if (HomeLayout.CLOCK.equals(sl.id())) {
-                Rect w = animate(sl.id(), cell.inset(2), ui);
-                clockWidget(ui, w, t);
+                Rect w = cell.inset(2);
                 items.put(sl.id(), w);
+                places.putIfAbsent("clock", w);
                 register(ui, sl.id(), "grid", w);
                 continue;
             }
-            int wig = editMode && !s().reducedMotion ? (int) Math.round(Math.sin(ui.now / 110.0 + idx) * 0.9) : 0;
-            Rect icon = animate(sl.id(), new Rect(cell.x() + (metrics.cellW() - metrics.icon()) / 2, cell.y() + 1 + wig, metrics.icon(), metrics.icon()), ui);
-            boolean target = drop != null && drop.kind == Kind.FOLDER && sl.id().equals(drop.target);
-            if (target) Gfx.round(ui.ctx, icon.inset(-3), Math.max(5, icon.w() / 4 + 3), Theme.alpha(t.accent(), 0xC0));
-            else if (sl.id().equals(selected)) Gfx.round(ui.ctx, icon.inset(-2), Math.max(4, icon.w() / 4) + 2, t.accent());
-            String name;
-            if (HomeLayout.isFolder(sl.id())) { folderTile(ui, m, sl.id(), icon, target); name = m.folderName(sl.id()); }
-            else {
-                AppInfo info = AppRegistry.byId(sl.id());
-                drawIcon(ui, info, icon, ui.hovered(icon) && dragId == null);
-                name = info.name();
-            }
-            List<String> lines = HomeLayout.wrapLabel(name, Math.round((metrics.cellW() - 2) / HomeLayout.LABEL_SCALE), fm);
-            for (int i = 0; i < lines.size(); i++)
-                ui.scaledCentered(lines.get(i), icon.cx(), icon.bottom() + 2 + i * HomeLayout.LABEL_LINE, HomeLayout.LABEL_SCALE, fg);
+            Rect icon = iconIn(cell);
+            String name = HomeLayout.isFolder(sl.id()) ? m.folderName(sl.id()) : AppRegistry.byId(sl.id()).name();
+            List<String> lines = label(name, metrics.cellW(), fm);
             items.put(sl.id(), icon);
+            if (HomeLayout.isFolder(sl.id())) m.folders.getOrDefault(sl.id(), List.of()).forEach(app -> places.putIfAbsent(app, icon));
+            else places.put(sl.id(), icon);
             labels.put(sl.id(), lines);
             boolean full = HomeLayout.complete(lines, name);
             if (dragId == null && menuFor == null && openFolder == null && ((!full && ui.hovered(cell)) || sl.id().equals(selected) && !full)) {
@@ -191,8 +196,9 @@ public final class HomeScreen {
             }
             register(ui, sl.id(), "grid", new Rect(cell.x(), cell.y(), metrics.cellW(), metrics.rowH()));
         }
-        ui.ctx.getMatrices().popMatrix();
+        ui.inert = inert;
         ui.ctx.disableScissor();
+        places.putIfAbsent("search", search);
         if (dragId != null && edgeDir != 0) {
             int ex = edgeDir < 0 ? gridR.x() : gridR.right() - 3;
             ui.ctx.fill(ex, gridR.y(), ex + 3, gridR.bottom(), Theme.alpha(t.accent(), 0x90));
@@ -212,12 +218,14 @@ public final class HomeScreen {
             Rect r = new Rect(dockR.x() + 2 + i * dockCell + (dockCell - dockIcon) / 2, dockR.y() + 4, dockIcon, dockIcon);
             if (id.isEmpty()) { Gfx.round(ui.ctx, r, 6, Theme.alpha(t.accent(), 0x50)); continue; }
             AppInfo info = AppRegistry.byId(id);
-            Rect a = animate("dock:" + id, r, ui);
-            if (id.equals(selected)) Gfx.round(ui.ctx, a.inset(-2), Math.max(4, a.w() / 4) + 2, t.accent());
-            drawIcon(ui, info, a, ui.hovered(a) && dragId == null);
-            dockRects.put(id, a);
-            if (dragId == null && menuFor == null && ui.hovered(a)) { tooltip = info.name(); tooltipAt = a; } // the dock has no labels
-            register(ui, id, "dock", a);
+            follow(ui, "dock:" + id, r, 0);
+            if (id.equals(selected)) Gfx.round(ui.ctx, r.inset(-2), Math.max(4, r.w() / 4) + 2, t.accent());
+            drawIcon(ui, "dock:" + id, info, r);
+            Gfx.pop(ui.ctx);
+            dockRects.put(id, r);
+            places.put(id, r);
+            if (dragId == null && menuFor == null && ui.hovered(r)) { tooltip = info.name(); tooltipAt = r; } // the dock has no labels
+            register(ui, id, "dock", r);
         }
 
         // Page dots.
@@ -225,7 +233,8 @@ public final class HomeScreen {
             int dotsY = dockR.y() - 6, total = pages * 8;
             for (int p = 0; p < pages; p++) {
                 int dx = area.cx() - total / 2 + p * 8 + 2;
-                Gfx.circle(ui.ctx, dx, dotsY, 2, p == page ? fg : Theme.alpha(fg, 0x60));
+                float near = Math.max(0, 1 - Math.abs(p - at));
+                Gfx.round(ui.ctx, dx - 2 - near * 1.5f, dotsY - 2, 4 + near * 3, 4, 2, Theme.alpha(fg, Math.round(0x60 + 0x9F * near)));
                 int target = p;
                 ui.onClick(new Rect(dx - 4, dotsY - 4, 8, 8), () -> setPage(target));
             }
@@ -234,7 +243,7 @@ public final class HomeScreen {
             ui.scaledCentered("Drag to move. Drop on an app for a folder.", area.cx(), dockR.y() - 14 - (pages > 1 ? 2 : 0), 0.75f, Theme.alpha(fg, 0xC0));
 
         Map<String, Rect> folderApps = new LinkedHashMap<>();
-        if (openFolder != null) renderFolder(ui, m, area, folderApps, fm);
+        if (openFolder != null) renderFolder(ui, m, area, folderApps);
         if (dragId != null) drawDragged(ui, m);
         if (menuFor != null) renderMenu(ui, area, m);
         if (tooltip != null) tooltip(ui, area, tooltipAt, tooltip);
@@ -245,17 +254,79 @@ public final class HomeScreen {
         return new Rect(gridX0 + sl.col() * metrics.cellW(), gridR.y() + sl.row() * metrics.rowH(), sl.span() * metrics.cellW(), metrics.rowH());
     }
 
-    /** Moves drawn positions smoothly towards their slots (instant with reduced motion). */
-    private Rect animate(String id, Rect target, Ui ui) {
-        float[] p = pos.computeIfAbsent(id, k -> new float[]{target.x(), target.y()});
-        p[0] = ui.glide(p[0], target.x(), 0.5f);
-        p[1] = ui.glide(p[1], target.y(), 0.5f);
-        return new Rect(Math.round(p[0]), Math.round(p[1]), target.w(), target.h());
+    private Rect iconIn(Rect cell) {
+        return new Rect(cell.x() + (cell.w() - metrics.icon()) / 2, cell.y() + 1, metrics.icon(), metrics.icon());
+    }
+
+    private static List<String> label(String name, int width, TextEditor.Measure fm) {
+        return HomeLayout.wrapLabel(name, (int) Math.ceil((width - 1) / HomeLayout.labelScale(name, width - 1, fm)), fm);
+    }
+
+    private static void drawLabel(Ui ui, String name, int width, Rect icon, int color) {
+        TextEditor.Measure fm = s -> ui.font.getWidth(s);
+        List<String> lines = label(name, width, fm);
+        float scale = HomeLayout.labelScale(name, width - 1, fm);
+        for (int i = 0; i < lines.size(); i++) ui.scaledCentered(lines.get(i), icon.cx(), icon.bottom() + 2 + i * HomeLayout.LABEL_LINE, scale, color);
+    }
+
+    /** The page on the screen, in parts of a page: the pages follow the mouse and then glide to the nearest. */
+    private float pageShown(Ui ui, int width) {
+        if (!swiping) return ui.glide(view, page, 0.002);
+        double pulled = -swipe / width;
+        if (page + pulled < 0 || page + pulled > pages - 1) pulled /= 3; // there is nothing beyond the last one
+        view.snap(page + Math.max(-1, Math.min(1, pulled)));
+        ui.stir();
+        return (float) view.now();
+    }
+
+    /** One thing of the grid with its label. */
+    private void tile(Ui ui, HomeLayout.Model m, HomeLayout.Slot sl, Rect cell, int number, int fg) {
+        Theme t = ui.theme;
+        if (sl.id().isEmpty()) { Gfx.round(ui.ctx, cell.inset(3), 6, Theme.alpha(t.accent(), 0x40)); return; } // where the dragged one would land
+        if (HomeLayout.CLOCK.equals(sl.id())) {
+            Rect w = cell.inset(2);
+            follow(ui, sl.id(), w, 0);
+            Gfx.push(ui.ctx, w, 1 - 0.04f * ui.press("grid:" + sl.id()));
+            clockWidget(ui, w, t);
+            Gfx.pop(ui.ctx);
+            Gfx.pop(ui.ctx);
+            return;
+        }
+        boolean wiggling = editMode && !s().reducedMotion;
+        if (wiggling) ui.stir();
+        Rect icon = iconIn(cell);
+        follow(ui, sl.id(), icon, wiggling ? (float) Math.sin(ui.now / 95.0 + number * 1.7) * 0.7f : 0);
+        boolean target = drop != null && drop.kind == Kind.FOLDER && sl.id().equals(drop.target);
+        if (target) Gfx.round(ui.ctx, icon.inset(-3), Math.max(5, icon.w() / 4 + 3), Theme.alpha(t.accent(), 0xC0));
+        else if (sl.id().equals(selected)) Gfx.round(ui.ctx, icon.inset(-2), Math.max(4, icon.w() / 4) + 2, t.accent());
+        String name;
+        if (HomeLayout.isFolder(sl.id())) {
+            lift(ui, "grid:" + sl.id(), icon);
+            folderTile(ui, m, sl.id(), icon, target);
+            Gfx.pop(ui.ctx);
+            name = m.folderName(sl.id());
+        } else {
+            AppInfo info = AppRegistry.byId(sl.id());
+            drawIcon(ui, "grid:" + sl.id(), info, icon);
+            name = info.name();
+        }
+        drawLabel(ui, name, metrics.cellW(), icon, fg);
+        Gfx.pop(ui.ctx);
+    }
+
+    /** What is drawn at its place from here to {@link Gfx#pop} glides there from where it was (at once with reduced motion). */
+    private void follow(Ui ui, String id, Rect place, float up) {
+        Spring[] p = pos.computeIfAbsent(id, k -> new Spring[]{new Spring(1 / PAGE_MS, place.x()), new Spring(1 / PAGE_MS, place.y())});
+        Gfx.push(ui.ctx, ui.glide(p[0], place.x(), 0.03) - place.x(), ui.glide(p[1], place.y(), 0.03) - place.y() + up, 1);
+    }
+
+    /** What is drawn from here to {@link Gfx#pop} rises a little under the mouse, and gives way when it is pressed. */
+    private void lift(Ui ui, String key, Rect r) {
+        Gfx.push(ui.ctx, r, 1 + 0.07f * (dragId == null ? ui.hover(key, r) : 0) - 0.16f * ui.press(key));
     }
 
     private void setPage(int p) {
         p = Math.max(0, Math.min(pages - 1, p));
-        slide = Integer.compare(p, page);
         page = p;
         pos.clear();
         selected = null;
@@ -264,8 +335,10 @@ public final class HomeScreen {
     private void exitEdit() { editMode = false; menuFor = null; dragId = null; drop = null; }
 
     // ---------------------------------------------------------------- drawing pieces
-    private void drawIcon(Ui ui, AppInfo info, Rect r, boolean hot) {
-        icon(ui, info, r.x(), r.y(), r.w(), hot);
+    /** @param key the one {@link #register} gives to clicks on it */
+    private void drawIcon(Ui ui, String key, AppInfo info, Rect r) {
+        lift(ui, key, r);
+        icon(ui, info, r.x(), r.y(), r.w());
         int badge = os.notifications().unreadFor(info.id());
         if (badge > 0) {
             String b = badge > 9 ? "9+" : String.valueOf(badge);
@@ -273,11 +346,12 @@ public final class HomeScreen {
             Gfx.round(ui.ctx, r.right() - w + 3, r.y() - 3, w, 9, 4, ui.theme.danger());
             ui.text(b, r.right() - w + 5, r.y() - 2, 0xFFFFFFFF);
         }
+        Gfx.pop(ui.ctx);
     }
 
     /** App icon: rounded tile in the app colour with its glyph. */
-    static void icon(Ui ui, AppInfo info, int x, int y, int size, boolean hot) {
-        if (!Gfx.appIcon(ui.ctx, info.id(), x, y, size, hot ? 0xFFD0D0D0 : 0xFFFFFFFF)) Gfx.round(ui.ctx, x, y, size, size, size / 4, info.color());
+    static void icon(Ui ui, AppInfo info, int x, int y, int size) {
+        if (!Gfx.appIcon(ui.ctx, info.id(), x, y, size, 0xFFFFFFFF)) Gfx.round(ui.ctx, x, y, size, size, size / 4, info.color());
     }
 
     private void folderTile(Ui ui, HomeLayout.Model m, String id, Rect r, boolean target) {
@@ -287,7 +361,7 @@ public final class HomeScreen {
         for (int i = 0; i < Math.min(4, apps.size()); i++) {
             AppInfo a = AppRegistry.byId(apps.get(i));
             int x = r.x() + 3 + (i % 2) * (mini + 2), y = r.y() + 3 + (i / 2) * (mini + 2);
-            icon(ui, a, x, y, mini, false);
+            icon(ui, a, x, y, mini);
         }
     }
 
@@ -318,7 +392,7 @@ public final class HomeScreen {
         Gfx.shadow(ui.ctx, r, 8, 0x50);
         if (HomeLayout.CLOCK.equals(dragId)) clockWidget(ui, r, ui.theme);
         else if (HomeLayout.isFolder(dragId)) folderTile(ui, m, dragId, r, false);
-        else icon(ui, AppRegistry.byId(dragId), r.x(), r.y(), r.w(), true);
+        else icon(ui, AppRegistry.byId(dragId), r.x(), r.y(), r.w());
         if (drop != null && !drop.valid) ui.centered("x", r.right(), r.y() - 4, ui.theme.danger());
     }
 
@@ -334,7 +408,7 @@ public final class HomeScreen {
     private void register(Ui ui, String id, String source, Rect r) {
         if (!HomeLayout.CLOCK.equals(id) && !HomeLayout.isFolder(id)) ui.mark("app:" + id, r);
         ui.onClick(r, () -> { if (ui.rightClick) { menuFor = id; selected = id; } }); // right-click menu (left clicks go to the pointer)
-        ui.onPointer(r, new Ui.Pointer() {
+        ui.onPointer(r, ("grid".equals(source) || "dock".equals(source) ? source : "folder") + ":" + id, new Ui.Pointer() {
             @Override public void press(double x, double y) {
                 menuFor = null;
                 pressId = id; pressSource = source; pressX = x; pressY = y; pressAt = System.currentTimeMillis(); pressMoved = false;
@@ -346,8 +420,10 @@ public final class HomeScreen {
                     if (editMode) startDrag(id, source, x, y);
                 }
                 if (dragId != null) { dragX = x; dragY = y; }
+                else if (pressMoved && openFolder == null) pull(x);
             }
             @Override public void release(double x, double y) {
+                swiping = false;
                 if (dragId != null) finishDrag();
                 else if (!pressMoved && pressId != null && r.contains(x, y)) activate(id);
                 else if (pressMoved && !editMode && Math.abs(x - pressX) > SWIPE_PX) setPage(page + (x < pressX ? 1 : -1));
@@ -359,14 +435,23 @@ public final class HomeScreen {
     private Ui.Pointer backgroundPointer() {
         return new Ui.Pointer() {
             @Override public void press(double x, double y) { pressX = x; pressY = y; menuFor = null; }
+            @Override public void drag(double x, double y) { if (swiping || Math.abs(x - pressX) > DRAG_START_PX) pull(x); }
             @Override public void release(double x, double y) {
+                swiping = false;
                 if (Math.abs(x - pressX) > SWIPE_PX) setPage(page + (x < pressX ? 1 : -1)); // swipe
                 else if (editMode && Math.hypot(x - pressX, y - pressY) < DRAG_START_PX) exitEdit(); // tap on empty space
             }
         };
     }
 
+    /** The pages come along with the mouse. */
+    private void pull(double x) {
+        swiping = true;
+        swipe = x - pressX;
+    }
+
     private void startDrag(String id, String source, double x, double y) {
+        swiping = false;
         dragId = id;
         dragSource = source;
         gapIndex = "grid".equals(source) ? model().items.indexOf(id) : -1;
@@ -434,7 +519,7 @@ public final class HomeScreen {
             Rect c = cell(sl);
             if (!c.contains(x, y)) continue;
             if (sl.id().isEmpty() || sl.id().equals(dragId)) return new Drop(Kind.GRID, at, null, true); // over the gap or its own place: stays
-            Rect iconR = new Rect(c.x() + (metrics.cellW() - metrics.icon()) / 2, c.y() + 1, metrics.icon(), metrics.icon());
+            Rect iconR = iconIn(c);
             Rect core = iconR.inset(Math.max(2, metrics.icon() / 5));
             if (app && !HomeLayout.CLOCK.equals(sl.id()) && core.contains(x, y)) return new Drop(Kind.FOLDER, at, sl.id(), true);
             return new Drop(Kind.GRID, at, null, true); // takes this cell; the item there moves along
@@ -451,14 +536,15 @@ public final class HomeScreen {
         pending = null;
         gapIndex = -1;
         edgeDir = 0;
-        if (d == null || !d.valid) return; // dropped somewhere invalid: it goes back where it was
+        for (String key : List.of(id, "dock:" + id)) // it glides from the mouse to its place, or back where it was
+            pos.put(key, new Spring[]{new Spring(1 / PAGE_MS, dragX - grabDX), new Spring(1 / PAGE_MS, dragY - grabDY)});
+        if (d == null || !d.valid) return;
         boolean changed = switch (d.kind) {
             case DOCK -> m.toDock(id, adjust(m.dock, id, d.index));
             case FOLDER -> m.merge(id, d.target);
             case GRID -> m.moveTo(id, adjust(m.items, id, d.index));
         };
         if (changed) save(m);
-        pos.remove(id);
     }
 
     /** Converts an index in the list without the dragged item into an index in the list as it is. */
@@ -468,16 +554,18 @@ public final class HomeScreen {
     }
 
     // ---------------------------------------------------------------- folder
-    private void renderFolder(Ui ui, HomeLayout.Model m, Rect area, Map<String, Rect> appsOut, TextEditor.Measure fm) {
+    private void renderFolder(Ui ui, HomeLayout.Model m, Rect area, Map<String, Rect> appsOut) {
         List<String> apps = m.folders.get(openFolder);
         if (apps == null) { openFolder = null; return; }
         Theme t = ui.theme;
-        ui.ctx.fill(area.x(), area.y(), area.right(), area.bottom(), 0x90000000); // dim the home screen behind
+        float shown = ui.ease("open:" + openFolder, 0, 1);
+        ui.ctx.fill(area.x(), area.y(), area.right(), area.bottom(), Math.round(0x90 * shown) << 24); // dim the home screen behind
         ui.onClick(area, () -> { openFolder = null; ui.focus(null); }); // tap outside closes
         int cols = 3, cw = Math.max(metrics.cellW(), 34);
         int rows = (apps.size() + cols - 1) / cols;
         int pw = Math.min(area.w() - 12, cols * cw + 16), ph = 34 + rows * metrics.rowH() + 6;
         folderPanel = new Rect(area.cx() - pw / 2, Math.max(area.y() + 20, area.cy() - ph / 2), pw, ph);
+        Gfx.push(ui.ctx, folderPanel, 0.8f + 0.2f * shown);
         Gfx.shadow(ui.ctx, folderPanel, 10, 0x50);
         Gfx.round(ui.ctx, folderPanel, 10, Theme.alpha(t.surface(), 0xFF));
         ui.onClick(folderPanel, () -> {}); // swallow clicks inside the panel
@@ -493,19 +581,21 @@ public final class HomeScreen {
             if (id.equals(dragId)) continue;
             AppInfo info = AppRegistry.byId(id);
             Rect cell = new Rect(x0 + (i % cols) * cw, y0 + (i / cols) * metrics.rowH(), cw, metrics.rowH());
-            Rect icon = new Rect(cell.x() + (cw - metrics.icon()) / 2, cell.y() + 1, metrics.icon(), metrics.icon());
-            drawIcon(ui, info, icon, ui.hovered(icon) && dragId == null);
-            List<String> lines = HomeLayout.wrapLabel(info.name(), Math.round((cw - 2) / HomeLayout.LABEL_SCALE), fm);
-            for (int l = 0; l < lines.size(); l++) ui.scaledCentered(lines.get(l), icon.cx(), icon.bottom() + 2 + l * HomeLayout.LABEL_LINE, HomeLayout.LABEL_SCALE, t.text());
+            Rect icon = iconIn(cell);
+            drawIcon(ui, "folder:" + id, info, icon);
+            drawLabel(ui, info.name(), cw, icon, t.text());
             appsOut.put(id, icon);
+            places.put(id, icon);
             register(ui, id, openFolder, cell);
         }
+        Gfx.pop(ui.ctx);
     }
 
     // ---------------------------------------------------------------- all apps (scrolling list)
     private void renderAllApps(Ui ui, Rect area) {
         Theme t = ui.theme;
         int fg = Ui.contrastOn(t.wallpaperTop());
+        Gfx.push(ui.ctx, 0, (1 - ui.ease("open:all", 0, 1)) * area.h() * 0.2f, 1); // comes up from below
         Rect back = new Rect(area.x() + 4, area.y() + 3, 16, 16);
         Gfx.symbol(ui.ctx, "<", back.cx(), back.cy(), 12, fg);
         ui.onClick(back, () -> allApps = false);
@@ -513,22 +603,26 @@ public final class HomeScreen {
         Rect list = new Rect(area.x() + 6, area.y() + 22, area.w() - 12, area.h() - 24);
         List<AppInfo> apps = new ArrayList<>(AppRegistry.all());
         apps.sort(Comparator.comparing(a -> a.name().toLowerCase(Locale.ROOT)));
-        ui.setClip(list);
+        ui.scrollClip(list, allScroll);
         List<String> shown = new ArrayList<>();
         int y = list.y() - allScroll.offset();
         for (AppInfo a : apps) {
             Rect row = new Rect(list.x(), y, list.w(), 20);
             if (row.bottom() > list.y() && row.y() < list.bottom()) {
-                Gfx.round(ui.ctx, row, 6, ui.hovered(row) ? t.surfaceHover() : Theme.alpha(t.surface(), 0xA0));
-                icon(ui, a, row.x() + 3, row.y() + 2, 16, false);
+                Gfx.push(ui.ctx, row, 1 - 0.03f * ui.press("all:" + a.id()));
+                Gfx.round(ui.ctx, row, 6, Theme.mix(Theme.alpha(t.surface(), 0xA0), t.surfaceHover(), ui.hover("all:" + a.id(), row)));
+                icon(ui, a, row.x() + 3, row.y() + 2, 16);
+                places.put(a.id(), new Rect(row.x() + 3, row.y() + 2, 16, 16));
                 ui.text(ui.trim(a.name(), row.w() - 26), row.x() + 23, row.y() + 6, t.text());
-                ui.onClick(row, () -> { allApps = false; os.open(a.id()); });
+                Gfx.pop(ui.ctx);
+                ui.onClick(row, "all:" + a.id(), () -> { leaveList = true; os.open(a.id()); });
                 if (row.y() >= list.y() && row.bottom() <= list.bottom()) shown.add(a.id());
             }
             y += 22;
         }
         allScroll.measure(apps.size() * 22, list.h());
         ui.setClip(area);
+        Gfx.pop(ui.ctx);
         last = new Frame(page, pages, metrics, Map.of(), Map.of(), Map.of(), Map.of(), gridR, dockR, editMode, true, null, null, null, shown);
     }
 
@@ -546,6 +640,7 @@ public final class HomeScreen {
         else if (isApp && m.dock.size() < HomeLayout.DOCK_MAX) opts.add(new String[]{"dock", "Add to dock"});
         if (isApp && where != null && HomeLayout.isFolder(where)) opts.add(new String[]{"unfolder", "Remove from folder"});
         Rect panel = new Rect(area.x() + 14, area.cy() - (opts.size() * 19 + 46) / 2, area.w() - 28, opts.size() * 19 + 46);
+        Gfx.push(ui.ctx, panel, 0.88f + 0.12f * ui.ease("open:menu", 0, 1));
         Gfx.shadow(ui.ctx, panel, 10, 0x50);
         Gfx.round(ui.ctx, panel, 10, ui.theme.surface());
         ui.onClick(panel, () -> {});
@@ -556,6 +651,7 @@ public final class HomeScreen {
             b = b.offset(0, 19);
         }
         ui.button(new Rect(b.x(), panel.bottom() - 20, b.w(), 14), "Done", true, () -> menuFor = null);
+        Gfx.pop(ui.ctx);
     }
 
     private void menuAction(String action, String id) {

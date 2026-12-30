@@ -22,7 +22,7 @@ public final class PhoneScreen extends Screen {
     private final PhoneOS os = PhoneOS.get();
     private final PhoneDisplay display = PhoneDisplay.live();
     /** Slide of the flat phone, and how long to wait for the 3D phone to come into view before showing the flat one. */
-    private static final float SLIDE_IN_MS = 280, SLIDE_OUT_MS = 180, WAIT_FOR_3D_MS = 250;
+    private static final float SLIDE_IN_MS = 420, SLIDE_OUT_MS = 260, WAIT_FOR_3D_MS = 250;
     private final long openedAt = System.nanoTime();
     private long slideStart, closingAt; // 0 = not yet
     private float shown, closingFrom;   // how far the flat phone has slid in, 0..1
@@ -58,9 +58,7 @@ public final class PhoneScreen extends Screen {
         shown = closingAt != 0 ? closingFrom * (1 - easeIn(progress(now - closingAt, SLIDE_OUT_MS)))
                 : os.settings().reducedMotion ? 1 : easeOut(progress(now - slideStart, SLIDE_IN_MS));
         float slide = (1 - shown) * (height - phone.y()); // not rounded: whole GUI pixels would make it judder
-        var m = ctx.getMatrices();
-        m.pushMatrix();
-        m.translate(0, slide);
+        Gfx.push(ctx, 0, slide, 1);
         Gfx.shadow(ctx, phone, 20, 0x60);
         Gfx.round(ctx, phone, 20, t.body());
         Gfx.round(ctx, phone.inset(1), 19, Theme.mix(t.body(), 0xFF3A3F4A, 0.35f));
@@ -68,7 +66,7 @@ public final class PhoneScreen extends Screen {
         display.render(ctx, screen, mouseX, Math.round(mouseY - slide), PhoneDisplay.View.LIVE);
         Gfx.roundOff(ctx, screen, 14, t.body());
         dev.craftphone.record.RecordingRegions.phone2d(slide == 0 ? screen : null); // "phone window only" recordings crop this
-        m.popMatrix();
+        Gfx.pop(ctx);
     }
 
     /** Drawn here instead of on the 3D phone. A 3D phone still on its way up doesn't count: nothing flat flashes up first. */
@@ -89,7 +87,7 @@ public final class PhoneScreen extends Screen {
 
     private static float progress(long nanos, float ms) { return Math.min(1, nanos / 1e6f / ms); }
     private static float easeIn(float t) { return t * t; }
-    private static float easeOut(float t) { return 1f - (1f - t) * (1f - t) * (1f - t); }
+    private static float easeOut(float t) { return 1f - (1f - t) * (1f - t) * (1f - t) * (1f - t); }
 
     public static String ago(long time) {
         long s = (System.currentTimeMillis() - time) / 1000;
@@ -121,6 +119,9 @@ public final class PhoneScreen extends Screen {
         LiveScreen.markDirty();
         return true;
     }
+
+    /** What the mouse passes over lights up: the picture on the phone is needed at once. */
+    @Override public void mouseMoved(double x, double y) { if (toDisplay(x, y) != null) LiveScreen.markDirty(); }
 
     @Override public boolean mouseDragged(Click click, double offsetX, double offsetY) {
         if (looking) { Walking.look(offsetX, offsetY); return true; }

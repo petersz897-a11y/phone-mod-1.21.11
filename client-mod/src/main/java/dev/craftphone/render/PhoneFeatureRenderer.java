@@ -87,7 +87,7 @@ public final class PhoneFeatureRenderer extends FeatureRenderer<PlayerEntityRend
         m.translate(0, 0.07f, 0);
         m.scale(THIRD_PERSON_SCALE, THIRD_PERSON_SCALE, THIRD_PERSON_SCALE);
         lastPose = new Matrix4f(m.peek().getPositionMatrix());
-        if (h.local()) HeldPhoneRenderer.drawOwnPhone(m, q, light, false);
+        if (h.local()) HeldPhoneRenderer.drawOwnPhone(m, q, light, false, 1);
         else HeldPhoneRenderer.drawOtherPhone(m, q, light, h.screenOn());
         m.pop();
     }

@@ -223,8 +223,18 @@ final class OnlineCheck {
                 long t0 = System.currentTimeMillis();
                 check.accept(reaches(1080), "YouTube's picture is 1080p in the phone (after " + (System.currentTimeMillis() - t0) / 1000 + " more s)");
                 fullScreen();
+                ctx.runOnClient(c -> engine().navigate(engine().visible(), "https://m.youtube.com/shorts"));
+                video("YouTube Shorts");
+                shot("online-15-shorts");
+                feed("Shorts");
+                shot("online-16-shorts-after-scrolling");
             }
-            if (open("tiktok", "tiktok.com")) { video("TikTok"); shot("online-20-tiktok"); }
+            if (open("tiktok", "tiktok.com")) {
+                video("TikTok");
+                shot("online-20-tiktok");
+                feed("TikTok");
+                shot("online-21-tiktok-after-scrolling");
+            }
             if (open("twitch", "twitch.tv")) {
                 shot("online-30-twitch-home");
                 String live = string(b.eval("(async()=>{const r=/^\\/[a-z0-9_]{4,25}(\\/home)?$/;for(let i=0;i<20;i++){const a=[...document.querySelectorAll('a')].map(x=>x.getAttribute('href')||'').find(x=>r.test(x)&&!/activity|browse|profile|following|home|directory|login|signup|search|settings|downloads|turbo/.test(x));if(a)return a.replace('/home','');await new Promise(r=>setTimeout(r,400))}return ''})()"));
@@ -286,6 +296,34 @@ final class OnlineCheck {
     }
 
     /** On the first visit YouTube lays "Watch in YouTube app" over the video: tap its X, like a person. */
+    /** One notch of the wheel is one video, down and up again, and nothing asks to open the site's app. */
+    private void feed(String what) {
+        double[] middle = b.pageToWindow(200, 300);
+        ctx.getInput().setCursorPos(middle[0], middle[1]);
+        ctx.waitTicks(4);
+        String first = shownVideo(), last = first;
+        int moved = 0;
+        for (int i = 0; i < 2; i++) {
+            ctx.getInput().scroll(-1);
+            ctx.waitTicks(2 * TICKS);
+            String now = shownVideo();
+            if (now != null && !now.equals(last)) moved++;
+            last = now;
+        }
+        check.accept(moved == 2, what + ": every notch of the mouse wheel shows the next video (" + moved + " of 2)");
+        ctx.getInput().scroll(1);
+        ctx.waitTicks(2 * TICKS);
+        String back = shownVideo();
+        check.accept(back != null && !back.equals(last), what + ": and back up (" + first + " / " + last + " / " + back + ")");
+        String asks = string(b.eval("[...document.querySelectorAll('[data-e2e=\"fyp-launch-popup\"],[class*=\"DivOpenTikTokButtonWrapper\"],yt-enforcement-message-view-model:has(a[href^=\"intent:\"])')].filter(e=>e.getBoundingClientRect().height>0).length+''"));
+        check.accept("0".equals(asks), what + ": nothing asks to open the app (" + asks + ")");
+    }
+
+    /** What tells one video of a feed from another: its address in Shorts, its text in TikTok. */
+    private String shownVideo() {
+        return string(b.eval("(()=>{if(/^\\/shorts/.test(location.pathname))return location.pathname;const y=innerHeight/2,a=[...document.querySelectorAll('article,.swiper-slide')].find(e=>{const r=e.getBoundingClientRect();return r.top<y&&r.bottom>y});return a?a.innerText.replace(/\\d\\d:\\d\\d/g,'').slice(0,60):null})()"));
+    }
+
     private void closeAdvert() {
         for (int i = 0; i < 6; i++) {
             String x = b.eval("(()=>{for(const e of document.querySelectorAll('button,[role=button]')){const n=(e.ariaLabel||e.title||'')+' '+(e.querySelector('[aria-label]')?.ariaLabel||'');const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;"

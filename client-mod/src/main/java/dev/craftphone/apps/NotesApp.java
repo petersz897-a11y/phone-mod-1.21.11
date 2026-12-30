@@ -77,7 +77,7 @@ public final class NotesApp extends PhoneApp {
         String q = filter.get().toLowerCase();
         notes.removeIf(n -> !q.isEmpty() && !n.text.toLowerCase().contains(q));
         if (notes.isEmpty()) { AppHeader.empty(ui, list, q.isEmpty() ? "No notes yet" : "No matches", q.isEmpty() ? "Tap + New to write one." : null); return; }
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int y = list.y() + 2 - scroll.offset();
         for (Note n : notes) {
             Rect r = new Rect(list.x() + 8, y, list.w() - 16, 28);

@@ -22,7 +22,7 @@ public final class HomeLayout {
     /** Smallest icon (GUI px) the density system will use; at GUI scale 2 that is 36 physical pixels. */
     public static final int MIN_ICON = 18, MAX_ICON = 30;
     static final int MIN_CELL = 34, LABEL_LINE = 7, LABEL_LINES = 2;
-    public static final float LABEL_SCALE = 0.75f;
+    public static final float LABEL_SCALE = 0.75f, SMALLEST_LABEL = 0.62f;
 
     private HomeLayout() {}
 
@@ -72,6 +72,14 @@ public final class HomeLayout {
     public static int pages(List<Slot> slots) { return slots.isEmpty() ? 1 : slots.get(slots.size() - 1).page() + 1; }
 
     // ---- labels ----
+    /** The size of a name: a little smaller when that keeps its longest word whole. */
+    public static float labelScale(String name, int width, TextEditor.Measure m) {
+        int longest = 1;
+        for (String word : name.strip().split(" ")) longest = Math.max(longest, m.width(word));
+        float fits = (float) width / longest;
+        return fits < SMALLEST_LABEL ? LABEL_SCALE : Math.min(LABEL_SCALE, fits);
+    }
+
     /** Up to two lines that fit maxWidth: breaks between words, or hyphenates a word too long for a line; "..." if more is left. */
     public static List<String> wrapLabel(String name, int maxWidth, TextEditor.Measure m) {
         List<String> lines = new ArrayList<>();

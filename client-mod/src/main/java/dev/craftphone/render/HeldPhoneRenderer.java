@@ -62,16 +62,16 @@ public final class HeldPhoneRenderer {
         float[] frame = LiveScreenPolicy.raisedFrame(HUD_UNITS * win.getScaleFactor(), viewPx);
         float openY = raised ? (frame[1] - 0.5f) * VIEW * RAISED_Z : -0.12f;
         float x = lerp(open, f * restX + s.heldX, 0), y = lerp(open, HELD_Y + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -HELD_Z + s.heldZ, -RAISED_Z);
-        m.translate(x, y, z);
-        float rest = 1 - open;
-        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * -9 * rest));
-        m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((-5 + s.heldTilt) * rest));
-        m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(f * -2.5f * rest));
+        float rest = 1 - open, pocket = 1 - raise, midway = 4 * open * rest; // the wrist turns on the way, as a hand's does
+        m.translate(x + f * 0.10f * pocket, y, z);
+        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * (-9 * rest - 16 * pocket)));
+        m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((-5 + s.heldTilt) * rest - 38 * pocket - 7 * midway));
+        m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(f * (-2.5f * rest - 14 * pocket)));
         float handScale = HELD_HEIGHT / 0.40f * Math.max(0.5f, Math.min(1.5f, s.heldScale));
         float scale = raised ? lerp(open, handScale, frame[0] * VIEW * RAISED_Z / PhoneCosmetics.model(s.phoneModel).height()) : handScale * (1 + 0.25f * open);
         m.scale(scale, scale, scale);
         if (inspectYaw != 0) m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(inspectYaw));
-        PhoneLayer.draw(m, q, light, raise, open, arm == Arm.LEFT);
+        PhoneLayer.draw(m, q, light, raise, open, arm == Arm.LEFT, tickDelta);
         m.pop();
     }
 
@@ -90,7 +90,7 @@ public final class HeldPhoneRenderer {
      * first person, and in third person only what the privacy setting allows. Otherwise the simple painter: screen off,
      * always-on clock, waking up, the privacy-safe preview, or the live screen turned off.
      */
-    public static void drawOwnPhone(MatrixStack m, OrderedRenderCommandQueue q, int light, boolean firstPerson) {
+    public static void drawOwnPhone(MatrixStack m, OrderedRenderCommandQueue q, int light, boolean firstPerson, float tickDelta) {
         Settings s = PhoneOS.get().settings();
         PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
         ScreenPainter.Snapshot snap = HeldPhoneController.get().snapshot();
@@ -104,7 +104,7 @@ public final class HeldPhoneRenderer {
         PhoneMesh mesh = PhoneMesh.of(model);
         float hw = mesh.displayHalfW, hh = mesh.displayHalfH, z = mesh.screenZ; // the display has the UI's aspect: no stretching
         if (texture) {
-            int g = Math.round(255 * Math.max(0, Math.min(1, snap.wake() * snap.brightness())));
+            int g = Math.round(255 * Math.max(0, Math.min(1, HeldPhoneController.get().wake(tickDelta) * snap.brightness())));
             int c = 0xFF000000 | g << 16 | g << 8 | g;
             // Text layer: unlit (the screen glows), writes depth and is not in the translucent pass, so it never hides behind the bezel.
             q.submitCustom(m, RenderLayers.text(LiveScreen.TEXTURE), (e, vc) -> {

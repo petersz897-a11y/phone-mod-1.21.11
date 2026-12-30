@@ -1,5 +1,7 @@
 package dev.craftphone.ui;
 
+import dev.craftphone.app.Scroll;
+import dev.craftphone.hold.Spring;
 import dev.craftphone.os.PhoneOS;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -9,8 +11,10 @@ import net.minecraft.text.Text;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -19,9 +23,8 @@ import java.util.function.Consumer;
  * layout code in one place (render) instead of duplicated between render and click handlers.
  */
 public final class Ui {
-    public record Hit(Rect rect, Runnable action, Consumer<double[]> dragAction, Pointer pointer) {
-        Hit(Rect rect, Runnable action, Consumer<double[]> dragAction) { this(rect, action, dragAction, null); }
-    }
+    /** @param key what gives way under the mouse while this is pressed (see {@link #press}), or null */
+    public record Hit(Rect rect, Runnable action, Consumer<double[]> dragAction, Pointer pointer, String key) {}
 
     /** Something that keeps the mouse from press to release (text selection, dragging icons). Coordinates are GUI pixels. */
     public interface Pointer {
@@ -55,7 +58,9 @@ public final class Ui {
     public Ui() { this(true); }
 
     private Rect whole; // the screen, which is already cut to its shape
-    private boolean cut;
+    private boolean cut, shifted;
+    /** While drawing something that is only passing by (the page behind, an app on its way out): nothing in it can be hovered or clicked. */
+    boolean inert;
 
     /** @param publish whether this Ui's button positions are published for game tests ({@link #lastButton}) */
     public Ui(boolean publish) { this.publish = publish; }
@@ -67,11 +72,14 @@ public final class Ui {
         this.mouseX = mouseX;
         this.mouseY = mouseY;
         this.clip = whole = clip;
-        cut = false;
-        long t = System.currentTimeMillis();
-        blend = PhoneOS.get().settings().reducedMotion ? 1 : (float) (1 - Math.exp(-Math.min(100, t - now) / EASE_MS));
-        this.now = t;
+        cut = shifted = inert = false;
+        long t = System.nanoTime();
+        // What starts to move does so with a short step, however long ago the last picture was drawn.
+        frameMs = PhoneOS.get().settings().reducedMotion ? 0 : Math.max(0.1, Math.min((t - lastFrame) / 1e6, moving ? LONGEST_STEP_MS : FIRST_STEP_MS));
+        lastFrame = t;
+        now = System.currentTimeMillis();
         moving = false;
+        used.clear();
         pending.clear();
         if (publish) {
             lastButtons = drawnButtons;
@@ -85,54 +93,76 @@ public final class Ui {
     public static Rect lastButton(String label) { return lastButtons.get(label); }
 
     /** Publishes a clickable area that is not a labelled button (e.g. an app icon) under a name, for game tests. */
-    public void mark(String name, Rect r) { if (publish) drawnButtons.put(name, r); }
+    public void mark(String name, Rect r) { if (publish && !inert) drawnButtons.put(name, r); }
 
     /** Publishes this frame's hit regions for the next click. */
     public void end() {
         hits.clear();
         hits.addAll(pending);
+        eased.keySet().retainAll(used);
     }
 
     /** Limits clicks and drawing to an area, so that a scrolled list doesn't run over the title above it. Apps end with their whole area. */
     public void setClip(Rect r) {
+        if (shifted) Gfx.pop(ctx);
+        shifted = false;
         if (cut) ctx.disableScissor();
         cut = r.w() > 0 && !r.equals(whole); // an empty area only takes no clicks
-        if (cut) ctx.enableScissor(r.x(), r.y(), r.right(), r.bottom());
+        if (cut) Gfx.clip(ctx, r);
         clip = r;
     }
 
-    public boolean hovered(Rect r) { return r.contains(mouseX, mouseY) && (clip == null || clip.contains(mouseX, mouseY)); }
+    /** Ends the clip while the place it was set for is still the one drawn to. */
+    void endClip() { setClip(whole); }
 
-    public void onClick(Rect r, Runnable action) {
+    /** The same as {@link #setClip} for a scrolled list, whose rows are drawn at {@link Scroll#offset}: moves them by the rest, until the next clip. */
+    public void scrollClip(Rect r, Scroll scroll) {
+        setClip(r);
+        moving |= scroll.glide();
+        shifted = scroll.rest() > 0;
+        if (shifted) Gfx.push(ctx, 0, -scroll.rest(), 1);
+    }
+
+    public boolean hovered(Rect r) { return !inert && r.contains(mouseX, mouseY) && (clip == null || clip.contains(mouseX, mouseY)); }
+
+    public void onClick(Rect r, Runnable action) { onClick(r, null, action); }
+
+    /** @param key gives way while pressed, see {@link #press} */
+    public void onClick(Rect r, String key, Runnable action) { hit(r, action, null, null, key); }
+
+    private void hit(Rect r, Runnable action, Consumer<double[]> dragAction, Pointer pointer, String key) {
         Rect visible = clip == null ? r : intersect(r, clip);
-        if (visible != null) pending.add(new Hit(visible, action, null));
+        if (visible != null && !inert) pending.add(new Hit(visible, action, dragAction, pointer, key));
     }
 
     /** Mouse press inside r captures the pointer: drags and the release go to it even outside r. */
-    public void onPointer(Rect r, Pointer p) {
-        Rect visible = clip == null ? r : intersect(r, clip);
-        if (visible != null) pending.add(new Hit(visible, null, null, p));
-    }
+    public void onPointer(Rect r, Pointer p) { onPointer(r, null, p); }
+
+    public void onPointer(Rect r, String key, Pointer p) { hit(r, null, null, p, key); }
 
     public boolean dragging() { return captured != null; }
 
     public void release(double x, double y) {
         Pointer p = captured;
         captured = null;
+        held = false;
         if (p != null) p.release(x, y);
     }
 
-    public void onDrag(Rect r, Consumer<double[]> action) {
-        Rect visible = clip == null ? r : intersect(r, clip);
-        if (visible != null) pending.add(new Hit(visible, null, action));
-    }
+    public void onDrag(Rect r, Consumer<double[]> action) { hit(r, null, action, null, null); }
 
     /** Runs the top-most action under the cursor. Returns true when something was hit. */
     public boolean click(double x, double y) {
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (h.rect.contains(x, y)) {
-                if (h.pointer != null) { if (!rightClick) { captured = h.pointer; h.pointer.press(x, y); } else continue; }
+                if (h.pointer != null && rightClick) continue;
+                pressed = h.key;
+                pressedAt = System.currentTimeMillis();
+                pressedX = x;
+                pressedY = y;
+                held = true;
+                if (h.pointer != null) { captured = h.pointer; h.pointer.press(x, y); }
                 else if (h.action != null) h.action.run();
                 else if (h.dragAction != null) h.dragAction.accept(new double[]{x, y});
                 return true;
@@ -142,6 +172,7 @@ public final class Ui {
     }
 
     public boolean drag(double x, double y) {
+        if (Math.hypot(x - pressedX, y - pressedY) > MOVED) pressed = null;
         if (captured != null) { captured.drag(x, y); return true; }
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
@@ -157,25 +188,48 @@ public final class Ui {
     }
 
     // ---- motion ----
-    private static final double EASE_MS = 55; // time constant: about 95% of the way after 165 ms
-    private final Map<String, float[]> eased = new HashMap<>();
-    private float blend = 1;
-    private boolean moving;
+    static final double EASE_MS = 38; // 1 / stiffness: 95% of the way after 180 ms
+    private static final double LONGEST_STEP_MS = 100, FIRST_STEP_MS = 17, MOVED = 4;
+    private static final long PRESS_MS = 90; // a quick tap is seen as well
+    private final Map<String, Spring> eased = new HashMap<>();
+    private final Set<String> used = new HashSet<>(); // what is no longer drawn starts afresh the next time
+    private double frameMs;
+    private long lastFrame, pressedAt;
+    private boolean moving, held;
+    private String pressed;
+    private double pressedX, pressedY;
 
     /** A value that glides to its target at the same speed at any frame rate (at once with reduced motion). */
-    public float ease(String key, float target) {
-        float[] v = eased.computeIfAbsent(key, k -> new float[]{target});
-        v[0] = glide(v[0], target, 0.004f);
-        return v[0];
+    public float ease(String key, float target) { return ease(key, target, target); }
+
+    /** @param from where it starts when it was not there in the last frame */
+    public float ease(String key, float from, float target) {
+        used.add(key);
+        return glide(eased.computeIfAbsent(key, k -> new Spring(1 / EASE_MS, from)), target, 0.004);
     }
 
-    /** One frame of the same movement for a value kept elsewhere; snaps when closer than eps. */
-    public float glide(float value, float target, float eps) {
-        float next = value + (target - value) * blend;
-        if (Math.abs(target - next) < eps) return target;
-        moving = true;
-        return next;
+    /** One frame of the same movement for a value kept elsewhere, with a stiffness per millisecond; ends when closer than eps. */
+    public float glide(Spring value, double target, double eps) {
+        value.tick(target, frameMs);
+        if (value.settled(eps)) value.snap(target);
+        else moving = true;
+        return (float) value.now();
     }
+
+    /** Something moves by the clock: the next frame is needed at once. */
+    void stir() { moving = true; }
+
+    /** 0 to 1 as the mouse comes over it. */
+    public float hover(String key, Rect r) { return ease(key + "~hover", hovered(r) ? 1 : 0); }
+
+    /** 0 to 1 while it is pressed; the key is the one given to {@link #onClick(Rect, String, Runnable)}. */
+    public float press(String key) {
+        boolean down = !inert && key.equals(pressed) && (held || System.currentTimeMillis() - pressedAt < PRESS_MS);
+        if (down) moving = true; // or a quick tap would stay down
+        return ease(key + "~press", down ? 1 : 0);
+    }
+
+    private static String key(String label, Rect r) { return label + "@" + r.x() + "," + r.y(); }
 
     /** Whether anything eased is still on its way (the live screen then refreshes every frame). */
     public boolean moving() { return moving; }
@@ -208,12 +262,9 @@ public final class Ui {
     }
 
     public void scaled(String s, int x, int y, float scale, int color) {
-        var m = ctx.getMatrices();
-        m.pushMatrix();
-        m.translate(x, y);
-        m.scale(scale, scale);
+        Gfx.push(ctx, x, y, scale);
         ctx.drawText(scale > 1.1f ? PhoneFont.big() : font, s, 0, 0, color, false);
-        m.popMatrix();
+        Gfx.pop(ctx);
     }
 
     public void scaledCentered(String s, int cx, int y, float scale, int color) {
@@ -242,13 +293,16 @@ public final class Ui {
     public boolean button(Rect r, String label, Runnable action) { return button(r, label, false, action); }
 
     public boolean button(Rect r, String label, boolean primary, Runnable action) {
-        boolean hot = hovered(r);
-        int bg = primary ? (hot ? Theme.mix(theme.accent(), 0xFFFFFFFF, 0.15f) : theme.accent()) : hot ? theme.surfaceHover() : theme.card();
+        String key = key(label, r);
+        float hot = hover(key, r);
+        int bg = primary ? Theme.mix(theme.accent(), 0xFFFFFFFF, 0.15f * hot) : Theme.mix(theme.card(), theme.surfaceHover(), hot);
+        Gfx.push(ctx, r, 1 - 0.07f * press(key));
         Gfx.round(ctx, r, Math.min(6, r.h() / 2), bg);
         int fg = primary ? contrastOn(theme.accent()) : theme.text();
         if (!Gfx.symbol(ctx, label, r.cx(), r.cy(), Math.min(10, r.h() - 2), fg)) fit(label, r, fg);
-        if (action != null) { onClick(r, action); mark(label, r); }
-        return hot;
+        Gfx.pop(ctx);
+        if (action != null) { onClick(r, key, action); mark(label, r); }
+        return hovered(r);
     }
 
     /** A row of tabs in one text size, each as wide as its text needs; the marker glides to the chosen one. */
@@ -263,8 +317,7 @@ public final class Ui {
             places[i] = new Rect(Math.round(x), r.y(), Math.round(next) - Math.round(x), r.h());
             x = next;
         }
-        int left = Math.round(ease(key + ":x", places[selected].x() - r.x())) + r.x(), width = Math.round(ease(key + ":w", places[selected].w()));
-        Gfx.round(ctx, left, r.y(), width, r.h(), r.h() / 2, theme.accent());
+        Gfx.round(ctx, ease(key + ":x", places[selected].x() - r.x()) + r.x(), r.y(), ease(key + ":w", places[selected].w()), r.h(), r.h() / 2f, theme.accent());
         for (int i = 0; i < labels.length; i++) {
             int tab = i;
             scaledCentered(labels[i], places[i].cx(), r.cy() - Math.round(4 * k), k, i == selected ? contrastOn(theme.accent()) : hovered(places[i]) ? theme.text() : theme.muted());
@@ -275,8 +328,9 @@ public final class Ui {
 
     /** A full-width list row with a title, optional subtitle and optional right-hand text. */
     public void row(Rect r, String title, String subtitle, String rightText, Runnable action) {
-        boolean hot = action != null && hovered(r);
-        Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
+        String key = key(title, r);
+        Gfx.push(ctx, r, action == null ? 1 : 1 - 0.03f * press(key));
+        Gfx.round(ctx, r, 5, action == null ? theme.card() : Theme.mix(theme.card(), theme.surfaceHover(), hover(key, r)));
         int rw = rightText == null ? 0 : font.getWidth(rightText) + 8;
         if (subtitle == null) {
             fit(title, r.x() + 7, r.cy() - 4, r.w() - 12 - rw, theme.text());
@@ -285,23 +339,24 @@ public final class Ui {
             fit(subtitle, r.x() + 7, r.y() + 16, r.w() - 12, theme.muted());
         }
         if (rightText != null) right(rightText, r.right() - 7, r.y() + 5, theme.muted());
-        if (action != null) onClick(r, action);
+        Gfx.pop(ctx);
+        if (action != null) onClick(r, key, action);
     }
 
     public void toggle(Rect r, String label, boolean on, Runnable flip) {
-        boolean hot = hovered(r);
-        Gfx.round(ctx, r, 5, hot ? theme.surfaceHover() : theme.card());
+        String key = key(label, r);
+        Gfx.push(ctx, r, 1 - 0.03f * press(key));
+        Gfx.round(ctx, r, 5, Theme.mix(theme.card(), theme.surfaceHover(), hover(key, r)));
         fit(label, r.x() + 7, r.cy() - 4, r.w() - 40, theme.text());
         int pw = 22, ph = 12, px = r.right() - pw - 7, py = r.cy() - ph / 2;
         float p = ease("toggle:" + label, on ? 1 : 0);
         Gfx.round(ctx, px, py, pw, ph, 6, Theme.mix(Theme.mix(theme.card(), theme.muted(), 0.4f), theme.accent(), p));
-        var m = ctx.getMatrices();
-        m.pushMatrix();
-        m.translate(p * (pw - 12), 0);
+        Gfx.push(ctx, p * (pw - 12), 0, 1);
         Gfx.circle(ctx, px + 6, py + 6, 5, 0xFFFFFFFF);
-        m.popMatrix();
+        Gfx.pop(ctx);
+        Gfx.pop(ctx);
         mark(label, r);
-        onClick(r, flip);
+        onClick(r, key, flip);
     }
 
     public void input(Rect r, TextInput in) {
@@ -313,7 +368,7 @@ public final class Ui {
         if (in.multiline()) {
             if (shown.isEmpty()) muted(in.placeholder(), r.x() + pad, r.y() + pad);
             else {
-                ctx.enableScissor(r.x(), r.y(), r.right(), r.bottom());
+                Gfx.clip(ctx, r);
                 List<OrderedText> lines = font.wrapLines(Text.literal(shown), r.w() - 2 * pad);
                 int maxLines = Math.max(1, (r.h() - 2 * pad) / 10);
                 int start = Math.max(0, lines.size() - maxLines);
@@ -330,7 +385,7 @@ public final class Ui {
                 // Scroll horizontally so the caret stays visible.
                 int caretPx = font.getWidth(before);
                 int shift = Math.max(0, caretPx - avail + 4);
-                ctx.enableScissor(r.x() + pad, r.y(), r.right() - pad, r.bottom());
+                Gfx.clip(ctx, r.inset(pad, 0));
                 text(shown, r.x() + pad - shift, ty, theme.text());
                 if (focus && (now / 500) % 2 == 0) ctx.fill(r.x() + pad - shift + caretPx, ty - 1, r.x() + pad - shift + caretPx + 1, ty + 9, theme.accent());
                 ctx.disableScissor();

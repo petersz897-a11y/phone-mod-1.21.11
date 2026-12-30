@@ -6,6 +6,7 @@ import dev.craftphone.browser.BrowserEngine;
 import dev.craftphone.browser.BrowserUi;
 import dev.craftphone.os.JsonStore;
 import dev.craftphone.os.PhoneOS;
+import dev.craftphone.ui.Gfx;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.Ui;
 
@@ -116,8 +117,8 @@ public final class BrowserApp extends PhoneApp {
         ui.button(new Rect(x, buttons, w, 15), BrowserEngine.installed() ? "Enable" : "Download and enable", true, this::agreeToDownload);
         ui.button(new Rect(x, buttons + 19, w, 15), "Not now", () -> os.goHome());
         Rect text = new Rect(body.x(), body.y(), body.w(), buttons - 4 - body.y());
-        ui.setClip(text);
-        ui.ctx.enableScissor(text.x(), text.y(), text.right(), text.bottom());
+        ui.scrollClip(text, consentScroll);
+        Gfx.clip(ui.ctx, text);
         int y = text.y() + 2 - consentScroll.offset(), top = y;
         y += ui.wrapped(protectionText(), x, y, w, ui.theme.text()) + 6;
         String what = BrowserEngine.installed()

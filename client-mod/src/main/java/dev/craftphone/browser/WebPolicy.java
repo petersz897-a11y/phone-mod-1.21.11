@@ -15,6 +15,7 @@ public final class WebPolicy {
      * 144 units of whole pixels wide, so 384 makes the page's pixel density an exact number (see {@link #density}).
      */
     public static final int PHONE_CSS_WIDTH = 384;
+    static final String TIKTOK = "https://www.tiktok.com";
     /** Largest picture taken from the computer's own browser: a 4K window. */
     public static final int MAX_PICTURE_W = 3840, MAX_PICTURE_H = 2400;
     /** Largest page bitmap the downloaded Chromium's shared frame holds (matches the helper's FrameSink). */
@@ -57,6 +58,9 @@ public final class WebPolicy {
     public static boolean sameSite(String a, String b) {
         try { return site(a).equals(site(b)); } catch (Exception e) { return false; }
     }
+
+    /** Sites whose phone version only points to their app: Discord shows nothing else, TikTok stops after two videos. (Its computer version only fits the phone in the PC's own browser.) */
+    static boolean wantsDesktop(String url, boolean pcBrowser) { return sameSite(url, "https://discord.com") || pcBrowser && sameSite(url, TIKTOK); }
 
     private static String site(String url) throws Exception { return new URI(url).getHost().toLowerCase(Locale.ROOT).replaceFirst("^(www|m)\\.", ""); }
 

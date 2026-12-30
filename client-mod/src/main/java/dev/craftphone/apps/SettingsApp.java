@@ -53,7 +53,7 @@ public final class SettingsApp extends PhoneApp {
         String title = "Settings";
         for (String[] s : SECTIONS) if (s[0].equals(section)) title = s[1];
         Rect body = AppHeader.draw(ui, a, title, () -> { section = null; scroll.toTop(); }, null, null);
-        ui.setClip(body);
+        ui.scrollClip(body, scroll);
         int y = body.y() - scroll.offset();
         Rect col = new Rect(body.x() + 8, y, body.w() - 16, 0);
         int end = switch (section) {
@@ -75,7 +75,7 @@ public final class SettingsApp extends PhoneApp {
 
     private void renderIndex(Ui ui, Rect a) {
         Rect body = AppHeader.draw(ui, a, "Settings", null, null, null);
-        ui.setClip(body);
+        ui.scrollClip(body, scroll);
         int y = body.y() - scroll.offset();
         for (String[] s : SECTIONS) {
             ui.row(new Rect(body.x() + 8, y, body.w() - 16, 28), s[1], s[2], ">", () -> open(s[0]));

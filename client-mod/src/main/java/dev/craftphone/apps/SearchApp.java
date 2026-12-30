@@ -64,7 +64,7 @@ public final class SearchApp extends PhoneApp {
         Rect list = new Rect(a.x(), bar.bottom() + 6, a.w(), a.bottom() - bar.bottom() - 6);
         if (query.get().isBlank()) { AppHeader.empty(ui, list, "Search your phone", "Apps, settings, notes, tasks, events, bookmarks, waypoints, servers and friends."); return; }
         if (results.isEmpty()) { AppHeader.empty(ui, list, "No results", null); return; }
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int y = list.y() - scroll.offset();
         for (Result r : results) {
             ui.row(new Rect(list.x() + 8, y, list.w() - 16, r.subtitle() == null ? 18 : 28), r.title(), r.subtitle(), r.kind(), r.open());

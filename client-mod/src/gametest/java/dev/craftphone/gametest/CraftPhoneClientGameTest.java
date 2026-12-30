@@ -77,6 +77,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
                     sp.getClientWorld().waitForChunksRender();
                     ctx.waitTicks(20);
+                    new AnimationCheck(ctx, this::check).run();
                     new PhoneMotionCheck(ctx, this::check, this::log).run();
                 }
                 log("RESULT: ALL CHECKS PASSED (motion checks only)");
@@ -304,6 +305,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
             new PhoneModelCheck(ctx, this::check, this::log).run();
             new PhoneViewCheck(ctx, this::check, this::log).run();
             new SteadyPhoneCheck(ctx, this::check).run();
+            new AnimationCheck(ctx, this::check).run();
             new PhoneMotionCheck(ctx, this::check, this::log).run();
             recording(ctx);
         }

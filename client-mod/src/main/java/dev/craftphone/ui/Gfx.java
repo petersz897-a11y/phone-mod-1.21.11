@@ -31,6 +31,63 @@ public final class Gfx {
 
     public static void round(DrawContext ctx, Rect r, int radius, int color) { round(ctx, r.x(), r.y(), r.w(), r.h(), radius, color); }
 
+    // ---- moving things: whole units are up to eight pixels, so what moves is placed with the matrix ----
+    /** What is drawn until {@link #pop} is scaled and then moved by (x, y). */
+    public static void push(DrawContext ctx, float x, float y, float scale) {
+        var m = ctx.getMatrices();
+        //? if >=1.21.6
+        m.pushMatrix();
+        m.translate(x, y);
+        m.scale(scale, scale);
+        //? else
+        //- m.push();
+        //- m.translate(x, y, 0);
+        //- m.scale(scale, scale, 1);
+        //? end
+    }
+
+    /** The same around the middle of a rectangle. */
+    public static void push(DrawContext ctx, Rect r, float scale) {
+        push(ctx, (r.x() + r.w() / 2f) * (1 - scale), (r.y() + r.h() / 2f) * (1 - scale), scale);
+    }
+
+    public static void pop(DrawContext ctx) {
+        //? if >=1.21.6
+        ctx.getMatrices().popMatrix();
+        //? else
+        //- ctx.getMatrices().pop();
+        //? end
+    }
+
+    private static final int FINE = 16;
+
+    /** A rounded rectangle anywhere between the units. */
+    public static void round(DrawContext ctx, float x, float y, float w, float h, float r, int color) {
+        push(ctx, x, y, 1f / FINE);
+        round(ctx, 0, 0, Math.round(w * FINE), Math.round(h * FINE), Math.round(r * FINE), color);
+        pop(ctx);
+    }
+
+    /** Clips to a rectangle that moves and scales like everything drawn now; ends with disableScissor. */
+    public static void clip(DrawContext ctx, Rect r) {
+        //? if <1.21.2
+        //- r = r.transformed(ctx.getMatrices());
+        //? end
+        ctx.enableScissor(r.x(), r.y(), r.right(), r.bottom());
+    }
+
+    /** The wallpaper: its two colours with a soft glow of the accent colour in two corners. */
+    public static void wallpaper(DrawContext ctx, Rect r, Theme t) { wallpaper(ctx, r, t, 1); }
+
+    /** @param alpha 0 to 1: how much it covers what is there */
+    public static void wallpaper(DrawContext ctx, Rect r, Theme t, float alpha) {
+        vGradient(ctx, r, Theme.alpha(t.wallpaperTop(), Math.round(255 * alpha)), Theme.alpha(t.wallpaperBottom(), Math.round(255 * alpha)));
+        int size = r.w() * 2;
+        var glow = PhoneTextures.glow();
+        part(ctx, glow, r.x() - size / 2, r.y() - size / 3, size, size, 0, 0, DISC, Theme.alpha(t.accent(), Math.round(0x48 * alpha)));
+        part(ctx, glow, r.right() - size / 2, r.bottom() - size / 2, size, size, 0, 0, DISC, Theme.alpha(Theme.mix(t.accent(), 0xFFB04CFF, 0.6f), Math.round(0x40 * alpha)));
+    }
+
     /** An app's icon; false when there is no picture (yet). */
     public static boolean appIcon(DrawContext ctx, String app, int x, int y, int size, int tint) {
         Identifier texture = PhoneTextures.icon(app);

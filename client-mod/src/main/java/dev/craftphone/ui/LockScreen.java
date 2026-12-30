@@ -20,18 +20,21 @@ final class LockScreen {
     private final StringBuilder pin = new StringBuilder();
     private long errorAt, unlockingAt;
 
+    private static final float SLIDE_MS = 320;
+
+    boolean unlocking() { return unlockingAt > 0; }
+
     void render(Ui ui, Rect s) {
         Theme t = ui.theme;
         float slide = 0;
         if (unlockingAt > 0) {
-            float p = Math.min(1f, (System.currentTimeMillis() - unlockingAt) / 220f);
+            float p = Math.min(1f, (System.currentTimeMillis() - unlockingAt) / SLIDE_MS);
             if (p >= 1f || os.settings().reducedMotion) { unlockingAt = 0; os.unlock(pin.toString()); pin.setLength(0); return; }
-            slide = p * p * s.h();
+            slide = p * p * (3 - 2 * p) * s.h();
+            ui.stir();
         }
-        var m = ui.ctx.getMatrices();
-        m.pushMatrix();
-        m.translate(0, -slide);
-        Gfx.vGradient(ui.ctx, s, t.wallpaperTop(), t.wallpaperBottom());
+        Gfx.push(ui.ctx, 0, -slide, 1);
+        Gfx.wallpaper(ui.ctx, s, t);
         int fg = Ui.contrastOn(t.wallpaperTop());
         LocalDateTime now = LocalDateTime.now();
         String time = PhoneClock.time(now);
@@ -57,11 +60,13 @@ final class LockScreen {
         if (os.hasPin()) renderPad(ui, s, fg);
         else {
             Rect hint = new Rect(s.x() + 20, s.bottom() - 34, s.w() - 40, 18);
-            Gfx.round(ui.ctx, hint, 9, Theme.alpha(t.surface(), ui.hovered(hint) ? 0xE0 : 0x90));
+            Gfx.push(ui.ctx, hint, 1 - 0.06f * ui.press("unlock"));
+            Gfx.round(ui.ctx, hint, 9, Theme.alpha(t.surface(), Math.round(0x90 + 0x50 * ui.hover("unlock", hint))));
             ui.centered("Click to unlock", hint.cx(), hint.y() + 5, t.text());
-            ui.onClick(s, this::beginUnlock);
+            Gfx.pop(ui.ctx);
+            ui.onClick(s, "unlock", this::beginUnlock);
         }
-        m.popMatrix();
+        Gfx.pop(ui.ctx);
     }
 
     private void renderPad(Ui ui, Rect s, int fg) {
@@ -70,20 +75,25 @@ final class LockScreen {
         int key = Math.min(26, (s.w() - 40) / 3);
         int padW = key * 3 + 12, padX = s.cx() - padW / 2, padY = s.bottom() - key * 4 - 22;
         boolean shake = now - errorAt < 300;
-        int dx = shake ? (int) (Math.sin(now / 25.0) * 4) : 0;
+        if (shake) ui.stir();
+        float dx = shake ? (float) Math.sin(now / 25.0) * 4 * (1 - (now - errorAt) / 300f) : 0;
         String label = os.pinGuard().waiting(now) ? "Try again in " + os.pinGuard().secondsLeft(now) + "s" : shake ? "Wrong PIN" : "Enter PIN";
         ui.centered(label, s.cx(), padY - 22, shake ? t.danger() : fg);
+        Gfx.push(ui.ctx, dx, 0, 1);
         for (int i = 0; i < Math.max(4, pin.length()); i++) {
-            int cx = s.cx() - (Math.max(4, pin.length()) * 10) / 2 + i * 10 + 5 + dx;
-            Gfx.circle(ui.ctx, cx, padY - 9, 3, i < pin.length() ? fg : Theme.alpha(fg, 0x50));
+            int cx = s.cx() - (Math.max(4, pin.length()) * 10) / 2 + i * 10 + 5;
+            Gfx.circle(ui.ctx, cx, padY - 9, 3, Theme.alpha(fg, Math.round(0x50 + 0xAF * ui.ease("pin:" + i, i < pin.length() ? 1 : 0))));
         }
+        Gfx.pop(ui.ctx);
         String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "<", "0", "OK"};
         for (int i = 0; i < 12; i++) {
             Rect r = new Rect(padX + (i % 3) * (key + 6), padY + (i / 3) * (key + 4), key, key);
-            Gfx.round(ui.ctx, r, key / 2, Theme.alpha(t.surface(), ui.hovered(r) ? 0xF0 : 0xA0));
-            ui.centered(keys[i], r.cx(), r.cy() - 4, t.text());
-            String k = keys[i];
-            ui.onClick(r, () -> press(k));
+            String k = keys[i], name = "key:" + k;
+            Gfx.push(ui.ctx, r, 1 - 0.12f * ui.press(name));
+            Gfx.round(ui.ctx, r, key / 2, Theme.alpha(t.surface(), Math.round(0xA0 + 0x50 * ui.hover(name, r))));
+            ui.centered(k, r.cx(), r.cy() - 4, t.text());
+            Gfx.pop(ui.ctx);
+            ui.onClick(r, name, () -> press(k));
         }
     }
 

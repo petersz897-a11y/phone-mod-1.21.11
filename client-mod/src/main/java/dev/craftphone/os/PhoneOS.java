@@ -94,6 +94,8 @@ public final class PhoneOS {
 
     // ---- apps ----
     public String currentId() { return current; }
+    /** An app that is open, on the screen or behind it; else null. */
+    public PhoneApp app(String id) { return running.get(id); }
     public PhoneApp currentApp() { return current == null ? null : running.get(current); }
 
     public void open(String appId) { open(appId, null); }

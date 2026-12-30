@@ -118,7 +118,7 @@ public final class DiscoverApp extends PhoneApp {
             if (hint != null) ui.wrapped(hint, list.x() + 10, list.y() + 6, list.w() - 20, ui.theme.muted());
             return;
         }
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int ry = list.y() - scroll.offset();
         for (JsonElement e : results) {
             JsonObject u = e.getAsJsonObject();

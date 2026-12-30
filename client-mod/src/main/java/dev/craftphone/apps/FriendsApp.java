@@ -116,7 +116,7 @@ public final class FriendsApp extends PhoneApp {
         if (CACHE.isEmpty()) { AppHeader.empty(ui, list, loading ? "Loading..." : "No friends yet", loading ? null : "Use Find to search for players."); return; }
         List<JsonElement> sorted = new ArrayList<>(CACHE);
         sorted.sort((x, y) -> Boolean.compare(online(y), online(x)));
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int y = list.y() - scroll.offset();
         for (JsonElement f : sorted) {
             JsonObject u = f.getAsJsonObject().getAsJsonObject("user");
@@ -140,7 +140,7 @@ public final class FriendsApp extends PhoneApp {
     }
 
     private void renderRequests(Ui ui, Rect list) {
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int y = list.y() - scroll.offset();
         if (incoming.isEmpty() && outgoing.isEmpty()) { AppHeader.empty(ui, list, "No pending requests", null); return; }
         for (JsonElement e : incoming) {
@@ -168,7 +168,7 @@ public final class FriendsApp extends PhoneApp {
     private void renderFind(Ui ui, Rect list) {
         ui.input(new Rect(list.x() + 8, list.y(), list.w() - 16, 16), query);
         Rect rl = new Rect(list.x(), list.y() + 20, list.w(), list.h() - 20);
-        ui.setClip(rl);
+        ui.scrollClip(rl, scroll);
         int y = rl.y() - scroll.offset();
         for (JsonElement e : results) {
             JsonObject u = e.getAsJsonObject();

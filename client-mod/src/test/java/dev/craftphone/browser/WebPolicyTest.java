@@ -47,6 +47,13 @@ class WebPolicyTest {
         assertFalse(WebPolicy.sameSite("", "https://youtube.com/"));
     }
 
+    @Test void sitesThatOnlyPointToTheirAppAreShownInTheirComputerVersion() {
+        assertTrue(WebPolicy.wantsDesktop("https://discord.com/app", false));
+        assertTrue(WebPolicy.wantsDesktop("https://www.tiktok.com/foryou", true));
+        assertFalse(WebPolicy.wantsDesktop("https://www.tiktok.com", false), "too wide for the downloaded browser");
+        assertFalse(WebPolicy.wantsDesktop("https://m.youtube.com", true));
+    }
+
     @Test void screenPointsMapOntoThePage() {
         // a 360x720 page drawn into a 150x300 rect at (10, 20)
         assertArrayEquals(new int[]{0, 0}, WebPolicy.toPage(10, 20, 10, 20, 150, 300, 360, 720));

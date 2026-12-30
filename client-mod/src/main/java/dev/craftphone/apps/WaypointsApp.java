@@ -66,7 +66,7 @@ public final class WaypointsApp extends PhoneApp {
         List<Waypoint> pts = new ArrayList<>(store().get().points);
         if (!showAll) pts.removeIf(wp -> !wp.world.equals(key));
         if (pts.isEmpty()) AppHeader.empty(ui, list, "No waypoints here", "Stand somewhere and press Save.");
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int y = list.y() - scroll.offset();
         for (Waypoint wp : pts) {
             Rect r = new Rect(x, y, w, 28);

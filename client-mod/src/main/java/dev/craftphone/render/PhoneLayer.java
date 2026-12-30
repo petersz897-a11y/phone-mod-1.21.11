@@ -93,13 +93,13 @@ public final class PhoneLayer {
     }
 
     /** Draws the own phone in first person: smooth when possible, else into the hand pass's queue. */
-    static void draw(MatrixStack m, OrderedRenderCommandQueue fallback, int light, float raise, float open, boolean leftHand) {
+    static void draw(MatrixStack m, OrderedRenderCommandQueue fallback, int light, float raise, float open, boolean leftHand, float tickDelta) {
         boolean inView = locate(m.peek().getPositionMatrix());
         PhoneLayer.raise = raise;
         PhoneLayer.open = open;
         PhoneLayer.leftHand = leftHand;
         if (!inView || failed || !PhoneOS.get().settings().smoothEdges || shaderPack()) {
-            HeldPhoneRenderer.drawOwnPhone(m, fallback, light, true);
+            HeldPhoneRenderer.drawOwnPhone(m, fallback, light, true, tickDelta);
             return;
         }
         //? if >=1.21.6
@@ -122,7 +122,7 @@ public final class PhoneLayer {
             //- RenderSystem.setProjectionMatrix(crop(regionX, regionY, rw, rh).mul(handProjection()), ProjectionType.PERSPECTIVE);
             //- dev.craftphone.compat.DrawTarget.set(target);
             //? end
-            HeldPhoneRenderer.drawOwnPhone(m, queue, light, true);
+            HeldPhoneRenderer.drawOwnPhone(m, queue, light, true, tickDelta);
             //? if >=26.3
             //- try (var frame = Minecraft.getInstance().gameRenderer.featureRenderDispatcher().prepareFrame(queue);
             //-      var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "PhoneOS phone layer", target.getColorTextureView(), java.util.Optional.empty(), target.getDepthTextureView(), java.util.OptionalDouble.empty())) {

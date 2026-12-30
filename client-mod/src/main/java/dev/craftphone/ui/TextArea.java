@@ -85,7 +85,7 @@ public final class TextArea implements Ui.Focusable {
         List<TextEditor.Line> lines = editor.lines();
         String text = editor.text();
         int x0 = r.x() + PAD, y0 = r.y() + PAD;
-        ui.ctx.enableScissor(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1);
+        Gfx.clip(ui.ctx, r.inset(1));
         if (text.isEmpty() && !placeholder.isEmpty()) ui.muted(placeholder, x0 + 1, y0);
         int selS = editor.selectionStart(), selE = editor.selectionEnd();
         int selColor = Theme.alpha(t.accent(), focus ? 0x70 : 0x38);

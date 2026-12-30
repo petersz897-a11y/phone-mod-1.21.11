@@ -52,7 +52,7 @@ public final class ScreenshotsApp extends PhoneApp {
         ui.fit(loading ? "Loading..." : list.size() + " screenshots (F2 takes one)", body.x() + 10, body.y(), body.w() - 20, ui.theme.muted());
         Rect area = new Rect(body.x(), body.y() + 13, body.w(), body.h() - 13);
         if (!loading && list.isEmpty()) { AppHeader.empty(ui, area, "No screenshots yet", "Press F2 in game."); return; }
-        ui.setClip(area);
+        ui.scrollClip(area, scroll);
         int y = area.y() - scroll.offset();
         for (Shot s : list) {
             if (y + 28 > area.y() && y < area.bottom())

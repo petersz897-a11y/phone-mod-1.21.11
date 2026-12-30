@@ -73,7 +73,7 @@ public final class RecordingStudioApp extends PhoneApp {
         String[] tabs = {"Record", "Library", "Settings"};
         ui.tabs("studio", new Rect(body.x() + 8, body.y(), body.w() - 16, 14), tabs, tab, i -> { tab = i; scroll.toTop(); if (i == 1) reload(); });
         Rect area = new Rect(body.x(), body.y() + 18, body.w(), body.h() - 18);
-        ui.setClip(area);
+        ui.scrollClip(area, scroll);
         int y = area.y() + 2 - scroll.offset();
         int x = area.x() + 6, w = area.w() - 12;
         int end = switch (tab) {

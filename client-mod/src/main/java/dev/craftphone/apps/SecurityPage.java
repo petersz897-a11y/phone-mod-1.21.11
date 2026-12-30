@@ -60,7 +60,7 @@ final class SecurityPage {
 
     void render(Ui ui, Rect a, Runnable back) {
         Rect body = AppHeader.draw(ui, a, "Security", back, null, null);
-        ui.setClip(body);
+        ui.scrollClip(body, scroll);
         int x = body.x() + 8, w = body.w() - 16, y = body.y() - scroll.offset(), top = y;
         if (message != null) y += ui.wrapped(message, x, y, w, failed ? ui.theme.danger() : ui.theme.accent()) + 4;
         ui.input(new Rect(x, y, w, 16), current); y += 19;

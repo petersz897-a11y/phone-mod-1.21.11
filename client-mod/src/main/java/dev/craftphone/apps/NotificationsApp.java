@@ -35,7 +35,7 @@ public final class NotificationsApp extends PhoneApp {
         ui.button(new Rect(x + w / 2 + 2, body.y(), w / 2 - 2, 14), "Clear all", () -> os.notifications().clear());
         Rect list = new Rect(body.x(), body.y() + 18, body.w(), body.h() - 18);
         if (all.isEmpty()) { AppHeader.empty(ui, list, "No notifications", "Messages, friend requests, gifts and timers show up here."); return; }
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int y = list.y() - scroll.offset();
         for (Notification n : all) {
             AppInfo info = AppRegistry.byId(n.appId());

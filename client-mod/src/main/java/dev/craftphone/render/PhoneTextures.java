@@ -45,6 +45,9 @@ public final class PhoneTextures {
     /** The opposite: what lies outside the disc, to round off the corners of something already drawn. */
     public static Identifier outside() { return texture("outside", () -> discPixels(true)); }
 
+    /** White light that fades out evenly from the middle: the glow on the wallpaper. */
+    public static Identifier glow() { return texture("glow", PhoneTextures::glowPixels); }
+
     /** An app's icon in its rounded shape; null while its file is still being read, and when it has none. */
     public static Identifier icon(String app) {
         CompletableFuture<int[]> pixels = ICONS.computeIfAbsent(app, a -> CompletableFuture.supplyAsync(() -> iconPixels(a)));
@@ -74,6 +77,16 @@ public final class PhoneTextures {
             double inside = c - Math.hypot(x + 0.5 - c, y + 0.5 - c) + 0.5; // about how much of the pixel the disc covers
             double alpha = Math.max(0, Math.min(1, inside));
             px[y * SIZE + x] = (int) Math.round(255 * (outside ? 1 - alpha : alpha)) << 24 | 0xFFFFFF;
+        }
+        return px;
+    }
+
+    static int[] glowPixels() {
+        int[] px = new int[SIZE * SIZE];
+        double c = SIZE / 2.0;
+        for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) {
+            double left = Math.max(0, 1 - Math.hypot(x + 0.5 - c, y + 0.5 - c) / c);
+            px[y * SIZE + x] = (int) Math.round(255 * left * left * (3 - 2 * left)) << 24 | 0xFFFFFF;
         }
         return px;
     }

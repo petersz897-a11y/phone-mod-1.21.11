@@ -43,7 +43,7 @@ public final class ServersApp extends PhoneApp {
         ui.fit(now, body.x() + 10, body.y(), body.w() - 16, ui.theme.muted());
         Rect list = new Rect(body.x(), body.y() + 14, body.w(), body.h() - 28);
         if (servers.isEmpty()) { AppHeader.empty(ui, list, "No saved servers", "Add servers in Multiplayer and they appear here."); }
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int y = list.y() - scroll.offset();
         for (ServerInfo s : servers) {
             Rect r = new Rect(list.x() + 8, y, list.w() - 16, 28);

@@ -285,7 +285,7 @@ public final class MessagesApp extends PhoneApp {
         body = new Rect(body.x(), body.y() + banner, body.w(), body.h() - banner);
         if (error != null) ui.fit(error, body.x() + 8, body.bottom() - 10, body.w() - 16, ui.theme.muted());
         if (conversations.isEmpty()) { AppHeader.empty(ui, body, loadingList ? "Loading..." : "No conversations", loadingList ? null : "Start one with + New. You can message friends."); return; }
-        ui.setClip(body);
+        ui.scrollClip(body, listScroll);
         int y = body.y() - listScroll.offset();
         for (JsonElement e : conversations) {
             JsonObject c = e.getAsJsonObject();
@@ -353,7 +353,7 @@ public final class MessagesApp extends PhoneApp {
         int maxBubble = Math.round(list.w() * 0.74f);
         long myId = os.backend().myId();
 
-        ui.setClip(list);
+        ui.scrollClip(list, chatScroll);
         int scrolled = chatScroll.offset(), y = list.y() + 2 - scrolled, above = 0;
         List<JsonObject> shown = new ArrayList<>(messages);
         Map<JsonObject, Outbox.Item> unsent = new java.util.IdentityHashMap<>();

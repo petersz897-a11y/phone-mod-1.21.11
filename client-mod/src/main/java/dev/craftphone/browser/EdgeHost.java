@@ -56,7 +56,7 @@ final class EdgeHost implements AutoCloseable {
         String target, session, context, url;
         int w, h;
         boolean shown = true, loading, desktop, touch, microphone;
-        double zoom = 1;
+        double zoom = 1, fit = 1;
         Tab(int id) { this.id = id; }
     }
 
@@ -155,7 +155,7 @@ final class EdgeHost implements AutoCloseable {
             attach(t, null);
             return;
         }
-        String url = o.get("url").getAsString();
+        String url = t.url = o.get("url").getAsString();
         CompletableFuture<JsonObject> context = o.get("private").getAsBoolean() ? cdp.send(null, "Target.createBrowserContext") : CompletableFuture.completedFuture(new JsonObject());
         context.thenCompose(c -> {
             if (!c.has("browserContextId")) return cdp.send(null, "Target.createTarget", "url", NEW_TAB + id);
@@ -174,7 +174,7 @@ final class EdgeHost implements AutoCloseable {
                 byTarget.put(t.target, t);
                 for (String domain : new String[]{"Page.enable", "Runtime.enable", "Inspector.enable"}) cdp.send(t.session, domain);
                 cdp.send(t.session, "Runtime.addBinding", "name", TELL);
-                cdp.send(t.session, "Page.addScriptToEvaluateOnNewDocument", "source", REPORTER + ";" + SiteQuality.SCRIPT);
+                cdp.send(t.session, "Page.addScriptToEvaluateOnNewDocument", "source", REPORTER + ";" + SiteQuality.SCRIPT + ";" + SiteFeed.SCRIPT);
                 cdp.send(t.session, "Page.setInterceptFileChooserDialog", "enabled", true);
                 cdp.send(t.session, "Emulation.setFocusEmulationEnabled", "enabled", true);
                 identity(t);
@@ -213,11 +213,18 @@ final class EdgeHost implements AutoCloseable {
     }
 
     private CompletableFuture<JsonObject> size(Tab t) {
+        t.fit = fit(t);
+        int w = (int) Math.round(t.w * t.fit), h = (int) Math.round(t.h * t.fit);
         boolean wide = t.w > t.h; // a phone turned on its side: YouTube lays out its full screen video by this and the screen size
-        cdp.send(t.session, "Emulation.setDeviceMetricsOverride", "width", t.w, "height", t.h, "deviceScaleFactor", density, "mobile", !t.desktop,
-                "screenWidth", t.w, "screenHeight", t.h, "screenOrientation", Map.of("type", wide ? "landscapePrimary" : "portraitPrimary", "angle", wide ? 90 : 0));
+        cdp.send(t.session, "Emulation.setDeviceMetricsOverride", "width", w, "height", h, "deviceScaleFactor", density / t.fit, "mobile", !t.desktop,
+                "screenWidth", w, "screenHeight", h, "screenOrientation", Map.of("type", wide ? "landscapePrimary" : "portraitPrimary", "angle", wide ? 90 : 0));
         return cdp.send(t.session, "Emulation.setTouchEmulationEnabled", "enabled", t.touch, "maxTouchPoints", t.touch ? 5 : 1);
     }
+
+    /** TikTok's computer version needs a page this wide, or its right side is cut off: the same picture, with everything a little smaller. */
+    private static final double TIKTOK_WIDTH = 500;
+
+    private static double fit(Tab t) { return t.desktop && t.w < TIKTOK_WIDTH && WebPolicy.sameSite(t.url, WebPolicy.TIKTOK) ? TIKTOK_WIDTH / t.w : 1; }
 
     /** Phone or desktop version of web sites. */
     private void identity(Tab t) {
@@ -289,7 +296,7 @@ final class EdgeHost implements AutoCloseable {
     // ---- input ----
     private void mouse(Tab t, JsonObject o) {
         String type = o.get("t").getAsString();
-        int x = o.get("x").getAsInt(), y = o.get("y").getAsInt(), mods = CdpKeys.mods(o.get("mods").getAsInt()), button = o.get("b").getAsInt();
+        int x = (int) (o.get("x").getAsInt() * t.fit), y = (int) (o.get("y").getAsInt() * t.fit), mods = CdpKeys.mods(o.get("mods").getAsInt()), button = o.get("b").getAsInt();
         if (type.equals("wheel")) {
             cdp.send(t.session, "Input.dispatchMouseEvent", "type", "mouseWheel", "x", x, "y", y, "deltaX", 0, "deltaY", -o.get("d").getAsDouble() * WHEEL_PIXELS, "modifiers", mods);
             return;
@@ -376,7 +383,7 @@ final class EdgeHost implements AutoCloseable {
         cdp.send(t.session, "Page.getNavigationHistory").thenAccept(h -> {
             int at = h.get("currentIndex").getAsInt(), n = h.getAsJsonArray("entries").size();
             String url = h.getAsJsonArray("entries").get(at).getAsJsonObject().get("url").getAsString();
-            if (WebPolicy.loadable(url) && !url.equals(t.url)) emit(ev("url", t), "url", t.url = url); // also for a window that was loading before we took it over
+            if (WebPolicy.loadable(url) && !url.equals(t.url)) { emit(ev("url", t), "url", t.url = url); if (fit(t) != t.fit) size(t); } // also for a window that was loading before we took it over
             boolean back = at > 0 && !h.getAsJsonArray("entries").get(at - 1).getAsJsonObject().get("url").getAsString().startsWith("about:");
             emit(ev("state", t), "loading", loading, "back", back, "fwd", at < n - 1);
         });

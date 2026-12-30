@@ -218,8 +218,8 @@ public final class HeldPhoneController {
     private void updateScreen() {
         PhoneOS os = PhoneOS.get();
         lastWake = wake;
-        float speed = settings().reducedMotion ? 1 : 0.25f;
-        wake = screenOn() ? Math.min(1, wake + speed) : Math.max(0, wake - speed);
+        boolean instant = settings().reducedMotion;
+        wake = screenOn() ? Math.min(1, wake + (instant ? 1 : 0.25f)) : Math.max(0, wake - (instant ? 1 : 0.15f));
         if (lastLocked && !os.locked()) unlock = 0;
         lastLocked = os.locked();
         unlock = Math.min(1, unlock + (settings().reducedMotion ? 1 : 0.15f));

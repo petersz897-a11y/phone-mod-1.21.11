@@ -86,7 +86,7 @@ final class ProfileSheet {
         JsonObject u = user;
         long id = userId();
         Rect body = AppHeader.draw(ui, a, "Profile", this::close, null, null);
-        ui.setClip(body);
+        ui.scrollClip(body, scroll);
         int x = body.x() + 8, w = body.w() - 16, y = body.y() - scroll.offset(), top = y;
         avatar(ui, u, x, y, 24);
         ui.scaled(ui.trim(AccountApp.str(u, "displayName"), (int) ((w - 30) / 1.3f)), x + 30, y + 1, 1.3f, ui.theme.text());

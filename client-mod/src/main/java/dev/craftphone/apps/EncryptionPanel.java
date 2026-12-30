@@ -91,7 +91,7 @@ final class EncryptionPanel {
         Rect body = AppHeader.draw(ui, a, "Encryption", this::close, null, null);
         long conv = id(chat);
         E2ee.Info info = os.backend().encryption(conv);
-        ui.setClip(body);
+        ui.scrollClip(body, scroll);
         int x = body.x() + 8, w = body.w() - 16, y = body.y() - scroll.offset(), top = y;
         String notice = os.backend().encryptionNotice();
         if (notice != null) {

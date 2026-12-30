@@ -48,7 +48,7 @@ public final class TodoApp extends PhoneApp {
         ui.input(in, input);
         Rect list = new Rect(body.x(), in.bottom() + 6, body.w(), body.bottom() - in.bottom() - 6);
         if (items.isEmpty()) { AppHeader.empty(ui, list, "Nothing to do", "Type a task above."); return; }
-        ui.setClip(list);
+        ui.scrollClip(list, scroll);
         int y = list.y() - scroll.offset();
         for (Item i : new ArrayList<>(items)) {
             Rect r = new Rect(list.x() + 8, y, list.w() - 16, 20);

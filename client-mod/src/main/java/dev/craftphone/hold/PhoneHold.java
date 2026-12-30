@@ -20,7 +20,7 @@ public final class PhoneHold {
     /** When a motion counts as done, and when the next one may already join in. */
     private static final double DONE = 0.03, GONE = 0.004, SHOW = 0.9, OVERLAP = 0.5, OVERLAP_BACK = 0.75;
 
-    private final Spring raise = new Spring(0.62), open = new Spring(0.58);
+    private final Spring raise = new Spring(0.54), open = new Spring(0.50);
     private State state = State.STORED;
     private float speed = 1;
     private boolean openWhenHeld, storeAfterClose, flat;
