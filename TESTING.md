@@ -4,16 +4,17 @@
 
 | Suite | Command (in `client-mod` unless noted) | Result |
 |---|---|---|
-| Mod: unit tests | `.\gradlew.bat test` | @UNIT@ run, 0 failed (5 need a switch or a camera and are skipped) |
+| Mod: unit tests | `.\gradlew.bat test` | 269 run, 0 failed (5 need a switch or a camera and are skipped) |
 | Server, Paper plugin | `.\gradlew.bat test` in `backend` and `server-plugin` | 69 and 10 run, 0 failed |
 | Two players on 1.21.11: friends, chat, gifts, games, calls | `.\gradlew.bat runClientGameTest -PgametestOnly=live "-PtestBackend=<url>" -PnoWebcam` | 224 passed, 0 failed |
 | The real YouTube Shorts, TikTok, Twitch, Discord and Google | `.\gradlew.bat runClientGameTest -PgametestOnly=online-sites` | 28 passed, 0 failed: every notch of the wheel shows the next or previous video, nothing asks to open an app |
 | Animations and the way of the phone into and out of the hand | `.\gradlew.bat runClientGameTest -PgametestOnly=motion` (also `"-Pmc=1.19"`) | all passed: about 230 pictures a second, none more than 7 ms after the one before |
-| The finished 1.21.11 jar | `.\gradlew.bat prodClientGameTest --rerun "-PserverDir=<folder with craftphone-backend.jar>"` | @WHOLE@ |
-| The finished jars for older versions, the same test | the same with `"-Pmc=<version>"` | @OLD@ |
-| Recording | the same with `-PgametestOnly=recording`, with one other game open | @REC@ |
+| The finished 1.21.11 jar | `.\gradlew.bat prodClientGameTest --rerun "-PserverDir=<folder with craftphone-backend.jar>"` | 353 passed up to the 4K recording; recording see below |
+| The finished jars for older versions, the same test | the same with `"-Pmc=<version>"` | 1.19, 1.20.1, 1.21.1 and 1.21.5: 352 passed each up to the 4K recording |
+| Recording | the same with `-PgametestOnly=recording`, with one other game open | 1.21.11, 1.21.1 and 1.20.1: all passed, 0 to 3 repeated pictures of about 545 |
+| Linux, Docker Compose, public server with a call over its relay | the workflow | passed |
 
-In the long runs the 4K recording stuttered, because up to three Minecraft games shared the graphics card; repeated without the other test games it passed. The other versions were built and not played.
+In the long runs the 4K recording stuttered, because up to three Minecraft games shared the graphics card; repeated without the other test games it passed. The wallpaper was changed after those four versions had run; 1.19 and 1.21.11 were checked again with it. The other versions were built and not played.
 
 ## 1.0.2 (2026-12-30)
 
