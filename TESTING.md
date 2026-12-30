@@ -1,5 +1,9 @@
 # Testing
 
+## 1.0.2 (2026-12-30)
+
+Only the icon entry in `fabric.mod.json` and the version changed. The finished 1.21.11 jar passed the whole test again (`.\gradlew.bat prodClientGameTest --rerun`: 386 passed, 0 failed). The other versions were not run again; the results of 1.0.1 below count for them.
+
 ## 1.0.1 (2026-12-30): everything that had not been tested before
 
 | Suite | Command (in `client-mod` unless noted) | Result |

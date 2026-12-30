@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2 - 2026-12-30
+**Fixed**
+- Lunar Client's launcher showed no icon for PhoneOS.
+
 ## 1.0.1 - 2026-12-30
 **Fixed**
 - Video calls: a camera that was ready just while the connection was made stayed invisible to the other person for the whole call.
