@@ -60,7 +60,7 @@ public final class WebLauncherApp extends PhoneApp {
     }
 
     public static WebLauncherApp tiktok() {
-        return new WebLauncherApp("tiktok", "TikTok", "https://www.tiktok.com", "Search TikTok",
+        return new WebLauncherApp("tiktok", "TikTok", "https://www.tiktok.com/foryou", "Search TikTok",
                 q -> "https://www.tiktok.com/search?q=" + ExternalLinks.encode(q),
                 "Save a creator, e.g. @minecraft", h -> "https://www.tiktok.com/" + (h.startsWith("@") ? h : "@" + h),
                 List.of(new Shortcut("For You", "https://www.tiktok.com/foryou"), new Shortcut("#minecraft", "https://www.tiktok.com/tag/minecraft")),

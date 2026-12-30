@@ -98,7 +98,7 @@ final class LockScreen {
     }
 
     private void press(String k) {
-        if (os.pinGuard().waiting(System.currentTimeMillis())) return;
+        if (unlocking() || os.pinGuard().waiting(System.currentTimeMillis())) return;
         switch (k) {
             case "<" -> { if (!pin.isEmpty()) pin.setLength(pin.length() - 1); }
             case "OK" -> submit();

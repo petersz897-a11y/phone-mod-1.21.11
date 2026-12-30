@@ -61,7 +61,7 @@ final class AnimationCheck {
         ctx.waitTick();
         check.accept("settings".equals(current()), "the next app can be tapped while the last one is still shrinking");
         ctx.waitTicks(1);
-        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        ctx.runOnClient(c -> PhoneOS.get().goHome()); // Escape would only leave the page of Settings that an earlier check opened
         ctx.waitTicks(1);
         check.accept(current() == null, "and left again before it has filled the screen");
         check.accept(rests(), "the home screen comes to rest");

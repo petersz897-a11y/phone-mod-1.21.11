@@ -319,9 +319,9 @@ final class OnlineCheck {
         check.accept("0".equals(asks), what + ": nothing asks to open the app (" + asks + ")");
     }
 
-    /** What tells one video of a feed from another: its address in Shorts, its text in TikTok. */
+    /** What tells one video of a feed from another: its address in Shorts, the file that plays in the middle in TikTok. */
     private String shownVideo() {
-        return string(b.eval("(()=>{if(/^\\/shorts/.test(location.pathname))return location.pathname;const y=innerHeight/2,a=[...document.querySelectorAll('article,.swiper-slide')].find(e=>{const r=e.getBoundingClientRect();return r.top<y&&r.bottom>y});return a?a.innerText.replace(/\\d\\d:\\d\\d/g,'').slice(0,60):null})()"));
+        return string(b.eval("(()=>{if(/^\\/shorts/.test(location.pathname))return location.pathname;const y=innerHeight/2,v=[...document.querySelectorAll('video')].find(e=>{const r=e.getBoundingClientRect();return !e.paused&&r.top<y&&r.bottom>y});return v?v.currentSrc.slice(-60):null})()"));
     }
 
     private void closeAdvert() {
