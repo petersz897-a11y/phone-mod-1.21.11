@@ -12,7 +12,7 @@
 - TikTok opens in its computer version: the phone version stops after two videos without an account.
 
 **Fixed**
-- TikTok's and YouTube's "open the app" windows no longer cover the video.
+- TikTok's and YouTube's "open the app" windows no longer cover the video, and turning the wheel closes TikTok's log-in window.
 
 ## 1.0.2 - 2026-12-30
 **Fixed**
