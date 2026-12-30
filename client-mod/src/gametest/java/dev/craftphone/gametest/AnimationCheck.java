@@ -37,7 +37,16 @@ final class AnimationCheck {
         pages();
         reducedMotion();
         ctx.setScreen(() -> null);
-        ctx.waitTicks(30);
+        ctx.waitTicks(30); // back in the pocket
+        film("7-taken-out", () -> HeldPhoneController.get().toggleHeld());
+        film("8-put-away", () -> HeldPhoneController.get().toggleHeld());
+    }
+
+    /** Pictures of the hand every tenth of a second, to look at. */
+    private void film(String name, Runnable start) {
+        ctx.runOnClient(c -> start.run());
+        for (int i = 0; i < 6; i++) { ctx.waitTicks(2); ctx.takeScreenshot("99-anim-" + name + "-" + i); }
+        ctx.waitTicks(20);
     }
 
     private void apps() {

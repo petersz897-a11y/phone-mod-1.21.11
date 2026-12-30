@@ -1,5 +1,20 @@
 # Testing
 
+## 1.1.0 (2026-12-30)
+
+| Suite | Command (in `client-mod` unless noted) | Result |
+|---|---|---|
+| Mod: unit tests | `.\gradlew.bat test` | @UNIT@ run, 0 failed (5 need a switch or a camera and are skipped) |
+| Server, Paper plugin | `.\gradlew.bat test` in `backend` and `server-plugin` | 69 and 10 run, 0 failed |
+| Two players on 1.21.11: friends, chat, gifts, games, calls | `.\gradlew.bat runClientGameTest -PgametestOnly=live "-PtestBackend=<url>" -PnoWebcam` | 224 passed, 0 failed |
+| The real YouTube Shorts, TikTok, Twitch, Discord and Google | `.\gradlew.bat runClientGameTest -PgametestOnly=online-sites` | 28 passed, 0 failed: every notch of the wheel shows the next or previous video, nothing asks to open an app |
+| Animations and the way of the phone into and out of the hand | `.\gradlew.bat runClientGameTest -PgametestOnly=motion` (also `"-Pmc=1.19"`) | all passed: about 230 pictures a second, none more than 7 ms after the one before |
+| The finished 1.21.11 jar | `.\gradlew.bat prodClientGameTest --rerun "-PserverDir=<folder with craftphone-backend.jar>"` | @WHOLE@ |
+| The finished jars for older versions, the same test | the same with `"-Pmc=<version>"` | @OLD@ |
+| Recording | the same with `-PgametestOnly=recording`, with one other game open | @REC@ |
+
+In the long runs the 4K recording stuttered, because up to three Minecraft games shared the graphics card; repeated without the other test games it passed. The other versions were built and not played.
+
 ## 1.0.2 (2026-12-30)
 
 Only the icon entry in `fabric.mod.json` and the version changed. The finished 1.21.11 jar passed the whole test again (`.\gradlew.bat prodClientGameTest --rerun`: 386 passed, 0 failed). The other versions were not run again; the results of 1.0.1 below count for them.
