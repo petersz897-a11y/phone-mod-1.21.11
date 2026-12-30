@@ -8,11 +8,7 @@
     "PhoneOS contributors"
   ],
   "license": "MIT",
-  "icon": {
-    "64": "assets/craftphone/icon_64.png",
-    "128": "assets/craftphone/icon_128.png",
-    "512": "assets/craftphone/icon.png"
-  },
+  "icon": "assets/craftphone/icon.png",
   "contact": {
     "homepage": "https://github.com/petersz897-a11y/phoneOS",
     "sources": "https://github.com/petersz897-a11y/phoneOS",
