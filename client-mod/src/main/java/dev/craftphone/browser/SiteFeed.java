@@ -13,6 +13,13 @@ final class SiteFeed {
               const button=down=>document.querySelector('[data-e2e="feed-navigation-'+(down?'next':'prev')+'"]');
               const swiper=()=>document.querySelector('.swiper-vertical')?.swiper;
               const feed=()=>tiktok?button(true)||swiper():/^\\/shorts\\b/.test(location.pathname)&&document.querySelector('shorts-carousel');
+              // TikTok asks guests to log in, or for their interests, every few videos. Whoever turns the wheel wants the next video: its own X.
+              const asking=()=>[...document.querySelectorAll('[data-e2e="login-modal"],[data-testid="tux-web-modal"]')]
+                .find(w=>w.getBoundingClientRect().height&&getComputedStyle(w).visibility!=='hidden'&&w.ariaHidden!=='true'&&!w.querySelector('input,textarea,[contenteditable],[data-e2e^="comment"]'));
+              const dismiss=w=>{
+                const r=w.getBoundingClientRect(),x=[...w.querySelectorAll('svg')].find(s=>{const q=s.getBoundingClientRect();return q.left>r.right-90&&q.top<r.top+90});
+                x?.closest('button,[role=button],[data-e2e*="close"]')?.click()??x?.parentElement?.click();
+              };
               // Comments and windows on top of the video scroll as usual.
               const own=e=>{
                 for(;e&&e!==document.body&&e!==document.documentElement;e=e.parentElement){
@@ -36,9 +43,18 @@ final class SiteFeed {
                 send('touchstart',from);
                 requestAnimationFrame(step);
               };
+              // At the last video TikTok's button is off until the next ones have loaded.
+              const turn=(down,tries)=>{
+                const b=button(down);
+                if(b&&b.disabled&&down&&tries)setTimeout(turn,100,down,tries-1);
+                else if(b)b.click();
+                else if(swiper())down?swiper().slideNext():swiper().slidePrev();
+                else swipe((down?-1:1)*innerHeight/2);
+              };
               let sum=0,last=0;
               addEventListener('wheel',e=>{
-                if(e.ctrlKey||!feed()||own(e.target))return;
+                const window=tiktok&&asking();
+                if(e.ctrlKey||!feed()||!window&&own(e.target))return;
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 const now=Date.now();
@@ -48,9 +64,8 @@ final class SiteFeed {
                 const down=sum>0;
                 sum=0;
                 last=now;
-                if(button(down))button(down).click();
-                else if(swiper())down?swiper().slideNext():swiper().slidePrev();
-                else swipe((down?-1:1)*innerHeight/2);
+                if(window)dismiss(window);
+                turn(down,20);
               },{capture:true,passive:false});
               // "Open the app" covers the video and stops it from being scrolled: answered with its own "Not now" or X.
               const css=document.createElement('style');

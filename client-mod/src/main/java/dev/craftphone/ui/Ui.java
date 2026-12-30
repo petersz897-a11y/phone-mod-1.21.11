@@ -125,7 +125,7 @@ public final class Ui {
 
     public boolean hovered(Rect r) { return !inert && r.contains(mouseX, mouseY) && (clip == null || clip.contains(mouseX, mouseY)); }
 
-    public void onClick(Rect r, Runnable action) { onClick(r, null, action); }
+    public void onClick(Rect r, Runnable action) { onClick(r, key("", r), action); }
 
     /** @param key gives way while pressed, see {@link #press} */
     public void onClick(Rect r, String key, Runnable action) { hit(r, action, null, null, key); }
@@ -228,6 +228,14 @@ public final class Ui {
         if (down) moving = true; // or a quick tap would stay down
         return ease(key + "~press", down ? 1 : 0);
     }
+
+    /** The colour of something clickable that is drawn by hand: it lights up under the mouse and when it is pressed. */
+    public int lit(Rect r, int color, int over) { return Theme.mix(Theme.mix(color, over, hover(key("", r), r)), 0xFFFFFFFF, 0.12f * press(key("", r))); }
+
+    public int lit(Rect r) { return lit(r, theme.card(), theme.surfaceHover()); }
+
+    /** What is drawn from here to {@link Gfx#pop} gives way when it is pressed. */
+    public void sink(Rect r) { Gfx.push(ctx, r, 1 - 0.1f * press(key("", r))); }
 
     private static String key(String label, Rect r) { return label + "@" + r.x() + "," + r.y(); }
 

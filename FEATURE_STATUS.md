@@ -1,4 +1,4 @@
-# Feature status (1.0.2, 2026-12-30)
+# Feature status (1.1.0, 2026-12-30)
 
 All of this is in the file for every Minecraft version from 1.19 to 1.21.11; how each one was tested is in [TESTING.md](TESTING.md).
 
@@ -50,6 +50,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Weather (Open-Meteo, real data) | Implemented | needs internet |
 | Browser | Tested | see below; everything stays in the phone |
 | YouTube, Twitch, TikTok, Google, Discord | Tested without an account | the official sites, in the phone; you sign in there yourself |
+| Mouse wheel turns YouTube Shorts and TikTok videos; their "open the app" windows are answered with "Not now" | Tested without an account | on the real sites, in the PC's own Edge |
 | Servers (reads servers.dat), Waypoints (user-saved coordinates), Gallery (screenshots) | Implemented | local only |
 | Account (register, sign in, profile, status) | Tested | game test against live backend |
 | Friends (requests, search, profile, remove, block, report) | Tested (request + accept) | game + backend tests |

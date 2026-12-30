@@ -48,6 +48,13 @@ class HomeLayoutTest {
         assertEquals(2, HomeLayout.pages(s));
     }
 
+    @Test void aNameShrinksALittleRatherThanBreakAWord() {
+        assertEquals(HomeLayout.LABEL_SCALE, HomeLayout.labelScale("Notes", 40, MONO), "short names keep their size");
+        float scale = HomeLayout.labelScale("Recording Studio", 36, MONO);
+        assertTrue(scale < HomeLayout.LABEL_SCALE && scale >= HomeLayout.SMALLEST_LABEL && MONO.width("Recording") * scale <= 36.001, "just small enough: " + scale);
+        assertEquals(HomeLayout.LABEL_SCALE, HomeLayout.labelScale("Uncharacteristically", 36, MONO), "one that would become unreadable is hyphenated instead");
+    }
+
     @Test void labelsWrapToTwoLinesAndEllipsizeOnlyWhenNeeded() {
         assertEquals(List.of("Notes"), HomeLayout.wrapLabel("Notes", 40, MONO));
         assertEquals(List.of("Calcu-", "lator"), HomeLayout.wrapLabel("Calculator", 36, MONO), "a long word is hyphenated");

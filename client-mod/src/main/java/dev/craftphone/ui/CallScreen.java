@@ -83,9 +83,11 @@ public final class CallScreen {
     private static void round(Ui ui, int x, int y, int size, int color, String label, Runnable action) {
         int text = (color >>> 24) < 0xC0 ? 0xFFFFFFFF : Ui.contrastOn(color); // translucent buttons sit on a dark background
         Rect r = new Rect(x, y, size, size);
-        Gfx.circle(ui.ctx, r.cx(), r.cy(), size / 2, ui.hovered(r) ? Theme.mix(color, 0xFFFFFFFF, 0.2f) : color);
+        ui.sink(r);
+        Gfx.circle(ui.ctx, r.cx(), r.cy(), size / 2, ui.lit(r, color, Theme.mix(color, 0xFFFFFFFF, 0.2f)));
         float scale = ui.font.getWidth(label) > size - 6 ? 0.75f : 1f;
         ui.scaledCentered(label, r.cx(), r.cy() - 4, scale, text);
+        Gfx.pop(ui.ctx);
         ui.onClick(r, action);
     }
 

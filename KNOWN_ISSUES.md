@@ -1,6 +1,6 @@
 # Known issues and limits
 
-Details and measurements are in `reports/`. Everything here is true for version 1.0.2.
+Details and measurements are in `reports/`. Everything here is true for version 1.1.0.
 
 ## Never tried, so unknown
 - **Real webcams in a call.** Video calls were tested with a generated picture. The one webcam that could be opened on the test PC delivered only black pictures.
@@ -51,7 +51,9 @@ Details and measurements are in `reports/`. Everything here is true for version 
 ## In-phone browser
 - You sign in yourself, on the site's own page in the phone. Google refuses sign-ins in some embedded browsers, and sites can show a puzzle, because PhoneOS doesn't hide that a program controls the browser. Signed-in use was not tested.
 - Discord voice and video in the phone, and paid streaming services with copy protection (DRM), were not tested.
-- YouTube (on the first visit), TikTok and Twitch show their own "open the app" or "log in" windows over the video; close them with the X. "Open the app" does nothing. TikTok's website sends about 576p (576x1024 upright).
+- TikTok asks guests to log in or to pick interests after about four videos: that is TikTok's own rule. Close the window with its X, or sign in. The phone shows TikTok's computer version, because the phone version gives guests two videos and then only points to the app.
+- The mouse wheel turns Shorts and TikTok videos with the PC's own Edge or Chrome. If those sites change their pages, that can stop working until an update.
+- Twitch shows its own "open the app" window over the video; close it with the X. "Open the app" does nothing. TikTok's website sends about 576p (576x1024 upright).
 - 4K in full screen reaches the game with 30 to 40 pictures a second, smaller windows with 60 or more. On a slow connection YouTube steps down by itself. The first video after installing starts blurry and is at 1080p after some seconds.
 - No file uploads, camera, location or notifications, and no right-click menu. The microphone works only on sites where you turn it on in the menu.
 - Minecraft's volume sliders don't affect web pages.

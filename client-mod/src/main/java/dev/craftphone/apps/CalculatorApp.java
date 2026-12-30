@@ -37,10 +37,11 @@ public final class CalculatorApp extends PhoneApp {
             String k = KEYS[i];
             Rect r = new Rect(a.x() + 8 + (i % cols) * (kw + gap), top + (i / cols) * (kh + gap), kw, kh);
             boolean op = "÷×-+=".contains(k);
-            boolean hot = ui.hovered(r);
             int bg = op ? t.accent() : k.equals("C") ? Theme.mix(t.card(), t.danger(), 0.35f) : t.card();
-            Gfx.round(ui.ctx, r, Math.min(8, kh / 2), hot ? Theme.mix(bg, 0xFFFFFFFF, 0.12f) : bg);
+            ui.sink(r);
+            Gfx.round(ui.ctx, r, Math.min(8, kh / 2), ui.lit(r, bg, Theme.mix(bg, 0xFFFFFFFF, 0.12f)));
             ui.centered(k, r.cx(), r.cy() - 4, op ? Ui.contrastOn(t.accent()) : t.text());
+            Gfx.pop(ui.ctx);
             ui.onClick(r, () -> press(k));
         }
     }

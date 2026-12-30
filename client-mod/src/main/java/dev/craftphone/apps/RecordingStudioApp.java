@@ -129,7 +129,7 @@ public final class RecordingStudioApp extends PhoneApp {
             boolean sel = p.name().equals(s.preset);
             int h = sel || why != null ? 16 + ui.wrappedHeight(why != null ? why : p.description, w - 12) : 16;
             Rect row = new Rect(x, y, w, h + 2);
-            Gfx.round(ui.ctx, row, 5, sel ? Theme.mix(t.card(), t.accent(), 0.25f) : ui.hovered(row) ? t.surfaceHover() : t.card());
+            Gfx.round(ui.ctx, row, 5, sel ? Theme.mix(t.card(), t.accent(), 0.25f) : ui.lit(row));
             ui.fit(p.label + (p.width > 0 ? "  " + p.fps + " fps" : ""), x + 6, y + 4, w - 12, why != null ? t.muted() : t.text());
             if (sel || why != null) ui.wrapped(why != null ? why : p.description, x + 6, y + 15, w - 12, why != null ? Theme.mix(t.muted(), t.danger(), 0.5f) : t.muted());
             ui.onClick(row, () -> { s.preset = p.name(); RecordingStudio.save(); });
@@ -183,7 +183,7 @@ public final class RecordingStudioApp extends PhoneApp {
         for (RecordingLibrary.Item it : list) {
             boolean sel = selected != null && selected.path().equals(it.path());
             Rect row = new Rect(x, y, w, 26);
-            Gfx.round(ui.ctx, row, 5, sel ? Theme.mix(t.card(), t.accent(), 0.25f) : ui.hovered(row) ? t.surfaceHover() : t.card());
+            Gfx.round(ui.ctx, row, 5, sel ? Theme.mix(t.card(), t.accent(), 0.25f) : ui.lit(row));
             Identifier thumb = thumb(ff, it.path());
             if (thumb != null) ui.ctx.drawTexture(RenderPipelines.GUI_TEXTURED, thumb, x + 2, y + 2, 0, 0, 39, 22, 39, 22, 39, 22);
             else Gfx.round(ui.ctx, x + 2, y + 2, 39, 22, 3, 0xFF000000);

@@ -2,6 +2,7 @@ package dev.craftphone.apps;
 
 import dev.craftphone.ui.Gfx;
 import dev.craftphone.ui.Rect;
+import dev.craftphone.ui.Theme;
 import dev.craftphone.ui.Ui;
 
 /** Shared title bar: optional back arrow, title, optional action on the right. Returns the body area. */
@@ -17,8 +18,10 @@ public final class AppHeader {
         int x = a.x() + 10;
         if (back != null) {
             Rect b = new Rect(a.x() + 4, a.y() + 3, 16, 16);
-            if (ui.hovered(b)) Gfx.round(ui.ctx, b, 8, ui.theme.surfaceHover());
+            ui.sink(b);
+            Gfx.round(ui.ctx, b, 8, ui.lit(b, Theme.alpha(ui.theme.surfaceHover(), 0), ui.theme.surfaceHover()));
             Gfx.symbol(ui.ctx, "<", b.cx(), b.cy(), 12, ui.theme.accent());
+            Gfx.pop(ui.ctx);
             ui.onClick(b, back);
             x = b.right() + 2;
         }

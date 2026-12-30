@@ -150,7 +150,7 @@ public final class GiftsApp extends PhoneApp {
             int count = owned.getOrDefault(g.get("id").getAsString(), 0);
             Rect r = new Rect(list.x() + 8 + (i % cols) * cw, list.y() + (i / cols) * (ch + 4) - scroll.offset(), cw - 4, ch);
             int color = (int) Long.parseLong(g.get("color").getAsString(), 16) | 0xFF000000;
-            Gfx.round(ui.ctx, r, 7, ui.hovered(r) && count > 0 ? ui.theme.surfaceHover() : ui.theme.card());
+            Gfx.round(ui.ctx, r, 7, count > 0 ? ui.lit(r) : ui.theme.card());
             ui.scaledCentered(g.get("glyph").getAsString(), r.cx(), r.y() + 5, 1.8f, count > 0 ? color : Theme.alpha(color, 0x50));
             ui.centered(ui.trim(g.get("name").getAsString(), r.w() - 4), r.cx(), r.y() + 23, count > 0 ? ui.theme.text() : ui.theme.muted());
             ui.centered("x" + count, r.cx(), r.y() + 33, AccountApp.str(g, "rarity").equals("rare") ? 0xFFFFC233 : ui.theme.muted());

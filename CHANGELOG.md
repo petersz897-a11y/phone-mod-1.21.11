@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0 - 2026-12-30
+**New**
+- YouTube Shorts and TikTok: the mouse wheel shows the next or the previous video.
+- Apps grow out of their icon and shrink back into it. Home pages follow the mouse while you swipe.
+
+**Changed**
+- Everything on the phone moves softly: icons, buttons and rows give way when you press them, colours fade, lists glide by pixels instead of steps, folders and menus pop open, the lock screen slides away over the home screen.
+- Taking the phone out, raising it and putting it away is one softer movement in which the hand turns, and the screen fades instead of stepping.
+- Wallpapers have a soft glow in the accent colour. Names under icons shrink a little instead of being broken in two.
+- TikTok opens in its computer version: the phone version stops after two videos without an account.
+
+**Fixed**
+- TikTok's and YouTube's "open the app" windows no longer cover the video.
+
 ## 1.0.2 - 2026-12-30
 **Fixed**
 - Lunar Client's launcher showed no icon for PhoneOS.
