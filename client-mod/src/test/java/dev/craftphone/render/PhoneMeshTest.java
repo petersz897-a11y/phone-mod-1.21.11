@@ -91,6 +91,17 @@ class PhoneMeshTest {
         for (int i = 0; i < lens.length; i += S) assertTrue(lens[i + 2] < -classic.depth() / 2, "lenses sit on the back module");
     }
 
+    @Test void theWallpaperIsOpaqueAndItsGlowHasNoEdge() {
+        int n = PhoneTextures.SIZE;
+        int[] px = PhoneTextures.wallpaperPixels(0xFF203050, 0xFF10131A, 0xFF5B8CFF, 2.1);
+        for (int i = 0; i < px.length; i++) {
+            assertEquals(0xFF, px[i] >>> 24, "opaque");
+            if (i % n > 0) for (int shift = 0; shift < 24; shift += 8)
+                assertTrue(Math.abs((px[i] >> shift & 0xFF) - (px[i - 1] >> shift & 0xFF)) <= 3, "no edge at " + i % n + ", " + i / n);
+        }
+        assertTrue((px[n / 6 * n + 2] & 0xFF) > (px[n / 6 * n + n - 3] & 0xFF) + 20, "the accent colour glows at the upper left");
+    }
+
     @Test void texturesTileAndMipmapsAverage() {
         for (String p : new String[]{"plain", "carbon", "leather", "grid", "stripes", "sparkle", "white"}) {
             int[] px = PhoneTextures.casePixels(p);

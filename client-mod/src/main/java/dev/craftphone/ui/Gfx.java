@@ -81,11 +81,10 @@ public final class Gfx {
 
     /** @param alpha 0 to 1: how much it covers what is there */
     public static void wallpaper(DrawContext ctx, Rect r, Theme t, float alpha) {
-        vGradient(ctx, r, Theme.alpha(t.wallpaperTop(), Math.round(255 * alpha)), Theme.alpha(t.wallpaperBottom(), Math.round(255 * alpha)));
-        int size = r.w() * 2;
-        var glow = PhoneTextures.glow();
-        part(ctx, glow, r.x() - size / 2, r.y() - size / 3, size, size, 0, 0, DISC, Theme.alpha(t.accent(), Math.round(0x48 * alpha)));
-        part(ctx, glow, r.right() - size / 2, r.bottom() - size / 2, size, size, 0, 0, DISC, Theme.alpha(Theme.mix(t.accent(), 0xFFB04CFF, 0.6f), Math.round(0x40 * alpha)));
+        if (r.w() <= 0 || r.h() <= 0) return;
+        int edge = PhoneTextures.WALLPAPER_EDGE;
+        part(ctx, PhoneTextures.wallpaper(t.wallpaperTop(), t.wallpaperBottom(), t.accent(), r.w(), r.h()), r.x(), r.y(), r.w(), r.h(), edge, edge, DISC - 2 * edge,
+                Theme.alpha(0xFFFFFF, Math.round(255 * alpha)));
     }
 
     /** An app's icon; false when there is no picture (yet). */

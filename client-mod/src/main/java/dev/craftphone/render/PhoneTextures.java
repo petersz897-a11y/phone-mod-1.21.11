@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.textures.TextureFormat;
+import dev.craftphone.ui.Theme;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.AbstractTexture;
 import net.minecraft.client.texture.NativeImage;
@@ -45,8 +46,16 @@ public final class PhoneTextures {
     /** The opposite: what lies outside the disc, to round off the corners of something already drawn. */
     public static Identifier outside() { return texture("outside", () -> discPixels(true)); }
 
-    /** White light that fades out evenly from the middle: the glow on the wallpaper. */
-    public static Identifier glow() { return texture("glow", PhoneTextures::glowPixels); }
+    /** Pixels around the wallpaper that are not drawn: the picture repeats, and its other side would shine through at the edge. */
+    public static final int WALLPAPER_EDGE = 1;
+
+    /**
+     * The whole wallpaper for a screen of this shape. Ready mixed, because Minecraft up to 1.21.1 leaves out pixels that are less than
+     * a tenth there, which gives a glow a hard edge.
+     */
+    public static Identifier wallpaper(int top, int bottom, int accent, int width, int height) {
+        return texture(String.format("wallpaper_%08x_%08x_%08x_%d_%d", top, bottom, accent, width, height), () -> wallpaperPixels(top, bottom, accent, (double) height / width));
+    }
 
     /** An app's icon in its rounded shape; null while its file is still being read, and when it has none. */
     public static Identifier icon(String app) {
@@ -81,14 +90,23 @@ public final class PhoneTextures {
         return px;
     }
 
-    static int[] glowPixels() {
+    /** The two colours from top to bottom, with a glow around the left side at a third of the width from the top and one around the lower right corner. */
+    static int[] wallpaperPixels(int top, int bottom, int accent, double ratio) {
         int[] px = new int[SIZE * SIZE];
-        double c = SIZE / 2.0;
+        int second = Theme.mix(accent, 0xFFB04CFF, 0.6f);
         for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) {
-            double left = Math.max(0, 1 - Math.hypot(x + 0.5 - c, y + 0.5 - c) / c);
-            px[y * SIZE + x] = (int) Math.round(255 * left * left * (3 - 2 * left)) << 24 | 0xFFFFFF;
+            double u = (x + 0.5 - WALLPAPER_EDGE) / (SIZE - 2 * WALLPAPER_EDGE), v = (y + 0.5 - WALLPAPER_EDGE) / (SIZE - 2 * WALLPAPER_EDGE);
+            int color = Theme.mix(top, bottom, (float) Math.max(0, Math.min(1, v)));
+            color = Theme.mix(color, accent, 0.28f * glow(Math.hypot(u, v * ratio - 1 / 3.0)));
+            px[y * SIZE + x] = Theme.mix(color, second, 0.25f * glow(Math.hypot(1 - u, (1 - v) * ratio))) | 0xFF000000;
         }
         return px;
+    }
+
+    /** Light that fades out evenly from the middle (1) to a distance of 1 (0). */
+    private static float glow(double distance) {
+        double left = Math.max(0, 1 - distance);
+        return (float) (left * left * (3 - 2 * left));
     }
 
     /** The icon's square picture, cut to a shape whose sides run into its corners without a visible seam (a superellipse). */
