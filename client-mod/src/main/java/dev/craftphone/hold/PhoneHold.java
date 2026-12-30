@@ -18,12 +18,13 @@ public final class PhoneHold {
     public enum Event { NONE, SHOW_SCREEN }
 
     /** When a motion counts as done, and when the next one may already join in. */
-    private static final double DONE = 0.03, GONE = 0.004, SHOW = 0.9, OVERLAP = 0.5, OVERLAP_BACK = 0.75;
+    private static final double DONE = 0.03, GONE = 0.004, SHOW = 0.85, OVERLAP = 0.5, OVERLAP_BACK = 0.75;
 
-    private final Spring raise = new Spring(0.54), open = new Spring(0.50);
+    private static final double AT_REST = 0.0005;
+    private final Spring raise = new Spring(0.44), open = new Spring(0.42), turn = new Spring(0.38);
     private State state = State.STORED;
     private float speed = 1;
-    private boolean openWhenHeld, storeAfterClose, flat;
+    private boolean openWhenHeld, storeAfterClose, flat, sideways;
 
     public State state() { return state; }
 
@@ -32,6 +33,12 @@ public final class PhoneHold {
 
     /** 0 in the hand, 1 in front of the camera. */
     public float open(float tickDelta) { return open.at(tickDelta); }
+
+    /** 0 upright, 1 on its side for a video that fills the screen. */
+    public float turn(float tickDelta) { return turn.at(tickDelta); }
+
+    /** Whether the open phone is to lie on its side. */
+    public void setSideways(boolean s) { sideways = s; }
 
     /** Whether the phone is visible in the player's hand at all. */
     public boolean visible() { return state != State.STORED; }
@@ -83,6 +90,7 @@ public final class PhoneHold {
         state = State.STORED;
         raise.snap(0);
         open.snap(0);
+        turn.snap(0);
         openWhenHeld = storeAfterClose = false;
     }
 
@@ -90,6 +98,9 @@ public final class PhoneHold {
         boolean up = state != State.STORED && state != State.PUTTING_AWAY && !(state == State.OPEN && flat);
         raise.tick(up ? 1 : 0, speed);
         open.tick(state == State.OPENING || state == State.OPEN ? 1 : 0, speed);
+        int side = state == State.OPEN && sideways ? 1 : 0;
+        turn.tick(side, speed);
+        if (turn.settled(AT_REST)) turn.snap(side); // a spring alone comes ever closer without arriving
         switch (state) {
             case TAKING_OUT -> {
                 if (openWhenHeld && raise.now() > OVERLAP) { openWhenHeld = false; state = State.OPENING; }

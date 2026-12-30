@@ -18,6 +18,7 @@ import java.util.function.BiConsumer;
 /** The phone stays where it is while the player turns and walks, and the player can walk and look around while using it. */
 final class SteadyPhoneCheck {
     private static final float STILL_PX = 1; // window pixels
+    private static float lastYaw, biggestTurn;
     private static final float[] SEEN = new float[4]; // smallest and largest x and y of the phone's top left corner
     private static boolean recording, registered;
 
@@ -57,6 +58,9 @@ final class SteadyPhoneCheck {
         ctx.runOnClient(c -> {
             if (!registered) HudElementRegistry.addLast(Identifier.of("craftphone-gametest", "steady"), (d, t) -> {
                 float[] b = PhoneLayer.bounds();
+                float yaw = c.player.getYaw();
+                if (recording) biggestTurn = Math.max(biggestTurn, Math.abs(yaw - lastYaw));
+                lastYaw = yaw;
                 if (!recording || b == null) return;
                 float s = c.getWindow().getScaleFactor();
                 SEEN[0] = Math.min(SEEN[0], b[0] * s); SEEN[1] = Math.max(SEEN[1], b[0] * s);
@@ -166,6 +170,7 @@ final class SteadyPhoneCheck {
         float yaw = ctx.computeOnClient(c -> c.player.getYaw());
         ctx.getInput().setCursorPos(60, 200);
         ctx.waitTick();
+        ctx.runOnClient(c -> biggestTurn = 0);
         still("open, looking around", wander(() -> {
             ctx.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
             for (int i = 0; i < 10; i++) { ctx.getInput().moveCursor(10, 0); ctx.waitTick(); }
@@ -174,5 +179,6 @@ final class SteadyPhoneCheck {
         }));
         float turned = ctx.computeOnClient(c -> c.player.getYaw()) - yaw;
         check.accept(turned > 5, String.format("dragging beside the phone turns the camera (%.1f degrees)", turned));
+        if (!CraftPhoneClientGameTest.NO_GPU) check.accept(biggestTurn < turned / 15, String.format("in one glide, not in ten jerks (biggest step %.2f degrees)", biggestTurn));
     }
 }

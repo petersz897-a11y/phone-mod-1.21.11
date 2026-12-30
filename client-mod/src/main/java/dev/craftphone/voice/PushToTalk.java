@@ -103,7 +103,6 @@ public final class PushToTalk {
     static boolean suppressed(Screen screen, boolean allowInOtherScreens) {
         if (screen == null) return false;
         if (screen instanceof PhoneScreen) return PhoneDisplay.live().typing();
-        if (screen instanceof dev.craftphone.browser.BrowserFullScreen f) return f.typing(); // typing into a full-screen web page
         if (screen instanceof ChatScreen || screen instanceof AbstractSignEditScreen || screen instanceof BookEditScreen
                 || screen instanceof BookSigningScreen || screen instanceof KeybindsScreen) return true;
         if (screen.getFocused() instanceof TextFieldWidget || screen.getFocused() instanceof EditBoxWidget) return true;

@@ -37,6 +37,17 @@ public final class WebPolicy {
         return new int[]{Math.max(1, up(w * fit)), Math.max(1, up(h * fit))};
     }
 
+    /** The least time between two pictures of a page: sixty a second, or thirty when the game itself is slower than fifty. */
+    static long pictureGapNanos(double frameMs) { return frameMs > 20 ? 30_000_000 : 13_000_000; }
+
+    private static final int PART_PIXELS = 700_000; // about half a millisecond
+
+    /** Over how many frames the copying of a picture is spread: small parts, but done before the next picture is due. */
+    static int pictureParts(int pixels, double frameMs) {
+        int inTime = (int) (10 / Math.max(0.1, frameMs));
+        return Math.max(1, Math.min(inTime, (pixels + PART_PIXELS - 1) / PART_PIXELS));
+    }
+
     private static int up(double v) { return (int) Math.ceil(v - 1e-6); }
 
     /** The part of a page picture that fills the rectangle, so that picture and window pixels match one to one. */

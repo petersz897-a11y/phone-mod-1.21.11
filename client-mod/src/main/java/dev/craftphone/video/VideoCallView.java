@@ -112,7 +112,7 @@ public final class VideoCallView {
     private static void ctxFill(Ui ui, Rect r, int c) { ui.ctx.fill(r.x(), r.y(), r.right(), r.bottom(), c); }
 
     private static void drawSelf(Ui ui, Rect r, VideoCall v, Settings s, Set<VideoFeed> shown, boolean muted) {
-        dev.craftphone.record.RecordingRegions.mark(dev.craftphone.record.RecordingRegions.Kind.SELF_VIEW, r.transformed(ui.ctx.getMatrices())); // where it is drawn, also mid-animation
+        dev.craftphone.record.RecordingRegions.mark(dev.craftphone.record.RecordingRegions.Kind.SELF_VIEW, dev.craftphone.ui.Gfx.placed(ui.ctx, r)); // where it is drawn, also mid-animation
         ctxFill(ui, r, 0xFF15191F);
         if (v == null || !v.cameraOn()) {
             placeholder(ui, r, "You", v == null ? "Starting video..." : "Camera off");

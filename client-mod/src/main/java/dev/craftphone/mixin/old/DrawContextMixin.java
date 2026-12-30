@@ -14,11 +14,11 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class DrawContextMixin {
     @WrapOperation(method = "setScissor", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/Window;getFramebufferHeight()I"))
     private int craftphone$height(Window window, Operation<Integer> original) {
-        return LiveScreen.isRendering() ? (int) (LiveScreen.H * LiveScreen.pixelsPerUnit()) : original.call(window);
+        return LiveScreen.isRendering() ? LiveScreen.H * LiveScreen.drawnScale() : original.call(window);
     }
 
     @WrapOperation(method = "setScissor", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/Window;getScaleFactor()D"))
     private double craftphone$scale(Window window, Operation<Double> original) {
-        return LiveScreen.isRendering() ? LiveScreen.pixelsPerUnit() : original.call(window);
+        return LiveScreen.isRendering() ? 1 : original.call(window);
     }
 }

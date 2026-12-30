@@ -13,6 +13,7 @@ import dev.craftphone.os.Settings;
 import dev.craftphone.render.LiveScreen;
 import dev.craftphone.render.ScreenPainter;
 import dev.craftphone.ui.CallScreen;
+import dev.craftphone.ui.PhoneDisplay;
 import dev.craftphone.ui.PhoneScreen;
 import dev.craftphone.ui.Theme;
 import dev.craftphone.ui.Ui;
@@ -189,6 +190,7 @@ public final class HeldPhoneController {
         }
 
         hold.setFlat(!LiveScreen.raised());
+        hold.setSideways(PhoneDisplay.live().sideways());
         if (hold.tick() == PhoneHold.Event.SHOW_SCREEN) {
             if (client.currentScreen == null) client.setScreen(new PhoneScreen());
             else hold.screenClosed(); // something else took the screen meanwhile: don't stack screens

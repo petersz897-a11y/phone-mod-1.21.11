@@ -34,6 +34,15 @@ class WebPolicyTest {
         assertArrayEquals(new int[]{3840, 2160}, WebPolicy.shownPart((int) Math.ceil(v[0] * d), (int) Math.ceil(v[1] * d), 1280, 720, true, 3));
     }
 
+    @Test void picturesAreCopiedInSmallPartsButInTime() {
+        int big = 1954 * 924;
+        assertEquals(3, WebPolicy.pictureParts(big, 1), "a fast game: a few frames");
+        assertEquals(1, WebPolicy.pictureParts(big, 8), "at 120 a second there is only time for one");
+        assertEquals(1, WebPolicy.pictureParts(400 * 800, 1), "a small picture at once");
+        assertTrue(WebPolicy.pictureGapNanos(5) < 1e9 / 60, "sixty pictures a second");
+        assertTrue(WebPolicy.pictureGapNanos(25) > 1e9 / 35, "half as many when the game is slow itself");
+    }
+
     @Test void onlyEncryptedSitesCanGetTheMicrophone() {
         assertEquals("https://discord.com", WebPolicy.origin("https://discord.com/channels/@me"));
         assertEquals("https://a.example:8443", WebPolicy.origin("https://a.example:8443/x"));

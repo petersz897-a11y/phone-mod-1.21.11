@@ -22,6 +22,9 @@ public abstract class PhoneApp {
 
     public abstract void render(Ui ui, Rect area);
 
+    /** Whether the app wants the whole screen with the phone on its side, as for a video; {@link #render} then gets a wide area. */
+    public boolean sideways() { return false; }
+
     /** Handles the Back action inside the app. Return false to let the OS go home. */
     public boolean back() { return false; }
 

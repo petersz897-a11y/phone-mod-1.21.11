@@ -51,12 +51,20 @@ public final class LiveScreenPolicy {
         };
     }
 
-    private static final int MAX_SCALE = 8, WINDOW_PIXELS_PER_STEP = 310; // the raised screen is 82% of the window high, plus a fifth to spare
+    private static final int MAX_SCALE = 10, WINDOW_PIXELS_PER_STEP = 310; // the raised screen is 82% of the window high, plus a fifth to spare
 
-    /** Texture pixels per GUI unit for a quality preset (0 low, 1 medium, 2 high). High is as sharp as the window can show. */
+    /** Texture pixels per GUI unit that a window of this height can show. */
+    public static int visibleScale(int windowHeight) { return Math.max(4, Math.min(MAX_SCALE, steps(windowHeight))); }
+
+    /**
+     * Texture pixels per GUI unit for a quality preset (0 low, 1 medium, 2 high). High is up to twice as fine as the window can
+     * show: straight edges fall on whole texture pixels, and would visibly hop from one to the next at the end of a movement.
+     */
     public static int scale(int quality, int windowHeight) {
-        return quality >= 2 ? Math.max(4, Math.min(MAX_SCALE, (windowHeight + WINDOW_PIXELS_PER_STEP - 1) / WINDOW_PIXELS_PER_STEP)) : Math.max(2, quality + 2);
+        return quality >= 2 ? Math.max(4, Math.min(MAX_SCALE, steps(2 * windowHeight))) : Math.max(2, quality + 2);
     }
+
+    private static int steps(int pixels) { return (pixels + WINDOW_PIXELS_PER_STEP - 1) / WINDOW_PIXELS_PER_STEP; }
 
     /**
      * Raised phone: {height, centre} as fractions of the view, measured from the bottom. As tall as fits between the
@@ -65,6 +73,18 @@ public final class LiveScreenPolicy {
     public static float[] raisedFrame(float hudPx, float viewPx) {
         float bottom = Math.min(0.3f, hudPx / viewPx + 0.01f), height = Math.min(0.86f, 0.985f - bottom);
         return new float[]{height, Math.max(0.5f, bottom + height / 2)};
+    }
+
+    static final float SIDEWAYS_WIDTH = 0.76f;
+
+    /**
+     * The raised phone on its side, for a video: {length, centre} as fractions of the view's height, like {@link #raisedFrame}.
+     * Three quarters of the view wide, so the world stays visible around it, and never over the hotbar.
+     * @param slim width of the phone for a length of 1
+     */
+    public static float[] sidewaysFrame(float hudPx, float viewW, float viewH, float slim) {
+        float bottom = Math.min(0.3f, hudPx / viewH + 0.01f), length = Math.min(SIDEWAYS_WIDTH * viewW / viewH, (0.985f - bottom) / slim);
+        return new float[]{length, Math.max(0.5f, bottom + length * slim / 2)};
     }
 
     /**

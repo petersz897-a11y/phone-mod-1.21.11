@@ -121,6 +121,28 @@ class PhysicalPhoneTest {
         assertEquals(STORED, h.state());
     }
 
+    @Test void turnsOnItsSideForAVideoAndBack() {
+        PhoneHold h = new PhoneHold();
+        h.open();
+        until(h, OPEN);
+        assertEquals(0, h.turn(1));
+        h.setSideways(true);
+        float last = 0;
+        int ticks = 0;
+        for (; ticks < SETTLE && h.turn(1) < 0.99f; ticks++) {
+            h.tick();
+            assertTrue(h.turn(1) >= last - 1e-4f && h.turn(1) - last < 0.4f, "one smooth movement");
+            last = h.turn(1);
+        }
+        assertTrue(ticks > 4 && ticks < 25, "quick, but to be seen (" + ticks + " ticks)");
+        run(h, SETTLE);
+        assertEquals(1, h.turn(1), "and then at rest");
+        h.screenClosed();
+        until(h, STORED);
+        run(h, SETTLE);
+        assertEquals(0, h.turn(1), "upright the next time, also when it was put away on its side");
+    }
+
     @Test void flatPhoneTakesOverFromTheHeldOne() {
         PhoneHold h = new PhoneHold();
         h.setFlat(true);

@@ -68,7 +68,7 @@ PageView: DrawContext.drawTexture         <--stdout JSON lines--  events (url/ti
   (world becomes null), because the disconnect event was seen stopping the helper while a test world was being joined.
 - **Rendering.** `PageView` draws the page with `DrawContext.drawTexture` through the normal phone UI, so it also
   appears on the held 3D phone (`LiveScreen` is marked dirty when a new frame arrives). The page is laid out
-  360 CSS px wide with the app area's aspect (mobile layout); full screen uses one page pixel per window pixel.
+  360 CSS px wide with the app area's aspect (mobile layout); full screen turns the phone and uses one page pixel per window pixel of its screen.
 - **Input.** Clicks, drags (with pointer capture), hover moves and the wheel are mapped from phone coordinates to
   page pixels (`WebPolicy.toPage`, unit-tested). Clicking the page gives it the phone's keyboard focus as a
   `Ui.Focusable`, so `PhoneDisplay.typing()` is true and push-to-talk stays quiet (also in full screen). Keys are sent

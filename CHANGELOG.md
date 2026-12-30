@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.0 - 2026-12-30
+**New**
+- Full screen videos (YouTube and other sites): the phone turns onto its side in your hand and the video fills its screen. The world, the hotbar and the hearts stay visible. Esc turns it back.
+- Light runs over the glass while the phone moves.
+
+**Changed**
+- A full screen video costs about half as much time per picture as before. The browser draws only what the phone shows instead of the whole window, and its pictures reach the graphics card in small parts.
+- Looking around by dragging beside the phone glides instead of jerking.
+- The phone's screen is drawn finer in windows higher than 1440 pixels.
+- Smoother edges: the phone in the hand is drawn with sixteen samples per pixel instead of four (four on slow computers and in very large windows).
+- Opening and closing an app is softer. The window moves by pixels instead of small jumps, its icon turns into the page, and no second icon stays behind.
+- Taking the phone out, raising it, lists and home pages move a little more softly.
+
+**Fixed**
+- The game froze for almost a tenth of a second when the phone was first taken out.
+- The display's corners reached over the metal frame on the "Slim" phone, and a thin line showed at the corners.
+- A dragged icon moved in small jumps, and names popped up over icons instead of fading in.
+- When the game or a world was closed just while the browser started, that browser went on running unseen, and the phone's browser did not start again until it was ended.
+
 ## 1.1.0 - 2026-12-30
 **New**
 - YouTube Shorts and TikTok: the mouse wheel shows the next or the previous video.

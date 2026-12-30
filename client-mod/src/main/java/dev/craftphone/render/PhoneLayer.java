@@ -38,9 +38,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Smooth edges for the first-person phone. Minecraft has no anti-aliasing, so the phone is drawn at twice the window's
+ * Smooth edges for the first-person phone. Minecraft has no anti-aliasing, so the phone is drawn at four times the window's
  * resolution into its own transparent texture (just the part of the window it covers) and then laid over the game,
- * four samples per pixel, before the rest of the HUD. The world around and behind it is untouched. Off, or if it ever
+ * sixteen samples per pixel, before the rest of the HUD. Twice the resolution and four samples when that would be too much. The world around and behind it is untouched. Off, or if it ever
  * fails, the phone is drawn straight into the hand pass as before.
  *
  * <p>Also knows where the phone is in the window, so chat makes room for it.
@@ -50,14 +50,19 @@ public final class PhoneLayer {
 
     private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     private static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/phone_layer");
-    private static final int SAMPLES = 2, STEP = 64;   // samples per pixel and axis; region sizes are rounded up to this
+    private static final int STEP = 64;                // region sizes are rounded up to this
+    private static final int PICTURE = 2;              // samples per pixel and axis when it is laid over the game
+    private static final long FINE_PIXELS = 48_000_000; // four hundred megabytes; the raised phone in a 4K window needs 40
+    private static final float DIAGONAL = 1.13f;       // a phone half as wide as long is this much wider than its length at some moment of the turn
+    private static final double FINE_FRAME_MS = 20, TOO_SLOW_MS = 30; // slower games keep to four samples, or go back to them until the phone is put away
     private static final int RELEASE_AFTER_TICKS = 40;
     private static final float RAISED_MAX = 0.92f;     // the raised phone (86% at most) with its buttons, seen from close by
     private static final float HAND_FOV = 70f;         // GameRenderer draws the hand with a fixed 70 degree projection
 
     private static final Class<?> IRIS = iris();
 
-    private static SimpleFramebuffer target;
+    private static SimpleFramebuffer target, picture;  // what is drawn, and what is laid over the game: the same, or half its size
+    private static int samples;                        // of the target, per pixel and axis
     //? if <26.2
     private static VertexConsumerProvider.Immediate immediate;
     private static BufferAllocator allocator;
@@ -93,7 +98,7 @@ public final class PhoneLayer {
     }
 
     /** Draws the own phone in first person: smooth when possible, else into the hand pass's queue. */
-    static void draw(MatrixStack m, OrderedRenderCommandQueue fallback, int light, float raise, float open, boolean leftHand, float tickDelta) {
+    static void draw(MatrixStack m, OrderedRenderCommandQueue fallback, int light, float raise, float open, float turn, boolean leftHand, float tickDelta) {
         boolean inView = locate(m.peek().getPositionMatrix());
         PhoneLayer.raise = raise;
         PhoneLayer.open = open;
@@ -109,8 +114,8 @@ public final class PhoneLayer {
         //? end
         ProjectionType oldType = RenderSystem.getProjectionType();
         try {
-            ensure((int) Math.ceil(right - left) + 2, (int) Math.ceil(bottom - top) + 2);
-            int rw = target.textureWidth / SAMPLES, rh = target.textureHeight / SAMPLES;
+            ensure((int) Math.ceil(right - left) + 2, (int) Math.ceil(bottom - top) + 2, turn <= 0 ? 0 : turn < 1 ? 1 : 2);
+            int rw = target.textureWidth / samples, rh = target.textureHeight / samples;
             regionX = Math.round((left + right - rw) / 2);
             regionY = Math.round((top + bottom - rh) / 2);
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.getColorAttachment(), 0, target.getDepthAttachment(), 1);
@@ -137,6 +142,7 @@ public final class PhoneLayer {
             //? else
             //- immediate.draw();
             //? end
+            if (picture != target) Halve.copy(target, picture);
             pending = true;
         } catch (RuntimeException e) {
             LOG.error("[PhoneOS] Smooth phone edges failed; drawing the phone without them until it is put away", e);
@@ -191,7 +197,9 @@ public final class PhoneLayer {
         return true;
     }
 
-    private static void ensure(int w, int h) {
+    private static int lying; // 0 upright, 1 turning, 2 on its side: each has its own size
+
+    private static void ensure(int w, int h, int lies) {
         MinecraftClient c = MinecraftClient.getInstance();
         if (queue == null) {
             //? if <26.2
@@ -215,28 +223,53 @@ public final class PhoneLayer {
         // Big enough for the raised phone from the start: growing while it comes up would cost a hitch every few frames.
         Window win = c.getWindow();
         PhoneCosmetics.Model model = PhoneCosmetics.model(PhoneOS.get().settings().phoneModel);
-        h = Math.max(h, Math.min(win.getFramebufferHeight(), (int) (win.getFramebufferHeight() * RAISED_MAX)));
-        w = Math.max(w, Math.min(win.getFramebufferWidth(), (int) (h * (model.width() / model.height() + 0.1f))));
-        int nw = Math.max(tw, (w + STEP - 1) / STEP * STEP * SAMPLES), nh = Math.max(th, (h + STEP - 1) / STEP * STEP * SAMPLES);
-        if (nw == tw && nh == th) return;
-        if (target != null) { c.getTextureManager().destroyTexture(TEXTURE); target.delete(); }
-        target = new SimpleFramebuffer("PhoneOS phone layer", nw, nh, true);
-        c.getTextureManager().registerTexture(TEXTURE, new LiveScreen.LiveTexture(target));
+        if (lies == 0) {
+            h = Math.max(h, Math.min(win.getFramebufferHeight(), (int) (win.getFramebufferHeight() * RAISED_MAX)));
+            w = Math.max(w, Math.min(win.getFramebufferWidth(), (int) (h * (model.width() / model.height() + 0.1f))));
+        } else if (lies == 1) { // the whole way round at once, for the same reason
+            w = Math.max(w, Math.min(win.getFramebufferWidth(), (int) (win.getFramebufferWidth() * LiveScreenPolicy.SIDEWAYS_WIDTH * DIAGONAL)));
+            h = win.getFramebufferHeight();
+        }
+        int rw = (w + STEP - 1) / STEP * STEP, rh = (h + STEP - 1) / STEP * STEP;
+        // On its side the phone is twice as large, its edges are straight, and a video plays: four samples, for the game's speed.
+        boolean refit = lies != lying;
+        lying = lies;
+        if (target != null && !refit) { rw = Math.max(rw, tw / samples); rh = Math.max(rh, th / samples); }
+        boolean tooSlow = samples > PICTURE && LiveScreen.frameMsEma() > TOO_SLOW_MS;
+        if (rw * samples == tw && rh * samples == th && target != null && !tooSlow) return;
+        int k = lies == 0 && (target == null || refit || samples > PICTURE) && LiveScreen.frameMsEma() < FINE_FRAME_MS && 16L * rw * rh <= FINE_PIXELS ? 2 * PICTURE : PICTURE;
+        if (target != null && rw * k == tw && rh * k == th && k == samples) return;
+        free();
+        samples = k;
+        target = new SimpleFramebuffer("PhoneOS phone layer", rw * k, rh * k, true);
+        picture = k == PICTURE ? target : new SimpleFramebuffer("PhoneOS phone layer", rw * PICTURE, rh * PICTURE, false);
+        c.getTextureManager().registerTexture(TEXTURE, new LiveScreen.LiveTexture(picture));
+    }
+
+    /** Of the phone drawn last; 0 without the layer. */
+    public static int samplesPerPixel() { return target == null ? 0 : samples * samples; }
+
+    private static void free() {
+        if (target == null) return;
+        MinecraftClient.getInstance().getTextureManager().destroyTexture(TEXTURE);
+        if (picture != target) picture.delete();
+        target.delete();
+        target = picture = null;
     }
 
     private static void composite(DrawContext ctx) {
         if (!pending) return;
         pending = false;
-        int tw = target.textureWidth, th = target.textureHeight;
+        int tw = picture.textureWidth, th = picture.textureHeight;
         float px = 1f / MinecraftClient.getInstance().getWindow().getScaleFactor();
         var m = ctx.getMatrices();
         m.pushMatrix();
         m.scale(px, px); // window pixels, so every pixel averages exactly its own four samples
         //? if >=1.21.6
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, TEXTURE, regionX, regionY, 0, th, tw / SAMPLES, th / SAMPLES, tw, -th, tw, th, -1);
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, TEXTURE, regionX, regionY, 0, th, tw / PICTURE, th / PICTURE, tw, -th, tw, th, -1);
         //? else
         //- ctx.draw(); // what was drawn before goes underneath
-        //- dev.craftphone.compat.Premultiplied.draw(m.peek().getPositionMatrix(), target.getColorAttachment(), regionX, regionY, tw / SAMPLES, th / SAMPLES);
+        //- dev.craftphone.compat.Premultiplied.draw(m.peek().getPositionMatrix(), picture.getColorAttachment(), regionX, regionY, tw / PICTURE, th / PICTURE);
         //? end
         m.popMatrix();
     }
@@ -251,7 +284,7 @@ public final class PhoneLayer {
 
     static void release() {
         pending = false;
-        if (target != null) { MinecraftClient.getInstance().getTextureManager().destroyTexture(TEXTURE); target.delete(); target = null; }
+        free();
         if (queue == null) return;
         //? if >=1.21.9 <26.2
         dispatcher.close();

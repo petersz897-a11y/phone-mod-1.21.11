@@ -217,7 +217,8 @@ final class RecordingCheck {
         play(3000);
         Path phone = stop(r);
         info = streams(phone);
-        check.accept(info.contains("width=576") && info.contains("height=1216"), "phone-window recording is exactly the 576x1216 phone screen");
+        int k = ctx.computeOnClient(c -> LiveScreen.target().textureWidth) / LiveScreen.W;
+        check.accept(k >= 4 && info.contains("width=" + LiveScreen.W * k) && info.contains("height=" + LiveScreen.H * k), "phone-window recording is exactly the phone screen, " + k + " pixels per unit");
 
         ctx.runOnClient(c -> RecordingRegions.setCallRect(new Rect(0, 14, LiveScreen.W, LiveScreen.H - 30), RecordingRegions.Surface.LIVE_SCREEN));
         settings(s -> { s.mode = "CALL"; s.preset = "NATIVE"; s.encoder = "h264_nvenc"; });
@@ -226,7 +227,7 @@ final class RecordingCheck {
         Path call = stop(r);
         ctx.runOnClient(c -> RecordingRegions.setCallRect(null, RecordingRegions.Surface.WINDOW));
         info = streams(call);
-        check.accept(info.contains("width=576") && info.contains("height=1096"), "call-region recording is the requested 144x274 area at 4x (576x1096)");
+        check.accept(info.contains("width=" + LiveScreen.W * k) && info.contains("height=" + (LiveScreen.H - 30) * k), "call-region recording is the requested 144x274 area at " + k + "x");
         ctx.getInput().pressKey(HeldPhoneController.get().holdKey());
         ctx.waitTicks(20);
 

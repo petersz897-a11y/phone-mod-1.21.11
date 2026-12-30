@@ -26,10 +26,11 @@ final class PhoneMotionCheck {
 
     private static final List<Sample> SAMPLES = new ArrayList<>();
     /** A single hitch can come from the PC; in most rounds means it is ours. */
-    private static final double TYPICAL_GAP_MS = 20;
+    private static final double TYPICAL_GAP_MS = 20, FIRST_GAP_MS = 30;
     private static boolean recording, registered;
 
     private final List<Double> gaps = new ArrayList<>();
+    private double firstMs = -1; // the longest gap of the first round, also before the phone comes into view
 
     private final ClientGameTestContext ctx;
     private final BiConsumer<Boolean, String> check;
@@ -65,11 +66,13 @@ final class PhoneMotionCheck {
         boolean vsync = ctx.computeOnClient(c -> c.options.getEnableVsync().getValue());
         ctx.runOnClient(c -> { c.options.getMaxFps().setValue(240); c.options.getEnableVsync().setValue(false); });
         if (state() == PhoneHold.State.HELD) ctx.runOnClient(c -> HeldPhoneController.get().toggleHeld()); // left in the hand by an earlier check
-        ctx.waitTicks(60); // chunks, and the phone's textures released: the next opening starts cold
+        ctx.waitTicks(140); // chunks, and the phone's textures released: the next opening starts cold
         for (int round = 0; round < 3; round++) {
             measure("open from the pocket " + round, () -> ctx.getInput().pressKey(dev.craftphone.CraftPhoneClient.toggleKey()), PhoneHold.State.OPEN);
             measure("close into the pocket " + round, () -> ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE), PhoneHold.State.STORED);
         }
+        // Only says something when nothing has used the phone before, as with -PgametestOnly=motion.
+        if (!CraftPhoneClientGameTest.NO_GPU) check.accept(firstMs < FIRST_GAP_MS, String.format("the first time doesn't freeze the game (longest gap %.1f ms)", firstMs));
         double typical = gaps.stream().sorted().skip(gaps.size() / 2).findFirst().orElse(Double.MAX_VALUE);
         if (!CraftPhoneClientGameTest.NO_GPU) check.accept(typical < TYPICAL_GAP_MS, String.format("opening and closing without hitches (typical longest gap %.1f ms)", typical));
         ctx.runOnClient(c -> { c.options.getMaxFps().setValue(cap); c.options.getEnableVsync().setValue(vsync); });
@@ -90,6 +93,7 @@ final class PhoneMotionCheck {
         List<Sample> all = ctx.computeOnClient(c -> { recording = false; return List.copyOf(SAMPLES); });
         gc = gcMillis() - gc;
         check.accept(state() == end, what + ": reached " + end);
+        if (firstMs < 0) for (int i = 1; i < all.size(); i++) firstMs = Math.max(firstMs, (all.get(i).nanos() - all.get(i - 1).nanos()) / 1e6);
         List<Sample> seen = all.stream().filter(s -> !Float.isNaN(s.top()) && s.top() < 1).toList();
         if (seen.size() < 3) { check.accept(false, what + ": only " + seen.size() + " pictures with the phone in view"); return; }
         float way = 0, biggest = 0;

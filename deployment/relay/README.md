@@ -11,7 +11,7 @@ answers. Nothing is sent through the other Minecraft server, so its owner instal
 | You need | Where |
 |---|---|
 | `craftphone-backend.jar` (the relay), Java 21, Caddy | your PC or a small rented server (VPS) |
-| `PhoneOSServer-1.1.0.jar` (the plugin) | SoKunSMP, Paper 1.21.11 |
+| `PhoneOSServer-1.2.0.jar` (the plugin) | SoKunSMP, Paper 1.21.11 |
 | `PhoneOS-0.7.1-1.21.11.jar` and Fabric API | every person who wants to be reachable outside SoKunSMP |
 | a domain name, or a free dynamic DNS name | points to the relay |
 
@@ -49,7 +49,7 @@ differ, a port forward can't work). In those cases use a small VPS: the steps ar
 4. From a phone on mobile data, open `https://YOUR-DOMAIN/actuator/health`. It must say `UP`.
 
 ## 3. Connect SoKunSMP
-1. Put `PhoneOSServer-1.1.0.jar` into `plugins` and start the server once.
+1. Put `PhoneOSServer-1.2.0.jar` into `plugins` and start the server once.
 2. Edit `plugins/PhoneOS/config.yml`: `url: https://YOUR-DOMAIN`, `name: SoKunSMP`, and the same secret as in step 1.
 3. Restart. The log must say `Connected to the relay as SoKunSMP`. The plugin only connects outwards: SoKunSMP needs no new port.
 

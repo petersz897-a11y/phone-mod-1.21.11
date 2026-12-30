@@ -60,18 +60,27 @@ public final class HeldPhoneRenderer {
         }
         m.push();
         float[] frame = LiveScreenPolicy.raisedFrame(HUD_UNITS * win.getScaleFactor(), viewPx);
-        float openY = raised ? (frame[1] - 0.5f) * VIEW * RAISED_Z : -0.12f;
+        PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
+        float turn = raised ? h.turn(tickDelta) : 0, turning = 4 * turn * (1 - turn);
+        float[] wide = LiveScreenPolicy.sidewaysFrame(HUD_UNITS * win.getScaleFactor(), win.getFramebufferWidth(), viewPx, model.width() / model.height());
+        LiveScreen.moving(turn > 0 && turn < 1 ? turn : open);
+        float openY = raised ? (lerp(turn, frame[1], wide[1]) - 0.5f) * VIEW * RAISED_Z : -0.12f;
         float x = lerp(open, f * restX + s.heldX, 0), y = lerp(open, HELD_Y + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -HELD_Z + s.heldZ, -RAISED_Z);
         float rest = 1 - open, pocket = 1 - raise, midway = 4 * open * rest; // the wrist turns on the way, as a hand's does
         m.translate(x + f * 0.10f * pocket, y, z);
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * (-9 * rest - 16 * pocket)));
         m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((-5 + s.heldTilt) * rest - 38 * pocket - 7 * midway));
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(f * (-2.5f * rest - 14 * pocket)));
+        if (turn != 0) { // onto its left side; both hands tip it a little on the way
+            m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-9 * turning));
+            m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-6 * turning));
+            m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(90 * turn));
+        }
         float handScale = HELD_HEIGHT / 0.40f * Math.max(0.5f, Math.min(1.5f, s.heldScale));
-        float scale = raised ? lerp(open, handScale, frame[0] * VIEW * RAISED_Z / PhoneCosmetics.model(s.phoneModel).height()) : handScale * (1 + 0.25f * open);
+        float scale = raised ? lerp(open, handScale, lerp(turn, frame[0], wide[0]) * VIEW * RAISED_Z / model.height()) : handScale * (1 + 0.25f * open);
         m.scale(scale, scale, scale);
         if (inspectYaw != 0) m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(inspectYaw));
-        PhoneLayer.draw(m, q, light, raise, open, arm == Arm.LEFT, tickDelta);
+        PhoneLayer.draw(m, q, light, raise, open, turn, arm == Arm.LEFT, tickDelta);
         m.pop();
     }
 
@@ -83,7 +92,8 @@ public final class HeldPhoneRenderer {
     /** In the hand, 0.6 in front of the eye (view height 0.84): the classic phone fills 62% of the view's height, near the bottom. */
     private static final float HELD_Z = 0.6f, HELD_HEIGHT = 0.52f, HELD_Y = -0.135f;
     /** Raised in front of the camera; HUD_UNITS: hotbar, experience and hearts in GUI units. */
-    private static final float RAISED_Z = 0.45f, HUD_UNITS = 50;
+    private static final float RAISED_Z = 0.45f;
+    static final float HUD_UNITS = 50;
 
     /**
      * The local player's phone. Its screen shows the live texture (the real interface) when available: everything in
@@ -108,10 +118,14 @@ public final class HeldPhoneRenderer {
             int c = 0xFF000000 | g << 16 | g << 8 | g;
             // Text layer: unlit (the screen glows), writes depth and is not in the translucent pass, so it never hides behind the bezel.
             q.submitCustom(m, RenderLayers.text(LiveScreen.TEXTURE), (e, vc) -> {
-                vc.vertex(e, -hw, -hh, z).color(c).texture(0, 0).light(FULL_BRIGHT);
-                vc.vertex(e, hw, -hh, z).color(c).texture(1, 0).light(FULL_BRIGHT);
-                vc.vertex(e, hw, hh, z).color(c).texture(1, 1).light(FULL_BRIGHT);
-                vc.vertex(e, -hw, hh, z).color(c).texture(0, 1).light(FULL_BRIGHT);
+                float[][] rows = mesh.displayRows();
+                for (int i = 1; i < rows.length; i++) {
+                    float y0 = rows[i - 1][0], w0 = rows[i - 1][1], y1 = rows[i][0], w1 = rows[i][1];
+                    vc.vertex(e, -w0, y0, z).color(c).texture(0.5f - w0 / hw / 2, 0.5f + y0 / hh / 2).light(FULL_BRIGHT);
+                    vc.vertex(e, w0, y0, z).color(c).texture(0.5f + w0 / hw / 2, 0.5f + y0 / hh / 2).light(FULL_BRIGHT);
+                    vc.vertex(e, w1, y1, z).color(c).texture(0.5f + w1 / hw / 2, 0.5f + y1 / hh / 2).light(FULL_BRIGHT);
+                    vc.vertex(e, -w1, y1, z).color(c).texture(0.5f - w1 / hw / 2, 0.5f + y1 / hh / 2).light(FULL_BRIGHT);
+                }
             });
         }
         if (firstPerson) LiveScreen.recordQuad(m.peek().getPositionMatrix(), -hw, -hh, hw, hh, z);
@@ -124,6 +138,16 @@ public final class HeldPhoneRenderer {
                 t.wallpaperTop(), t.wallpaperBottom(), t.accent(), Ui.contrastOn(t.wallpaperTop()), List.of(), List.of(), "", "", 0,
                 "", "", false, 0, 1, 1, 0, 0, 1);
         draw(m, q, light, PhoneCosmetics.MODELS.get(0), PhoneCosmetics.COLOURS.get(0).argb(), "plain", logo, null);
+    }
+
+    /** Makes the model and its pictures now, instead of when the phone is first seen. */
+    static void prepare() {
+        Settings s = PhoneOS.get().settings();
+        PhoneMesh.of(PhoneCosmetics.model(s.phoneModel));
+        PhoneTextures.get(PhoneCosmetics.phoneCase(s.phoneCase).pattern());
+        PhoneTextures.get("white");
+        PhoneTextures.metal();
+        PhoneTextures.lens();
     }
 
     /** Where the camera is, in phone space. In first person the pose and the model view are all there is between them. */
@@ -143,10 +167,11 @@ public final class HeldPhoneRenderer {
         submit(m, q, mesh, PhoneMesh.Mat.LENS, PhoneTextures.lens(), -1, light, eye);
         float maskLift = 0;
         if (snap != null) maskLift = screen(m, q, mesh, snap, mesh.screenZ) - mesh.screenZ;
-        // Rounded display corners and the punch-hole sit over the screen (lifted over the painter's stacked layers).
+        // The punch-hole, and the corners of a painted screen, sit over the screen (lifted over the painter's stacked layers).
         m.push();
         m.translate(0, 0, maskLift);
         submit(m, q, mesh, PhoneMesh.Mat.MASK, PhoneTextures.get("white"), -1, light, eye);
+        if (snap != null) submit(m, q, mesh, PhoneMesh.Mat.CORNERS, PhoneTextures.get("white"), -1, light, eye);
         m.pop();
     }
 

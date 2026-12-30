@@ -1,5 +1,33 @@
 # Testing
 
+## 1.2.0 (2026-12-30)
+
+PC: RTX 4080 SUPER, Windows 11, normal Fabric.
+
+| Suite | Command (in `client-mod` unless noted) | Result |
+|---|---|---|
+| Mod: unit tests | `.\gradlew.bat test` | 273 run, 0 failed (5 need a switch or a camera and are skipped) |
+| YouTube in full screen on the phone | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=online-video` (`online-video-4k`: a 3840x2160 window) | 11 passed each on 1.19, 1.20.1, 1.21.5, 1.21.11, and in the 4K window |
+| The real YouTube, Shorts, TikTok, Twitch, Discord and Google | the same with `online-sites` | 30 passed, 0 failed |
+| The browser without internet, also stopped while it starts | the same with `online-local` | 42 passed each on 1.21.1, 1.21.6 and 1.21.9; 1.19.4 before the last fix |
+| The phone keeps still while turning and walking | the same with `steady` | 20 passed each on 1.19 and 1.21.5 |
+| The whole test | `.\gradlew.bat prodClientGameTest --rerun` | 1.21.11, 1.20.1 and 1.19: 356 to 357 passed each up to the 4K recording |
+| Two players on 1.21.11 | `.\gradlew.bat runClientGameTest -PgametestOnly=live "-PtestBackend=<url>" -PnoWebcam` | 226 passed, 0 failed |
+| Recording | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=recording` | **4K60 stuttered in most runs**: more than half of the pictures were repeats. One run had 0 repeats of 542. 1.1.0, run in turn with it, stuttered the same way (373 and 376 repeats of about 626). With the two 4K checks for repeats and length not judged, the other 40 passed: 1080p, sound, pause, phone only, call, recovery |
+| All 24 versions | `.\gradlew.bat compileGametestJava "-Pmc=<version>"` | compiled |
+
+Pictures a second with a real 60 FPS YouTube video, without a limit:
+
+| | Full screen before (1.1.0) | Full screen now | Video in the upright phone | Without the phone |
+|---|---|---|---|---|
+| 1.21.11, window 2560x1440 | 717 | 1487 | 1313 | 1770 |
+| 1.21.11, window 3840x2160 | not measured | 578 to 585 | 734 to 750 | 1750 |
+| 1.20.1, window 2560x1440 | not measured | 1876 | 1854 | 2435 |
+
+The longest single picture while the phone turned took 7 ms at 2560x1440 and 27 ms at 3840x2160.
+
+Not tested: full screen together with a shader pack, and Lunar Client itself. The versions not named here were built and not played.
+
 ## 1.1.0 (2026-12-30)
 
 | Suite | Command (in `client-mod` unless noted) | Result |

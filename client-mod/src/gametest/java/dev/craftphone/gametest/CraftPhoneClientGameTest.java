@@ -77,8 +77,8 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
                     sp.getClientWorld().waitForChunksRender();
                     ctx.waitTicks(20);
+                    new PhoneMotionCheck(ctx, this::check, this::log).run(); // first: it also measures the very first take-out
                     new AnimationCheck(ctx, this::check).run();
-                    new PhoneMotionCheck(ctx, this::check, this::log).run();
                 }
                 log("RESULT: ALL CHECKS PASSED (motion checks only)");
                 return;

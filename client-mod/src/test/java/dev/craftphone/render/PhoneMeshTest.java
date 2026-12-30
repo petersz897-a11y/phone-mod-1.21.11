@@ -83,6 +83,20 @@ class PhoneMeshTest {
         }
     }
 
+    @Test void theRoundDisplayStaysOnTheFlatGlass() {
+        for (PhoneCosmetics.Model model : PhoneCosmetics.MODELS) {
+            PhoneMesh mesh = PhoneMesh.of(model);
+            float[][] rows = mesh.displayRows();
+            assertEquals(mesh.displayHalfH, rows[rows.length - 1][0], 1e-6);
+            float ef = model.depth() * 0.24f, glass = model.radius() - ef - Math.min(0.0012f, model.depth() * 0.07f);
+            for (int i = 0; i < rows.length; i++) {
+                assertTrue(i == 0 || rows[i][0] > rows[i - 1][0], "from bottom to top");
+                double dx = rows[i][1] - (model.width() / 2 - model.radius()), dy = Math.abs(rows[i][0]) - (model.height() / 2 - model.radius());
+                assertTrue(dx <= 0 || dy <= 0 || Math.hypot(dx, dy) < glass, model.id() + " row " + i + " reaches over the rim");
+            }
+        }
+    }
+
     @Test void ruggedCornersBulgeAndCameraStandsOut() {
         PhoneCosmetics.Model rugged = PhoneCosmetics.model("rugged"), classic = PhoneCosmetics.model("classic");
         assertTrue(maxAbs(PhoneMesh.of(rugged).vertices(PhoneMesh.Mat.FRAME), 0) > rugged.width() / 2 + 0.004, "rugged bumper corners stick out");

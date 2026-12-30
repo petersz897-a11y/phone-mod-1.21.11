@@ -6,6 +6,7 @@ import dev.craftphone.CraftPhoneClient;
 import dev.craftphone.hold.HeldPhoneController;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
+import dev.craftphone.ui.Gfx;
 import dev.craftphone.ui.PhoneDisplay;
 import dev.craftphone.ui.PhoneScreen;
 import dev.craftphone.ui.Rect;
@@ -86,7 +87,8 @@ public final class LiveScreen {
     private static boolean rendering, dirty = true, failed;
     private static PhoneDisplay.View shown; // what the texture holds now; null = nothing valid
     private static long lastRefresh, busyUntil;
-    private static int idleTicks;
+    private static int idleTicks, warmFrames;
+    private static final int WARM_FRAMES = 60;
     private static final PhoneDisplay presentation = new PhoneDisplay(false); // privacy views (third person); never interactive
 
     // where the screen quad was drawn, in window GUI coordinates
@@ -160,6 +162,33 @@ public final class LiveScreen {
     /** Something was pressed, scrolled or typed: show it at once, and what it sets in motion smoothly. */
     public static void markDirty() { dirty = true; busyUntil = System.nanoTime() + BUSY_NANOS; }
 
+    /** A new picture for something on the screen, such as a video's: one more drawing is enough. */
+    public static void pictureArrived() { dirty = true; }
+
+    private static float tilt; // how far the phone is through a movement, 0 to 1
+
+    /** Where the phone is between two resting places. On its way light runs over the glass; at rest nothing covers the screen. */
+    static void moving(float progress) {
+        if (progress < 0.002f || progress > 0.998f) progress = 0; // as good as there
+        if (progress == tilt) return;
+        tilt = progress;
+        dirty = true;
+    }
+
+    private static final int GLINT_ALPHA = 44, GLINT_SIZE = 46, GLINT_ANGLE = 24;
+
+    private static void glint(DrawContext ctx) {
+        int alpha = Math.round(GLINT_ALPHA * 4 * tilt * (1 - tilt));
+        if (alpha <= 0) return;
+        int light = alpha << 24 | 0xFFFFFF, clear = 0xFFFFFF;
+        Gfx.push(ctx, W / 2f, tilt * (H + 4 * GLINT_SIZE) - 2 * GLINT_SIZE, 1);
+        Gfx.rotate(ctx, -GLINT_ANGLE);
+        Gfx.vGradient(ctx, new Rect(-H / 2, -GLINT_SIZE, H, GLINT_SIZE), clear, light);
+        Gfx.vGradient(ctx, new Rect(-H / 2, 0, H, GLINT_SIZE / 3), light, clear);
+        Gfx.vGradient(ctx, new Rect(-H / 2, GLINT_SIZE / 2, H, GLINT_SIZE / 6), light, clear);
+        Gfx.pop(ctx);
+    }
+
     static long frame() { return frame; }
 
     // ---- projection and mouse mapping ----
@@ -202,7 +231,7 @@ public final class LiveScreen {
     }
 
     // ---- per frame (GameRendererMixin) ----
-    public static void beginFrame() { frameStart = System.nanoTime(); PhoneLayer.beginFrame(); }
+    public static void beginFrame() { frameStart = System.nanoTime(); dev.craftphone.hold.Walking.glide(); PhoneLayer.beginFrame(); }
 
     //? if >=1.21.6
     public static void endFrame(FogRenderer fog) {
@@ -215,12 +244,14 @@ public final class LiveScreen {
         if (lastFrameEnd != 0) frameMsEma += ((now - lastFrameEnd) / 1e6 - frameMsEma) * 0.1;
         lastFrameEnd = now;
         frame++;
+        dev.craftphone.browser.PageView.receive();
         PhoneDisplay.View v = wanted();
+        if (v == null) v = warmUp();
         if (v == null) return;
         Settings s = settings();
         long interval = LiveScreenPolicy.intervalNanos(s.liveScreenFps, s.liveScreenAdaptive, frameMsEma,
                 PhoneOS.get().calls().active() || now < busyUntil || PhoneDisplay.live().moving());
-        if (!dirty && !dev.craftphone.browser.PageView.frameWaiting() && v == shown && now - lastRefresh < interval && wantedScale() == scale) return;
+        if (!dirty && v == shown && now - lastRefresh < interval && wantedScale() == scale) return;
         //? if >=1.21.6
         refresh(v, fog);
         //? else
@@ -229,6 +260,19 @@ public final class LiveScreen {
         lastRefresh = now;
         statRefreshes++;
         statRefreshNanos += System.nanoTime() - now;
+    }
+
+    /**
+     * Fonts, pictures and the 3D model are made when they are first needed, which took a tenth of a second in the middle of the
+     * first take-out. So the home screen is drawn unseen just after entering a world, and again when its icons have been read.
+     */
+    private static PhoneDisplay.View warmUp() {
+        MinecraftClient c = MinecraftClient.getInstance();
+        if (warmFrames >= WARM_FRAMES || !settings().liveScreen || failed || c.world == null || c.player == null || HeldPhoneController.get().hold().visible()) return null;
+        if (++warmFrames != 1 && warmFrames != WARM_FRAMES) return null;
+        HeldPhoneRenderer.prepare();
+        dirty = true;
+        return PhoneDisplay.View.HOME;
     }
 
     /** The view the texture should hold for the next frame, or null when no refresh is needed. */
@@ -266,8 +310,8 @@ public final class LiveScreen {
             //? if >=26.2
             //- state.reset();
             //- GuiGraphics ctx = new GuiGraphics(c, state, mx, my) { // it clips to this size: the phone's, not the window's
-            //-     @Override public int guiWidth() { return W; }
-            //-     @Override public int guiHeight() { return H; }
+            //-     @Override public int guiWidth() { return W * scale; }
+            //-     @Override public int guiHeight() { return H * scale; }
             //- };
             //? elif >=1.21.11
             state.clear();
@@ -277,12 +321,15 @@ public final class LiveScreen {
             //- DrawContext ctx = new DrawContext(c, state);
             //? else
             //- RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorAttachment(), 0xFF000000);
-            //- RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, W, H, 0, 1000, 21000), com.mojang.blaze3d.systems.ProjectionType.ORTHOGRAPHIC); // as GameRenderer does for the window
+            //- RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, W * scale, H * scale, 0, 1000, 21000), com.mojang.blaze3d.systems.ProjectionType.ORTHOGRAPHIC); // as GameRenderer does for the window
             //- RenderSystem.getModelViewStack().translation(0, 0, -11000);
             //- dev.craftphone.compat.DrawTarget.set(target);
             //- DrawContext ctx = new DrawContext(c, immediate);
             //? end
+            Gfx.push(ctx, 0, 0, scale);
             display.render(ctx, new Rect(0, 0, W, H), mx, my, v);
+            if (v == PhoneDisplay.View.LIVE) glint(ctx);
+            Gfx.pop(ctx);
             //? if >=26.1
             //- RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorTexture(), 0xFF000000);
             //- var window = c.gameRenderer.getGameRenderState().windowRenderState; // where GuiRenderer reads its size and scale
@@ -290,7 +337,7 @@ public final class LiveScreen {
             //- try {
             //-     window.width = W * scale;
             //-     window.height = H * scale;
-            //-     window.guiScale = scale;
+            //-     window.guiScale = 1;
             //-     renderer.render(fog.getBuffer(FogRenderer.FogMode.NONE));
             //- } finally {
             //-     window.width = width;
@@ -328,8 +375,22 @@ public final class LiveScreen {
 
     private static int wantedScale() { return LiveScreenPolicy.scale(settings().liveScreenQuality, MinecraftClient.getInstance().getWindow().getFramebufferHeight()); }
 
-    /** Real pixels per GUI unit where the interface is being drawn right now: the phone's own screen or the window. */
-    public static double pixelsPerUnit() { return rendering ? scale : MinecraftClient.getInstance().getWindow().getScaleFactor(); }
+    /** Pixels per GUI unit that are of use where the interface is being drawn right now: on the phone's own screen or in the window. */
+    public static double pixelsPerUnit() {
+        Window w = MinecraftClient.getInstance().getWindow();
+        return rendering ? Math.min(scale, LiveScreenPolicy.visibleScale(w.getFramebufferHeight())) : w.getScaleFactor();
+    }
+
+    /** The same along the screen of a phone lying on its side, which is seen from closer by. */
+    public static double sidewaysPixelsPerUnit() {
+        Window w = MinecraftClient.getInstance().getWindow();
+        if (!rendering) return w.getScaleFactor();
+        float fw = w.getFramebufferWidth(), fh = w.getFramebufferHeight();
+        return Math.min(scale, LiveScreenPolicy.sidewaysFrame(HeldPhoneRenderer.HUD_UNITS * (float) w.getScaleFactor(), fw, fh, (float) W / H)[0] * fh / H);
+    }
+
+    /** The phone's own screen is drawn with a matrix of this scale onto real pixels, so that clipping is exact to the pixel, too. 1 elsewhere. */
+    public static int drawnScale() { return rendering ? scale : 1; }
 
     private static void ensure(MinecraftClient c) {
         int k = wantedScale();
@@ -402,7 +463,7 @@ public final class LiveScreen {
     public static Framebuffer targetFor(Object guiRenderer) { return rendering && guiRenderer == renderer ? target : null; }
     //? end
 
-    /** Texture pixels per GUI unit for our renderer during our pass, else 0 (leave vanilla alone). */
+    /** Texture pixels per GUI unit for our renderer during our pass, else 0 (leave vanilla alone). See {@link #drawnScale}. */
     //? if >=1.21.6
     public static int scaleFor(Object guiRenderer) { return rendering && guiRenderer == renderer ? scale : 0; }
     //? end

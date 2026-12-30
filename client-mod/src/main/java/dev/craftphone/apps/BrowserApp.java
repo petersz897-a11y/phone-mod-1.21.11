@@ -147,6 +147,8 @@ public final class BrowserApp extends PhoneApp {
         };
     }
 
+    @Override public boolean sideways() { return web != null && enabled() && web.fullScreen(); }
+
     @Override public void onClose() { if (web != null) web.closeAll(); }
 
     @Override public boolean back() {

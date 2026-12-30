@@ -1,4 +1,4 @@
-# Feature status (1.1.0, 2026-12-30)
+# Feature status (1.2.0, 2026-12-30)
 
 All of this is in the file for every Minecraft version from 1.19 to 1.21.11; how each one was tested is in [TESTING.md](TESTING.md).
 
@@ -105,7 +105,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 |---|---|---|
 | Pages, tabs, taps, swipes, typing, copy and paste, full screen, downloads, private mode, sound | Tested on Windows x64 with Edge 159 | game test `-PgametestOnly=online` |
 | Browser's own sandbox, recovery after a crash, nothing left running | Tested | game test |
-| YouTube: 1080p in the phone, 4K in full screen | Tested | game test |
+| YouTube: 1080p in the phone; full screen on the phone lying on its side, up to 1440p in a 4K window | Tested | game test |
 | TikTok feed (576x1024, what the site sends), Twitch live stream (1080p) | Tested | game test |
 | Discord and Google: the page opens | Tested up to the sign-in page | game test |
 | Signed-in use, Discord voice, paid streaming (DRM) | Not tested | needs your accounts |

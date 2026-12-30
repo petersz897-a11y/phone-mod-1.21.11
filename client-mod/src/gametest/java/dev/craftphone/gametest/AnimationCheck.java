@@ -1,7 +1,10 @@
 package dev.craftphone.gametest;
 
 import dev.craftphone.hold.HeldPhoneController;
+import dev.craftphone.hold.PhoneHold;
 import dev.craftphone.os.PhoneOS;
+import dev.craftphone.render.LiveScreen;
+import dev.craftphone.render.PhoneLayer;
 import dev.craftphone.ui.HomeScreen;
 import dev.craftphone.ui.PhoneDisplay;
 import dev.craftphone.ui.PhoneScreen;
@@ -37,9 +40,23 @@ final class AnimationCheck {
         pages();
         reducedMotion();
         ctx.setScreen(() -> null);
+        ctx.waitTicks(30);
+        ctx.runOnClient(c -> { if (HeldPhoneController.get().hold().state() == PhoneHold.State.HELD) HeldPhoneController.get().toggleHeld(); }); // where an earlier check left it
         ctx.waitTicks(30); // back in the pocket
         film("7-taken-out", () -> HeldPhoneController.get().toggleHeld());
+        if (!CraftPhoneClientGameTest.NO_GPU) samples();
         film("8-put-away", () -> HeldPhoneController.get().toggleHeld());
+    }
+
+    private void samples() {
+        check.accept(ctx.computeOnClient(c -> PhoneLayer.samplesPerPixel()) == 16, "sixteen samples per pixel smooth the phone's edges");
+        int cap = ctx.computeOnClient(c -> c.options.getMaxFps().getValue());
+        ctx.runOnClient(c -> c.options.getMaxFps().setValue(30));
+        ctx.waitTicks(60);
+        String now = ctx.computeOnClient(c -> String.format(" (%d samples, %.1f ms per picture)", PhoneLayer.samplesPerPixel(), LiveScreen.frameMsEma()));
+        check.accept(ctx.computeOnClient(c -> PhoneLayer.samplesPerPixel()) == 4, "a slow game goes back to four" + now);
+        ctx.runOnClient(c -> c.options.getMaxFps().setValue(cap));
+        ctx.waitTicks(20);
     }
 
     /** Pictures of the hand every tenth of a second, to look at. */

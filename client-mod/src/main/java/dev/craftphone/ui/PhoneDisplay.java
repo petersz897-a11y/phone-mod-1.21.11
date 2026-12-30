@@ -47,8 +47,8 @@ public final class PhoneDisplay {
     private boolean recentsOpen, shadeOpen;
     private String shownApp; // app drawn last frame; focus is dropped whenever it changes
     private static final String LOCKED = "\0lock", RECENTS = "\0recents", HOME = "\0home";
-    /** 1 / stiffness: an app has filled the screen, or is back in its icon, after about 0.4 seconds. */
-    private static final double WINDOW_MS = 62;
+    /** 1 / stiffness: an app has filled the screen, or is back in its icon, after about half a second. */
+    private static final double WINDOW_MS = 82;
     private static final float CORNER = 15;
     private String page;     // what fills the screen (an app, home, recents, the lock screen)
     private final Spring enter = new Spring(1 / Ui.EASE_MS, 1), shade = new Spring(1 / Ui.EASE_MS); // how far the page has come in, and the shade is pulled down (0..1)
@@ -79,9 +79,45 @@ public final class PhoneDisplay {
     /** Whether a text field on the phone has keyboard focus (push-to-talk is ignored while typing). */
     public boolean typing() { return ui.focused() != null; }
 
+    /** An app fills the whole screen and the phone lies on its side. Whatever comes over it is upright again. */
+    public boolean sideways() {
+        PhoneApp app = os.currentApp();
+        return app != null && app.sideways() && !os.locked() && !recentsOpen && !shadeOpen && !(os.calls().active() && !callHidden);
+    }
+
+    /** The phone goes out of the player's sight: it is upright the next time. */
+    void leaveSideways() { if (sideways()) os.currentApp().back(); }
+
+    private Rect upright; // the screen's place while what is on it lies on its side; null when nothing has to be turned
+
+    private double[] turned(double x, double y) { return upright == null ? new double[]{x, y} : new double[]{y - upright.y(), upright.right() - x}; }
+
+    /** Where something an app drew is on the screen, however the phone lies. */
+    Rect placed(Rect r) { return upright == null ? r : new Rect(upright.right() - r.bottom(), upright.y() + r.x(), r.h(), r.w()); }
+
+    /** On the 3D phone, whose picture turns with it, everything is drawn a quarter turned. The flat phone gives a wide screen. */
+    private void renderSideways(DrawContext ctx, Rect screen, int mx, int my) {
+        boolean wide = screen.w() > screen.h();
+        upright = wide ? null : screen;
+        double[] mouse = mx < 0 ? new double[]{-1, -1} : turned(mx, my);
+        Rect area = wide ? screen : new Rect(0, 0, screen.h(), screen.w());
+        if (!wide) Gfx.quarter(ctx, screen);
+        ui.begin(ctx, os.theme(), (int) mouse[0], (int) mouse[1], area);
+        shownApp = page = ui.app = os.currentId();
+        window = null;
+        ctx.fill(area.x(), area.y(), area.right(), area.bottom(), 0xFF000000);
+        os.currentApp().render(ui, area);
+        ui.end();
+        Gfx.round(ctx, area.x() + 3, area.cy() - 14, 8, 28, 4, 0xFF000000); // the camera
+        Gfx.circle(ctx, area.x() + 7, area.cy() - 8, 2, 0xFF1A2230);
+        if (!wide) Gfx.pop(ctx);
+    }
+
     public void render(DrawContext ctx, Rect screen, int mx, int my, View view) {
         Theme t = os.theme();
         boolean live = view == View.LIVE;
+        if (live && sideways()) { renderSideways(ctx, screen, mx, my); return; }
+        if (live) upright = null;
         if (live) {
             if (!Objects.equals(shownApp, os.currentId())) { shownApp = os.currentId(); ui.focus(null); }
             if (!os.locked() && os.settings().sleepTimeoutSec > 0 && os.idleMillis() > os.settings().sleepTimeoutSec * 1000L) {
@@ -93,7 +129,7 @@ public final class PhoneDisplay {
         PhoneApp app = live ? os.currentApp() : null;
         boolean recents = live && recentsOpen;
 
-        ctx.enableScissor(screen.x(), screen.y(), screen.right(), screen.bottom());
+        Gfx.clip(ctx, screen);
         ui.begin(ctx, t, mx, my, screen);
         dev.craftphone.app.Scroll.smooth = !os.settings().reducedMotion;
         String nowOn = locked ? LOCKED : recents ? RECENTS : app == null ? HOME : os.currentId();
@@ -101,12 +137,14 @@ public final class PhoneDisplay {
         page = nowOn;
         float grown = window == null ? 1 : ui.glide(opened, app == null ? 0 : 1, 0.002);
         if (window != null && grown == (app == null ? 0 : 1)) window = null;
+        home.flying = window == null ? null : window.app;
         PhoneApp front = window != null && grown < 0.6f ? null : window != null ? os.app(window.app) : app; // whose colours the bars have
         boolean unlocking = locked && live && lock.unlocking(); // the lock screen slides away over what is behind it
         if (!locked || unlocking) {
             ui.inert = unlocking;
             Rect content = new Rect(screen.x(), screen.y() + STATUS_H, screen.w(), screen.h() - STATUS_H - NAV_H);
             Gfx.wallpaper(ctx, screen, t);
+            ui.app = window != null ? window.app : os.currentId();
             if (window != null) renderWindow(screen, content, app != null, grown);
             else {
                 float in = ui.glide(enter, 1, 0.004);
@@ -190,8 +228,10 @@ public final class PhoneDisplay {
         ctx.fill(screen.x(), screen.y(), screen.right(), screen.bottom(), Math.round(0x70 * p) << 24);
 
         Rect icon = window.icon;
-        float x = lerp(p, icon.x(), screen.x()), y = lerp(p, icon.y(), screen.y()), w = lerp(p, icon.w(), screen.w()), h = lerp(p, icon.h(), screen.h()), scale = w / screen.w();
-        float corner = lerp(p, Math.min(icon.w(), icon.h()) * 0.24f, CORNER);
+        float iw = icon.w() * home.flyingScale, ih = icon.h() * home.flyingScale;
+        float x = lerp(p, icon.x() + (icon.w() - iw) / 2, screen.x()), y = lerp(p, icon.y() + (icon.h() - ih) / 2, screen.y());
+        float w = lerp(p, iw, screen.w()), h = lerp(p, ih, screen.h()), scale = w / screen.w();
+        float corner = lerp(p, Math.min(iw, ih) * 0.24f, CORNER);
         Gfx.round(ctx, x, y, w, h, corner, Theme.alpha(t.surface(), Math.round(255 * Math.min(1, p * 8))));
         int left = (int) Math.floor(x), top = (int) Math.floor(y);
         Gfx.clip(ctx, new Rect(left, top, (int) Math.ceil(x + w) - left, (int) Math.ceil(y + h) - top));
@@ -200,9 +240,9 @@ public final class PhoneDisplay {
             Gfx.push(ctx, x - screen.x() * scale, y - screen.y() * scale, scale);
             renderPage(content, () -> os.app(window.app).render(ui, content));
             Gfx.pop(ctx);
-            Gfx.round(ctx, x, y, w, h, corner, Theme.alpha(t.surface(), Math.round(255 * Math.max(0, 1 - (p - CONTENT_FROM) * 2.5f))));
+            Gfx.round(ctx, x, y, w, h, corner, Theme.alpha(t.surface(), Math.round(255 * Math.max(0, 1 - (p - CONTENT_FROM) * 2.8f))));
         }
-        float size = Math.min(w, h), picture = Math.max(0, 1 - p * 2.2f);
+        float size = Math.min(w, h), picture = 1 - Math.max(0, Math.min(1, (p - 0.08f) / 0.27f)); // almost gone when the page appears: hardly one through the other, and no empty box between them
         if (picture > 0 && icon.w() == icon.h()) { // not for the search bar or the clock
             Gfx.push(ctx, x + (w - size) / 2, y + (h - size) / 2, size / ICON);
             Gfx.appIcon(ctx, window.app, 0, 0, ICON, Theme.alpha(0xFFFFFF, Math.round(255 * picture)));
@@ -212,7 +252,7 @@ public final class PhoneDisplay {
         ui.inert = inert;
     }
 
-    private static final float CONTENT_FROM = 0.12f;
+    private static final float CONTENT_FROM = 0.2f;
     private static final int ICON = 64;
 
     private static float lerp(float p, float from, float to) { return from + (to - from) * p; }
@@ -355,30 +395,33 @@ public final class PhoneDisplay {
             ui.shift = Ui.shiftDown();
             ui.doubleClick = doubled;
             ui.focus(null); // clicking anything but an input field ends typing; inputs re-focus themselves
-            return ui.click(x, y);
+            double[] p = turned(x, y);
+            return ui.click(p[0], p[1]);
         } finally {
             ui.rightClick = false;
             this.close = null;
         }
     }
 
-    public boolean drag(double x, double y) { os.touch(); return ui.drag(x, y); }
+    public boolean drag(double x, double y) { os.touch(); double[] p = turned(x, y); return ui.drag(p[0], p[1]); }
 
     /** Mouse released: ends whatever the press captured (a text selection, a dragged icon). */
-    public void release(double x, double y) { ui.release(x, y); }
+    public void release(double x, double y) { double[] p = turned(x, y); ui.release(p[0], p[1]); }
 
     public void scroll(double x, double y, double amount) {
         os.touch();
         if (os.locked() || recentsOpen || shadeOpen) return;
         PhoneApp app = os.currentApp();
-        if (app != null) app.mouseScrolled(x, y, amount);
+        double[] p = turned(x, y);
+        if (app != null) app.mouseScrolled(p[0], p[1], amount);
         else home.scroll(amount);
     }
 
     public boolean keyPressed(KeyInput input, Runnable close) {
         os.touch();
         if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
-            if (ui.focused() != null) ui.focus(null);
+            if (sideways()) back(close);
+            else if (ui.focused() != null) ui.focus(null);
             else if (os.locked()) close.run();
             else back(close);
             return true;

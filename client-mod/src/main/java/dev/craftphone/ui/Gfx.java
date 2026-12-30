@@ -51,6 +51,21 @@ public final class Gfx {
         push(ctx, (r.x() + r.w() / 2f) * (1 - scale), (r.y() + r.h() / 2f) * (1 - scale), scale);
     }
 
+    /** What is drawn until {@link #pop} is turned a quarter to the right, with its own top left corner in the top right corner of r. */
+    public static void quarter(DrawContext ctx, Rect r) {
+        push(ctx, r.right(), r.y(), 1);
+        rotate(ctx, 90);
+    }
+
+    /** Turns what is drawn until the next {@link #pop} clockwise around the place it was pushed to. */
+    public static void rotate(DrawContext ctx, float degrees) {
+        //? if >=1.21.6
+        ctx.getMatrices().rotate((float) Math.toRadians(degrees));
+        //? else
+        //- ctx.getMatrices().multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(degrees));
+        //? end
+    }
+
     public static void pop(DrawContext ctx) {
         //? if >=1.21.6
         ctx.getMatrices().popMatrix();
@@ -74,6 +89,13 @@ public final class Gfx {
         //- r = r.transformed(ctx.getMatrices());
         //? end
         ctx.enableScissor(r.x(), r.y(), r.right(), r.bottom());
+    }
+
+    /** Where a rectangle drawn now ends up, in units of the phone's screen or the window. */
+    public static Rect placed(DrawContext ctx, Rect r) {
+        Rect p = r.transformed(ctx.getMatrices());
+        int k = dev.craftphone.render.LiveScreen.drawnScale(), x = Math.floorDiv(p.x(), k), y = Math.floorDiv(p.y(), k);
+        return new Rect(x, y, -Math.floorDiv(-p.right(), k) - x, -Math.floorDiv(-p.bottom(), k) - y);
     }
 
     /** The wallpaper: its two colours with a soft glow of the accent colour in two corners. */

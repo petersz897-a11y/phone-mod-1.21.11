@@ -37,8 +37,14 @@ abstract class GuiRendererMixin {
         return k > 0 ? LiveScreen.H * k : original.call(window);
     }
 
-    @WrapOperation(method = {"renderPreparedDraws", "enableScissor", "getWindowScaleFactor", "prepareSpecialElements"},
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/Window;getScaleFactor()I"))
+    /** The live screen is drawn in real pixels already. */
+    @WrapOperation(method = {"renderPreparedDraws", "enableScissor"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/Window;getScaleFactor()I"))
+    private int craftphone$pixels(Window window, Operation<Integer> original) {
+        return LiveScreen.scaleFor(this) > 0 ? 1 : original.call(window);
+    }
+
+    /** How finely items are drawn before they are placed. */
+    @WrapOperation(method = {"getWindowScaleFactor", "prepareSpecialElements"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/Window;getScaleFactor()I"))
     private int craftphone$scale(Window window, Operation<Integer> original) {
         int k = LiveScreen.scaleFor(this);
         return k > 0 ? k : original.call(window);

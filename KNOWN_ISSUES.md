@@ -1,6 +1,6 @@
 # Known issues and limits
 
-Details and measurements are in `reports/`. Everything here is true for version 1.1.0.
+Details and measurements are in `reports/`. Everything here is true for version 1.2.0.
 
 ## Never tried, so unknown
 - **Real webcams in a call.** Video calls were tested with a generated picture. The one webcam that could be opened on the test PC delivered only black pictures.
@@ -13,7 +13,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 ## Other Minecraft versions
 - Each file works on exactly the Minecraft version in its name.
 - The files for 1.20.4 and older are built for Java 17, the Java these versions come with, but were tested on Java 21.
-- While the graphics card records, the game runs at 66 FPS or less, or the video would stand still ([why](reports/recording-stall.md)). Recording Studio > Settings can switch the limit off. If another game keeps the card busy at the same time, pictures can still get lost.
+- While the graphics card records, the game runs at 66 FPS or less, or the video would stand still ([why](reports/recording-stall.md)). Recording Studio > Settings can switch the limit off. If another game keeps the card busy at the same time, pictures can still get lost. On the test PC (RTX 4080 SUPER, 4K60) this also happened without another game, in most runs of 1.1.0 and 1.2.0: more than half of the pictures were repeats and the game went down to about 40 FPS. Other runs were perfect. Why is not known.
 - 1.19.4 and older: emoji that the phone's own font doesn't have show as boxes. Text and the phone's own symbols are fine.
 - On some of them the key names in the hint above the phone can be small letters ("[g]"), as Minecraft itself writes them there.
 - Simple Voice Chat calls and the messages with Minecraft servers were only tried on 1.21.11.
@@ -54,7 +54,8 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - TikTok asks guests to log in or to pick interests after about four videos: that is TikTok's own rule. Turn the wheel again or use the window's X to go on, or sign in. The phone shows TikTok's computer version, because the phone version gives guests two videos and then only points to the app.
 - The mouse wheel turns Shorts and TikTok videos with the PC's own Edge or Chrome. If those sites change their pages, that can stop working until an update.
 - Twitch shows its own "open the app" window over the video; close it with the X. "Open the app" does nothing. TikTok's website sends about 576p (576x1024 upright).
-- 4K in full screen reaches the game with 30 to 40 pictures a second, smaller windows with 60 or more. On a slow connection YouTube steps down by itself. The first video after installing starts blurry and is at 1080p after some seconds.
+- Full screen shows the video as large as the turned phone: 1080p in a window 1440 pixels high, 1440p in a 4K window. When the game runs below 50 FPS, the video is limited to about 30 pictures a second, so that the game keeps its speed. On a slow connection YouTube steps down by itself. The first video after installing starts blurry and is at 1080p after some seconds.
+- A call that comes in turns the phone upright again. The Recording Studio's "phone only" mode records the turned video lying on its side.
 - No file uploads, camera, location or notifications, and no right-click menu. The microphone works only on sites where you turn it on in the menu.
 - Minecraft's volume sliders don't affect web pages.
 - A Twitch stream can stop for a second or two shortly after it starts, then goes on by itself (watched for 45 seconds, three times, on 1.21.11).

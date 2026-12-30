@@ -20,8 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * frame tint when drawn; the others are final. Pure maths (no Minecraft classes), unit-tested.
  */
 public final class PhoneMesh {
-    /** One render layer and texture each. MASK is drawn over the screen (rounded display corners, punch-hole). */
-    public enum Mat { CASE, FRAME, PLAIN, LENS, MASK }
+    /** One render layer and texture each. Over the screen: MASK (punch-hole), and CORNERS where the screen is painted as a rectangle. */
+    public enum Mat { CASE, FRAME, PLAIN, LENS, MASK, CORNERS }
 
     /** Floats per vertex: x y z, u v, nx ny nz. */
     public static final int STRIDE = 8;
@@ -112,14 +112,14 @@ public final class PhoneMesh {
         float glassTop = hh - ef - g;
         b.plate(Xf.ID.at(0, (glassTop + displayHalfH) / 2, glassZ + 0.0003f), w * 0.11f, Math.min(0.0008f, (glassTop - displayHalfH) * 0.2f),
                 4, 0, Mat.PLAIN, 0xFF1F232A);
-        float maskZ = screenZ + 0.0005f, rd = 8 * unit;
+        float maskZ = screenZ + 0.0005f, rd = CORNER * unit;
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
                 float px = sx * displayHalfW, py = sy * displayHalfH, cx = sx * (displayHalfW - rd), cy = sy * (displayHalfH - rd);
                 double start = sx > 0 ? (sy > 0 ? 0 : -90) : (sy > 0 ? 90 : 180); // the quarter arc facing this corner
                 for (int k = 0; k < 6; k++) {
                     double t0 = Math.toRadians(start + 15 * k), t1 = Math.toRadians(start + 15 * (k + 1));
-                    b.tri(Mat.MASK, GLASS, 0, 0, 1, px, py, maskZ, cx + rd * (float) Math.cos(t0), cy + rd * (float) Math.sin(t0), maskZ,
+                    b.tri(Mat.CORNERS, GLASS, 0, 0, 1, px, py, maskZ, cx + rd * (float) Math.cos(t0), cy + rd * (float) Math.sin(t0), maskZ,
                             cx + rd * (float) Math.cos(t1), cy + rd * (float) Math.sin(t1), maskZ);
                 }
             }
@@ -128,6 +128,21 @@ public final class PhoneMesh {
         Outline hole = Outline.roundedRect(rp, rp, rp, 4, 0);
         b.sweep(Xf.ID.at(0, displayHalfH - 7 * unit, maskZ), hole, List.of(new Ring(0, 0, 0, 1, BLACK, Mat.MASK, 0),
                 new Ring(-0.45f * rp, 0, 0, 1, BLACK, Mat.MASK, 0)), 0, null, 0, Mat.MASK, 0xFF16213F);
+    }
+
+    private static final int CORNER = 8, CORNER_STEPS = 8; // radius of the display's corners in GUI units
+
+    /** The display with its round corners: heights from bottom to top, and half its width at each. */
+    float[][] displayRows() {
+        float r = displayHalfW * 2 / LiveScreenPolicy.W * CORNER;
+        float[][] rows = new float[2 * CORNER_STEPS + 2][];
+        for (int i = 0; i <= CORNER_STEPS; i++) {
+            double t = Math.PI / 2 * i / CORNER_STEPS;
+            float y = displayHalfH - r + r * (float) Math.cos(t), w = displayHalfW - r + r * (float) Math.sin(t);
+            rows[i] = new float[]{-y, w};
+            rows[rows.length - 1 - i] = new float[]{y, w};
+        }
+        return rows;
     }
 
     /** Back: raised camera module (metal surround, smoked glass plate), lenses, flash, logo; screws on the rugged model. */

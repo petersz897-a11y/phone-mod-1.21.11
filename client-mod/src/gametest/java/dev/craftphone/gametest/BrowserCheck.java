@@ -3,7 +3,6 @@ package dev.craftphone.gametest;
 import com.sun.net.httpserver.HttpServer;
 import dev.craftphone.apps.BrowserApp;
 import dev.craftphone.browser.BrowserEngine;
-import dev.craftphone.browser.BrowserFullScreen;
 import dev.craftphone.browser.WebTab;
 import dev.craftphone.browser.WinSecurity;
 import dev.craftphone.os.PhoneOS;
@@ -140,7 +139,7 @@ final class BrowserCheck {
             double s = c.getWindow().getScaleFactor();
             double x = r.x() + (px + 0.5) * r.w() / (double) t.viewW(), y = r.y() + (py + 0.5) * r.h() / (double) t.viewH();
             if (!dev.craftphone.render.LiveScreen.physical()) return new double[]{x * s, y * s};
-            Rect unit = dev.craftphone.render.LiveScreen.toWindow(new Rect((int) x, (int) y, 1, 1)); // the 3D phone in a world
+            Rect unit = dev.craftphone.render.LiveScreen.toWindow(PhoneScreen.onDisplay(new Rect((int) x, (int) y, 1, 1))); // the 3D phone in a world
             return new double[]{(unit.x() + unit.w() / 2.0) * s, (unit.y() + unit.h() / 2.0) * s};
         });
     }
@@ -342,11 +341,11 @@ final class BrowserCheck {
         // full screen
         check.accept(TwoClients.click(ctx, "\u21F2"), "full-screen button clicked");
         ctx.waitTicks(40);
-        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof BrowserFullScreen), "full screen opens");
+        check.accept(ctx.computeOnClient(c -> PhoneDisplay.live().sideways()), "full screen turns the phone onto its side");
         ctx.takeScreenshot("browser-08-full-screen");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
-        ctx.waitTicks(5);
-        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen), "Esc returns from full screen to the phone");
+        ctx.waitTicks(20);
+        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen && !PhoneDisplay.live().sideways()), "Esc turns the phone upright again");
 
         // kill a renderer: the page shows a reload state, Minecraft and the helper live on
         ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/"));

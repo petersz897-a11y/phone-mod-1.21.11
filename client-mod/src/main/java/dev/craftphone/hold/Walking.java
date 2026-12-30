@@ -1,5 +1,6 @@
 package dev.craftphone.hold;
 
+import dev.craftphone.os.PhoneOS;
 import dev.craftphone.ui.PhoneDisplay;
 import dev.craftphone.ui.PhoneScreen;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -66,9 +67,29 @@ public final class Walking {
         Window w = c.getWindow();
         double s = c.options.getMouseSensitivity().getValue() * 0.6 + 0.2, k = s * s * s * 8 * w.getWidth() / w.getScaledWidth();
         //? if >=1.21.9
-        c.player.changeLookDirection(dx * k * (c.options.getInvertMouseX().getValue() ? -1 : 1), dy * k * (c.options.getInvertMouseY().getValue() ? -1 : 1));
+        lookX += dx * k * (c.options.getInvertMouseX().getValue() ? -1 : 1);
+        lookY += dy * k * (c.options.getInvertMouseY().getValue() ? -1 : 1);
         //? else
-        //- c.player.changeLookDirection(dx * k, dy * k * (c.options.getInvertYMouse().getValue() ? -1 : 1));
+        //- lookX += dx * k;
+        //- lookY += dy * k * (c.options.getInvertYMouse().getValue() ? -1 : 1);
         //? end
+    }
+
+    private static final double LOOK_MS = 45; // the camera follows the hand this softly
+    private static double lookX, lookY;       // how far the camera still has to turn
+    private static long lookedAt;
+
+    /** One frame of the turning that {@link #look} asked for. */
+    public static void glide() {
+        long now = System.nanoTime();
+        double ms = Math.min(100, (now - lookedAt) / 1e6);
+        lookedAt = now;
+        if (lookX == 0 && lookY == 0) return;
+        var player = MinecraftClient.getInstance().player;
+        boolean end = player == null || PhoneOS.get().settings().reducedMotion || Math.hypot(lookX, lookY) < 0.05;
+        double part = end ? 1 : 1 - Math.exp(-ms / LOOK_MS);
+        if (player != null) player.changeLookDirection(lookX * part, lookY * part);
+        lookX *= 1 - part;
+        lookY *= 1 - part;
     }
 }

@@ -5,7 +5,7 @@ Each service has its own adapter; a failure stays inside that app.
 | Service | What works now | How | Needs for more |
 |---|---|---|---|
 | Web browser | Search (Google/DuckDuckGo/Bing), addresses, bookmarks, history, private mode | In the phone, drawn by the PC's own Edge or Chrome (invisible, own profile, private pipe). Without either: Chromium (JCEF 152), downloaded once after asking | - |
-| YouTube | The site, search, saved channels, shortcuts | youtube.com in the phone; played at 1080p, full screen at 4K in a test | Data API key for search results in the phone's own design |
+| YouTube | The site, search, saved channels, shortcuts | youtube.com in the phone; played at 1080p, full screen on the turned phone at up to 1440p in a test | Data API key for search results in the phone's own design |
 | Twitch | The site, search, saved streamers, categories | twitch.tv in the phone; a live stream played at 1080p in a test | Helix API needs a client ID |
 | TikTok | The feed, search, creators, tags | tiktok.com in the phone; the feed played in a test | No general public API |
 | Google | Search + Gmail/Calendar/Drive/Maps shortcuts | The sites in the phone | OAuth client (per-service scopes) for account features |

@@ -56,10 +56,12 @@ class LiveScreenTest {
     @Test void qualityPresetsScaleTheTexture() {
         assertEquals(2, LiveScreenPolicy.scale(0, 2160));
         assertEquals(3, LiveScreenPolicy.scale(1, 2160));
-        assertEquals(4, LiveScreenPolicy.scale(2, 1080), "High on a Full HD window");
-        assertEquals(7, LiveScreenPolicy.scale(2, 2160), "High on a 4K window");
+        assertEquals(7, LiveScreenPolicy.scale(2, 1080), "High on a Full HD window");
+        assertEquals(10, LiveScreenPolicy.scale(2, 2160), "High on a 4K window");
+        assertEquals(4, LiveScreenPolicy.visibleScale(1080), "web pages: no more than can be seen");
+        assertEquals(7, LiveScreenPolicy.visibleScale(2160));
         assertEquals(4, LiveScreenPolicy.scale(2, 480), "never under 4");
-        assertEquals(8, LiveScreenPolicy.scale(9, 9000), "clamped");
+        assertEquals(10, LiveScreenPolicy.scale(9, 9000), "clamped");
     }
 
     @Test void thirdPersonShowsOnlyWhatPrivacyAllows() {
@@ -86,6 +88,17 @@ class LiveScreenTest {
         }
     }
 
+    @Test void sidewaysPhoneLeavesTheWorldAndTheHotbarVisible() {
+        for (float[] win : new float[][]{{4, 1920, 1080}, {2, 1920, 1080}, {5, 2560, 1440}, {8, 3840, 2160}, {4, 3440, 1440}, {2, 854, 480}, {2, 700, 900}}) { // GUI scale, width, height
+            float hud = 50 * win[0], slim = 0.5f;
+            float[] f = LiveScreenPolicy.sidewaysFrame(hud, win[1], win[2], slim), upright = LiveScreenPolicy.raisedFrame(hud, win[2]);
+            assertTrue((f[1] - f[0] * slim / 2) * win[2] >= hud - 1 || hud > 0.3f * win[2], "above the hotbar at " + win[1]);
+            assertTrue(f[1] + f[0] * slim / 2 <= 1, "top edge in view at " + win[1]);
+            assertTrue(f[0] * win[2] <= 0.77f * win[1], "the world is visible on both sides at " + win[1]);
+            if (win[1] / win[2] > 1.7f) assertTrue(f[0] > upright[0] * 1.3f, "clearly bigger than upright at " + win[1]);
+        }
+    }
+
     @Test void chatMakesRoomForThePhone() {
         float[] stored = LiveScreenPolicy.chatBeside(10, 90, 480, 332, true, 0, 0);
         assertArrayEquals(new float[]{0, 1}, stored, "untouched while the phone is away");
@@ -100,5 +113,8 @@ class LiveScreenTest {
     @Test void privacyMaskFollowsAnAnimatedView() {
         var m = new org.joml.Matrix3x2f().translate(10, 20).scale(0.5f);
         assertEquals(new dev.craftphone.ui.Rect(10, 21, 6, 5), new dev.craftphone.ui.Rect(1, 3, 10, 8).transformed(m));
+        var side = new org.joml.Matrix3x2f().translate(144, 0).rotate((float) Math.PI / 2); // the phone on its side: top left becomes top right
+        var r = new dev.craftphone.ui.Rect(20, 10, 40, 5).transformed(side);
+        assertTrue(Math.abs(r.x() - 129) <= 1 && Math.abs(r.y() - 20) <= 1 && Math.abs(r.w() - 5) <= 2 && Math.abs(r.h() - 40) <= 2, r.toString());
     }
 }

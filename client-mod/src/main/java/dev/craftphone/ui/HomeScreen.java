@@ -75,7 +75,7 @@ public final class HomeScreen {
     private Rect gridR = new Rect(0, 0, 0, 0), dockR = new Rect(0, 0, 0, 0), folderPanel;
     private HomeLayout.Metrics metrics = HomeLayout.metrics(100, 100);
     private int gridX0, pages = 1;
-    private static final double PAGE_MS = 55;
+    private static final double PAGE_MS = 75;
     private final Spring view = new Spring(1 / PAGE_MS); // the page on the screen; between two pages while it moves
     private double swipe; // how far the mouse has pulled the pages, in GUI pixels
     private boolean swiping;
@@ -113,9 +113,15 @@ public final class HomeScreen {
     /** Where an app's icon was drawn last, or null: it opens from there. */
     Rect placeOf(String app) { return places.get(app); }
 
+    /** The app that is between its icon and the whole screen: its icon is not drawn here meanwhile. */
+    String flying;
+    /** How big that icon would be drawn now, so that the two change over unnoticed. */
+    float flyingScale;
+
     void render(Ui ui, Rect area) {
         if (leaveList && !ui.inert) leaveList = allApps = false;
         places.clear();
+        flyingScale = 1;
         if (allApps) { renderAllApps(ui, area); return; }
         Theme t = ui.theme;
         int fg = Ui.contrastOn(t.wallpaperTop());
@@ -246,7 +252,7 @@ public final class HomeScreen {
         if (openFolder != null) renderFolder(ui, m, area, folderApps);
         if (dragId != null) drawDragged(ui, m);
         if (menuFor != null) renderMenu(ui, area, m);
-        if (tooltip != null) tooltip(ui, area, tooltipAt, tooltip);
+        if (tooltip != null && flying == null) tooltip(ui, area, tooltipAt, tooltip);
         last = new Frame(page, pages, metrics, items, dockRects, folderApps, labels, gridR, dockR, editMode, false, openFolder, tooltip, dragId, List.of());
     }
 
@@ -321,8 +327,10 @@ public final class HomeScreen {
     }
 
     /** What is drawn from here to {@link Gfx#pop} rises a little under the mouse, and gives way when it is pressed. */
-    private void lift(Ui ui, String key, Rect r) {
-        Gfx.push(ui.ctx, r, 1 + 0.07f * (dragId == null ? ui.hover(key, r) : 0) - 0.16f * ui.press(key));
+    private float lift(Ui ui, String key, Rect r) {
+        float scale = 1 + 0.07f * (dragId == null ? ui.hover(key, r) : 0) - 0.16f * ui.press(key);
+        Gfx.push(ui.ctx, r, scale);
+        return scale;
     }
 
     private void setPage(int p) {
@@ -337,7 +345,8 @@ public final class HomeScreen {
     // ---------------------------------------------------------------- drawing pieces
     /** @param key the one {@link #register} gives to clicks on it */
     private void drawIcon(Ui ui, String key, AppInfo info, Rect r) {
-        lift(ui, key, r);
+        float scale = lift(ui, key, r);
+        if (info.id().equals(flying)) { flyingScale = scale; Gfx.pop(ui.ctx); return; }
         icon(ui, info, r.x(), r.y(), r.w());
         int badge = os.notifications().unreadFor(info.id());
         if (badge > 0) {
@@ -386,22 +395,25 @@ public final class HomeScreen {
     }
 
     private void drawDragged(Ui ui, HomeLayout.Model m) {
-        int size = Math.round(metrics.icon() * 1.12f);
-        Rect r = new Rect((int) Math.round(dragX - grabDX), (int) Math.round(dragY - grabDY), size, size);
+        int size = Math.round(metrics.icon() * 1.12f), left = (int) Math.floor(dragX - grabDX), top = (int) Math.floor(dragY - grabDY);
+        Rect r = new Rect(left, top, size, size);
+        Gfx.push(ui.ctx, (float) (dragX - grabDX - left), (float) (dragY - grabDY - top), 1);
         if (HomeLayout.CLOCK.equals(dragId)) { r = new Rect(r.x(), r.y(), metrics.cols() * metrics.cellW() - 4, metrics.rowH() - 4); }
         Gfx.shadow(ui.ctx, r, 8, 0x50);
         if (HomeLayout.CLOCK.equals(dragId)) clockWidget(ui, r, ui.theme);
         else if (HomeLayout.isFolder(dragId)) folderTile(ui, m, dragId, r, false);
         else icon(ui, AppRegistry.byId(dragId), r.x(), r.y(), r.w());
         if (drop != null && !drop.valid) ui.centered("x", r.right(), r.y() - 4, ui.theme.danger());
+        Gfx.pop(ui.ctx);
     }
 
     private static void tooltip(Ui ui, Rect area, Rect at, String text) {
         int w = ui.font.getWidth(text) + 8;
         int x = Math.max(area.x() + 2, Math.min(area.right() - w - 2, at.cx() - w / 2));
         int y = at.y() - 13 < area.y() ? at.bottom() + 2 : at.y() - 13;
-        Gfx.round(ui.ctx, x, y, w, 12, 4, 0xF0101418);
-        ui.text(text, x + 4, y + 2, 0xFFFFFFFF);
+        float shown = ui.ease("tooltip:" + text, 0.1f, 1); // not from nothing: text that is almost clear is drawn solid
+        Gfx.round(ui.ctx, x, y, w, 12, 4, Theme.alpha(0x101418, Math.round(0xF0 * shown)));
+        ui.text(text, x + 4, y + 2, Theme.alpha(0xFFFFFF, Math.round(0xFF * shown)));
     }
 
     // ---------------------------------------------------------------- pointer handling

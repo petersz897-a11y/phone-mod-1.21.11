@@ -101,8 +101,8 @@ public final class DrawContext {
         if (c == null) { RenderSystem.disableScissor(); return; }
         Window w = MinecraftClient.getInstance().getWindow();
         boolean live = LiveScreen.isRendering(); // measured on the phone's own texture instead of the window
-        double scale = live ? LiveScreen.pixelsPerUnit() : w.getScaleFactor();
-        int height = live ? (int) (LiveScreen.H * scale) : w.getFramebufferHeight();
+        double scale = live ? 1 : w.getScaleFactor(); // the phone's is drawn in real pixels
+        int height = live ? LiveScreen.H * LiveScreen.drawnScale() : w.getFramebufferHeight();
         RenderSystem.enableScissor((int) (c[0] * scale), (int) (height - c[3] * scale), Math.max(0, (int) ((c[2] - c[0]) * scale)), Math.max(0, (int) ((c[3] - c[1]) * scale)));
     }
 }

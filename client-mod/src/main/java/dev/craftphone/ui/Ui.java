@@ -61,6 +61,8 @@ public final class Ui {
     private boolean cut, shifted;
     /** While drawing something that is only passing by (the page behind, an app on its way out): nothing in it can be hovered or clicked. */
     boolean inert;
+    /** The app whose page is being drawn; on its way back into its icon it is no longer the open one. */
+    public String app;
 
     /** @param publish whether this Ui's button positions are published for game tests ({@link #lastButton}) */
     public Ui(boolean publish) { this.publish = publish; }
@@ -188,7 +190,7 @@ public final class Ui {
     }
 
     // ---- motion ----
-    static final double EASE_MS = 38; // 1 / stiffness: 95% of the way after 180 ms
+    static final double EASE_MS = 48; // 1 / stiffness: 95% of the way after 230 ms
     private static final double LONGEST_STEP_MS = 100, FIRST_STEP_MS = 17, MOVED = 4;
     private static final long PRESS_MS = 90; // a quick tap is seen as well
     private final Map<String, Spring> eased = new HashMap<>();

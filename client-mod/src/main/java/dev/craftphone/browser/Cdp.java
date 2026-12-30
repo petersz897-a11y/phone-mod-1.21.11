@@ -96,7 +96,11 @@ final class Cdp implements AutoCloseable {
         }
         daemon(() -> read(in), "PhoneOS-Browser-Read").start();
         try { awaitStart(send(null, "Browser.getVersion")); }
-        catch (IOException e) { kill(); throw e; }
+        catch (IOException e) {
+            kill();
+            try { process.waitFor(3, TimeUnit.SECONDS); } catch (InterruptedException stop) { Thread.currentThread().interrupt(); } // until then it holds the profile
+            throw e;
+        }
     }
 
     private static Thread daemon(Runnable r, String name) {
@@ -110,7 +114,7 @@ final class Cdp implements AutoCloseable {
             try { version.get(100, TimeUnit.MILLISECONDS); return; }
             catch (TimeoutException e) { if (!process.isAlive()) break; }
             catch (ExecutionException e) { break; }
-            catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted", e); }
+            catch (InterruptedException e) { throw new IOException("Stopped while starting", e); }
         }
         throw new IOException(process.isAlive() ? "The browser did not start in " + START_SECONDS + " seconds" : "The browser closed right after starting (code " + process.exitValue() + ")");
     }

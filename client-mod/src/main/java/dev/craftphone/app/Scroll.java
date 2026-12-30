@@ -4,7 +4,7 @@ import dev.craftphone.hold.Spring;
 
 /** Vertical scroll state for a list whose content height is known after drawing. The drawn position glides to the target. */
 public final class Scroll {
-    private static final double EASE_MS = 40, STEP_NS = 1e6, LONGEST_STEP_MS = 34;
+    private static final double EASE_MS = 55, STEP_NS = 1e6, LONGEST_STEP_MS = 34;
     private static final int NOTCH = 24;
     private static final double SETTLED = 0.05;
     /** Off with reduced motion. */

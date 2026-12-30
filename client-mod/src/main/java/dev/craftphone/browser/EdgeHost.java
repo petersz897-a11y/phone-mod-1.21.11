@@ -73,6 +73,7 @@ final class EdgeHost implements AutoCloseable {
     private final Map<String, Download> downloading = new HashMap<>();
     private final ExecutorService decoders = Executors.newFixedThreadPool(DECODERS, r -> {
         Thread t = new Thread(r, "PhoneOS-Browser-Picture");
+        t.setPriority(Thread.NORM_PRIORITY - 2); // when the computer has too much to do, the game comes first
         t.setDaemon(true);
         return t;
     });

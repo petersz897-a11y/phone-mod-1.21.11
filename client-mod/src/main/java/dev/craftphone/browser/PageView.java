@@ -28,77 +28,96 @@ import java.util.function.Supplier;
  * page is clicked, so typing into a web page counts as typing (push-to-talk stays quiet).
  */
 public final class PageView implements Ui.Pointer, Ui.Focusable {
-    private static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/browser_page");
-    private static PageTexture texture;
-    private static int uploadedSeq = -1;
+    private static final Identifier[] IDS = {Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/browser_page"), Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/browser_page_2")};
+    private static final PageTexture[] TEXTURES = new PageTexture[2]; // one is shown while the next picture is copied into the other
+    private static PageFrame incoming;
+    private static int front, rows, uploadedSeq = -1; // rows of the incoming picture already copied
+    private static long takenAt;
     private static final Motion MOTION = new Motion();
 
     private final BrowserEngine engine = BrowserEngine.get();
     private Rect rect = new Rect(0, 0, 1, 1);
     private Ui ui;
-    private boolean fullScreen, focused;
+    private boolean focused;
     private int lastMoveX = -1, lastMoveY = -1, pressedButton = -1;
-
-    public PageView(boolean fullScreen) { this.fullScreen = fullScreen; }
 
     public Rect rect() { return rect; }
     public boolean hasFocus() { return focused; }
 
-    /** Draws the visible tab into r. Returns false when there is no frame to show yet (the caller draws a placeholder). */
-    public boolean draw(DrawContext ctx, Ui ui, Rect r) {
+    /**
+     * Draws the visible tab into r. Returns false when there is no frame to show yet (the caller draws a placeholder).
+     * @param sideways fills the screen of a phone on its side
+     */
+    public boolean draw(DrawContext ctx, Ui ui, Rect r, boolean sideways) {
         this.ui = ui;
         this.rect = r;
         WebTab t = engine.visible();
         if (t == null) return false;
-        double scale = LiveScreen.pixelsPerUnit();
-        int[] view = engine.viewSize(r.w(), r.h(), fullScreen, scale);
-        engine.ensure(t, view[0], view[1], !fullScreen);
-        if (ui != null) {
-            ui.onPointer(r, this);
-            if (focused && ui.focused() != this) { focused = false; engine.focus(t, false); }
-            hover(ui.mouseX, ui.mouseY);
-        }
-        if (!t.live || !upload(t)) return false;
-        int[] part = WebPolicy.shownPart(texture.w, texture.h, r.w(), r.h(), fullScreen, scale);
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, TEXTURE, r.x(), r.y(), 0, 0, r.w(), r.h(),
+        double scale = sideways ? LiveScreen.sidewaysPixelsPerUnit() : LiveScreen.pixelsPerUnit();
+        int[] view = engine.viewSize(r.w(), r.h(), sideways, scale);
+        engine.ensure(t, view[0], view[1], true);
+        ui.onPointer(r, this);
+        if (focused && ui.focused() != this) { focused = false; engine.focus(t, false); }
+        hover(ui.mouseX, ui.mouseY);
+        PageTexture texture = shown(t);
+        if (!t.live || texture == null || texture.w > texture.h != r.w() > r.h()) return false; // or still the picture from before the phone was turned
+        int[] part = WebPolicy.shownPart(texture.w, texture.h, r.w(), r.h(), sideways, scale);
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, IDS[front], r.x(), r.y(), 0, 0, r.w(), r.h(),
                 part[0], part[1], texture.w, texture.h);
         return true;
     }
 
-    /** Copies a new picture into the GPU texture. True when the texture holds this tab's page. */
-    private boolean upload(WebTab t) {
-        PageFrame f = engine.frameSeq() == uploadedSeq ? null : engine.takeFrame();
-        if (f != null) try (f) {
-            uploadedSeq = f.seq();
-            int w = f.w(), h = f.h();
-            if (f.tab() == t.id && w > 0 && h > 0) {
-                if (texture == null) { texture = new PageTexture(); MinecraftClient.getInstance().getTextureManager().registerTexture(TEXTURE, texture); }
-                if (texture.w != w || texture.h != h) texture.resize(w, h);
-                //? if >=1.21.9
-                var pixels = f.pixels();
-                //? else
-                //- var pixels = f.pixels().asIntBuffer();
-                //? end
-                //? if >=1.21.6
-                RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.gpu(), pixels, NativeImage.Format.RGBA, 0, 0, 0, 0, w, h);
-                //? else
-                //- RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.gpu(), pixels, NativeImage.Format.RGBA, 0, 0, 0, w, h);
-                //? end
-                texture.tab = t.id;
-                if (MOTION.picture(System.currentTimeMillis())) PhoneOS.get().touch(); // watching counts as use: the phone must not lock during a video
-                LiveScreen.markDirty();
-            }
+    /**
+     * Takes the next picture from the browser and copies it to the graphics card. Called once a frame. A picture of a big page
+     * takes the card's driver milliseconds, which would show as a jerk in a fast game: it is spread over a few frames, into
+     * a second texture, and shown when it is complete. The browser waits meanwhile, so it makes no more pictures than are seen.
+     */
+    public static void receive() {
+        BrowserEngine engine = BrowserEngine.get();
+        long now = System.nanoTime();
+        double frameMs = LiveScreen.frameMsEma();
+        if (incoming == null) {
+            if (engine.frameSeq() == uploadedSeq || !engine.onScreen() || now - takenAt < WebPolicy.pictureGapNanos(frameMs)) return;
+            incoming = engine.takeFrame();
+            if (incoming == null) return;
+            uploadedSeq = incoming.seq();
+            takenAt = now;
+            rows = 0;
+            if (incoming.w() <= 0 || incoming.h() <= 0) { drop(); return; }
         }
-        return texture != null && texture.tab == t.id;
+        PageFrame f = incoming;
+        PageTexture to = TEXTURES[1 - front];
+        if (to == null) { to = TEXTURES[1 - front] = new PageTexture(); MinecraftClient.getInstance().getTextureManager().registerTexture(IDS[1 - front], to); }
+        if (to.w != f.w() || to.h != f.h()) to.resize(f.w(), f.h());
+        int parts = engine.usesPcBrowser() ? WebPolicy.pictureParts(f.w() * f.h(), frameMs) : 1; // the other browser's memory changes under our hands
+        int n = Math.min(f.h() - rows, (f.h() + parts - 1) / parts), stride = f.w() * 4;
+        //? if >=1.21.9
+        var pixels = f.pixels().slice(rows * stride, n * stride);
+        //? else
+        //- var pixels = f.pixels().slice(rows * stride, n * stride).order(java.nio.ByteOrder.nativeOrder()).asIntBuffer();
+        //? end
+        //? if >=1.21.6
+        RenderSystem.getDevice().createCommandEncoder().writeToTexture(to.gpu(), pixels, NativeImage.Format.RGBA, 0, 0, 0, rows, f.w(), n);
+        //? else
+        //- RenderSystem.getDevice().createCommandEncoder().writeToTexture(to.gpu(), pixels, NativeImage.Format.RGBA, 0, 0, rows, f.w(), n);
+        //? end
+        rows += n;
+        if (rows < f.h()) return;
+        to.tab = f.tab();
+        front = 1 - front;
+        drop();
+        if (MOTION.picture(System.currentTimeMillis())) PhoneOS.get().touch(); // watching counts as use: the phone must not lock during a video
+        LiveScreen.pictureArrived();
     }
 
-    /** Whether the visible tab's picture is there (else the phone says "Loading"). */
-    public boolean drawn() { WebTab t = engine.visible(); return t != null && texture != null && texture.tab == t.id; }
+    private static void drop() { if (incoming != null) incoming.close(); incoming = null; }
 
-    static void resetUpload() { uploadedSeq = -1; }
+    private static PageTexture shown(WebTab t) { PageTexture p = TEXTURES[front]; return t != null && p != null && p.tab == t.id ? p : null; }
 
-    /** Whether a newer frame than the one on screen is waiting (used to refresh the held phone's screen). */
-    public static boolean frameWaiting() { return BrowserEngine.get().frameSeq() != uploadedSeq && BrowserEngine.get().onScreen(); }
+    /** Whether there is a picture of the visible tab, also when it is still the one from before the phone was turned. */
+    public boolean drawn() { return shown(engine.visible()) != null; }
+
+    static void resetUpload() { uploadedSeq = -1; drop(); }
 
     private int[] page(double x, double y) {
         WebTab t = engine.visible();
@@ -189,7 +208,7 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
 
     private static int mods() { return (Ui.shiftDown() ? 1 : 0) | (Ui.ctrlDown() ? 2 : 0); }
 
-    /** The page bitmap on the GPU; one texture serves whichever tab is visible. */
+    /** The page bitmap on the GPU; whichever tab is visible. */
     private static final class PageTexture extends AbstractTexture {
         int w, h, tab = -1;
 

@@ -81,7 +81,7 @@ public final class BrowserEngine {
     private static final int ON_SCREEN_MILLIS = 500;
     private volatile EdgeHost edge;
     private double density = 1;
-    private volatile Thread closer;
+    private volatile Thread closer, launcher; // launcher: null once the start it makes is no longer wanted
 
     private BrowserEngine() {}
 
@@ -193,15 +193,15 @@ public final class BrowserEngine {
     public void start() {
         if (state == State.STARTING || state == State.READY) return;
         LOG.info("[PhoneOS] Starting the browser ({})", usesPcBrowser() ? pcBrowser.getFileName() : "PhoneOS's Chromium");
-        if (usesPcBrowser()) density = WebPolicy.density(dev.craftphone.render.LiveScreenPolicy.scale(2, monitorHeight()));
+        if (usesPcBrowser()) density = WebPolicy.density(dev.craftphone.render.LiveScreenPolicy.visibleScale(monitorHeight()));
         state = State.STARTING;
         stage = "Starting browser";
         error = null;
         stopping = false;
         touch();
-        Thread t = new Thread(this::launch, "PhoneOS-Browser-Launch");
-        t.setDaemon(true);
-        t.start();
+        launcher = new Thread(this::launch, "PhoneOS-Browser-Launch");
+        launcher.setDaemon(true);
+        launcher.start();
     }
 
     /** Pages are drawn for the whole monitor, so they stay sharp when the window grows. */
@@ -250,6 +250,7 @@ public final class BrowserEngine {
             reader.setDaemon(true);
             reader.start();
         } catch (Exception e) {
+            if (usesPcBrowser() && launcher != Thread.currentThread()) return; // stopped meanwhile
             LOG.warn("[PhoneOS] Browser helper could not start", e);
             JsonObject fail = new JsonObject();
             fail.addProperty("ev", "fail");
@@ -262,8 +263,10 @@ public final class BrowserEngine {
         Path work = baseDir().resolve("pc-" + gameKey());
         Files.createDirectories(downloadsDir());
         EdgeHost host = new EdgeHost(pcBrowser, work, downloadsDir(), density, inbox::add);
-        process = host.process();
-        edge = host;
+        synchronized (this) {
+            if (launcher == Thread.currentThread()) { process = host.process(); edge = host; }
+        }
+        if (edge != host) { host.close(); return; } // stopped meanwhile: left running, it would keep the profile from every later start
         JsonObject ready = new JsonObject();
         ready.addProperty("ev", "ready");
         ready.addProperty("version", pcBrowser.getFileName().toString());
@@ -381,11 +384,19 @@ public final class BrowserEngine {
     }
 
     /** Stops the helper and every Chromium process. Tabs are kept and reopen from their address next time. */
-    public void stop() {
+    public synchronized void stop() {
         Process p = process;
         if (p != null) LOG.info("[PhoneOS] Stopping the browser helper");
         suspendAll();
-        if (p == null) { state = State.OFF; return; }
+        if (p == null) {
+            if (state == State.STARTING && usesPcBrowser()) { // it ends itself, and the next start waits for that
+                closer = launcher;
+                launcher = null;
+                closer.interrupt();
+            }
+            state = State.OFF;
+            return;
+        }
         stopping = true;
         EdgeHost host = edge;
         if (host != null) { // saving cookies takes a moment: not on the game's own thread
@@ -439,7 +450,7 @@ public final class BrowserEngine {
         WebTab tab = e.has("tab") ? tabs.get(e.get("tab").getAsInt()) : null;
         switch (ev) {
             case "progress" -> stage = stageText(e.get("stage").getAsString(), e.get("pct").getAsFloat());
-            case "ready" -> onReady(e);
+            case "ready" -> { if (edge != null || !usesPcBrowser()) onReady(e); } // else it was stopped meanwhile
             case "fail" -> {
                 state = State.FAILED;
                 error = e.get("msg").getAsString();
@@ -634,12 +645,11 @@ public final class BrowserEngine {
         write(o);
     }
 
-    /** The page's own full screen (a video) ends when the player leaves ours. */
+    /** The page's own full screen (a video) ends when the phone is turned upright. */
     void leaveFullScreen(WebTab t) { send("window", t); }
 
     private static boolean playerIsUsingPhone() {
-        var screen = net.minecraft.client.MinecraftClient.getInstance().currentScreen;
-        return screen instanceof dev.craftphone.ui.PhoneScreen || screen instanceof BrowserFullScreen;
+        return net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof dev.craftphone.ui.PhoneScreen;
     }
 
     public void navigate(WebTab t, String url) {

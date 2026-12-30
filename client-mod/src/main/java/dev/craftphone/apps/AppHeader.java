@@ -60,8 +60,7 @@ public final class AppHeader {
     private static int empty(Ui ui, Rect area, String line1, String line2, int below) {
         int w = area.w() - 24, text = line2 == null ? 0 : ui.wrappedHeight(line2, w), icon = area.h() >= 70 + text + below ? 28 : 0;
         int y = area.cy() - (icon + (icon > 0 ? 8 : 0) + 13 + text + below) / 2;
-        String app = dev.craftphone.os.PhoneOS.get().currentId();
-        if (icon > 0 && app != null) Gfx.appIcon(ui.ctx, app, area.cx() - icon / 2, y, icon, 0xFFFFFFFF);
+        if (icon > 0 && ui.app != null) Gfx.appIcon(ui.ctx, ui.app, area.cx() - icon / 2, y, icon, 0xFFFFFFFF);
         if (icon > 0) y += icon + 8;
         ui.fit(line1, new Rect(area.x() + 8, y, area.w() - 16, 8), ui.theme.text());
         if (line2 != null) ui.wrappedCentered(line2, area.cx(), y + 13, w, ui.theme.muted());

@@ -4,11 +4,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import dev.craftphone.apps.BrowserApp;
 import dev.craftphone.browser.BrowserEngine;
-import dev.craftphone.browser.BrowserFullScreen;
 import dev.craftphone.browser.WebTab;
 import dev.craftphone.browser.WinSecurity;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.render.LiveScreenPolicy;
+import dev.craftphone.ui.PhoneDisplay;
 import dev.craftphone.ui.PhoneScreen;
 import dev.craftphone.ui.Ui;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -59,6 +59,7 @@ final class OnlineCheck {
                 x.getResponseBody().write(d);
                 x.close();
             });
+            if (System.getProperty("craftphone.gametestOnly", "").startsWith("online-video")) { videoSpeed(); return; }
             if (!"online-sites".equals(System.getProperty("craftphone.gametestOnly"))) {
                 localPage();
                 endings();
@@ -125,7 +126,7 @@ final class OnlineCheck {
         check.accept(number(b.eval("scrollY")) > 100, "the mouse wheel scrolls");
 
         String px = b.eval("innerWidth*devicePixelRatio");
-        int want = LiveScreenPolicy.W * LiveScreenPolicy.scale(2, monitorHeight());
+        int want = LiveScreenPolicy.W * LiveScreenPolicy.visibleScale(monitorHeight());
         check.accept(Math.abs(number(px) - want) < 1, "the page has one picture pixel per phone pixel (" + px + " of " + want + ")");
 
         ctx.runOnClient(c -> engine().navigate(engine().visible(), BASE + "/links"));
@@ -135,13 +136,15 @@ final class OnlineCheck {
         check.accept(b.eval("location.href").contains("/links"), "and the page stays");
         ctx.waitTicks(TICKS);
         b.clickPage(100, 180);
-        check.accept(b.waitFor(() -> net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof BrowserFullScreen, 60), "a page's full screen fills the window");
-        ctx.waitTicks(10);
-        int[] view = ctx.computeOnClient(c -> new int[]{(int) Math.round(engine().visible().viewW() * 1.0 / c.getWindow().getFramebufferWidth() * 1000), c.getWindow().getFramebufferWidth()});
-        log.accept("full screen: picture " + b.eval("innerWidth*devicePixelRatio") + " px wide for a window of " + view[1]);
+        check.accept(b.waitFor(() -> PhoneDisplay.live().sideways(), 60), "a page's full screen turns the phone onto its side");
+        ctx.waitTicks(30);
+        log.accept("full screen: picture " + b.eval("innerWidth*devicePixelRatio+'x'+innerHeight*devicePixelRatio") + " in a window of " + ctx.computeOnClient(c -> c.getWindow().getFramebufferWidth()));
+        check.accept(b.eval("innerWidth>innerHeight&&!!document.fullscreenElement").contains("true"), "and the page is laid out for the wide screen");
+        shot("online-01b-full-screen");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         ctx.waitTicks(10);
-        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen) && b.eval("!!document.fullscreenElement").contains("false"), "Esc ends it, in the page too");
+        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen && !PhoneDisplay.live().sideways()) && b.eval("!!document.fullscreenElement").contains("false"), "Esc ends it, in the page too");
+        ctx.waitTicks(20);
         b.clickPage(100, 40);
         check.accept(b.waitFor(() -> engine().tabs().size() == 2 && engine().visible().url.endsWith("?popup"), 100), "a new window becomes a tab in the phone (" + ctx.computeOnClient(c -> engine().tabs().stream().map(t -> t.url + " '" + t.title + "' " + t.error + t.crashed).toList()) + ", notice " + notice() + ")");
         ctx.runOnClient(c -> engine().closeTab(engine().visible()));
@@ -197,11 +200,24 @@ final class OnlineCheck {
         ProcessHandle.of(ctx.computeOnClient(c -> engine().hostPid())).ifPresent(ProcessHandle::destroyForcibly);
         check.accept(b.waitFor(() -> engine().state() == BrowserEngine.State.CRASHED, 200), "a crashed browser is reported: " + ctx.computeOnClient(c -> engine().error()));
         check.accept(b.waitFor(() -> Ui.lastButton("Restart") != null, 20) && TwoClients.click(ctx, "Restart"), "Restart clicked");
+        b.waitFor(() -> engine().ready(), 400);
         b.loaded("start", 400, "the tab is back after the restart");
         check.accept(b.waitFor(() -> all.stream().noneMatch(OnlineCheck::alive), 100), "nothing is left of the crashed browser");
         List<Long> second = processes();
         ctx.runOnClient(c -> { PhoneOS.get().closeApp("browser"); engine().stop(); });
         check.accept(b.waitFor(() -> second.stream().noneMatch(OnlineCheck::alive), 200), "stopping ends all " + second.size() + " processes");
+        for (int i = 0; i < 3; i++) { // at different moments of the start
+            int ticks = 1 + 4 * i;
+            ctx.runOnClient(c -> engine().start());
+            ctx.waitTicks(ticks);
+            ctx.runOnClient(c -> engine().stop());
+        }
+        ctx.runOnClient(c -> engine().start());
+        check.accept(b.waitFor(() -> engine().ready() || engine().state() == BrowserEngine.State.FAILED, 400) && engine().ready(),
+                "a browser that was stopped while it started doesn't block the next one (" + engine().error() + ")");
+        List<Long> third = processes();
+        ctx.runOnClient(c -> engine().stop());
+        check.accept(b.waitFor(() -> third.stream().noneMatch(OnlineCheck::alive), 200), "and nothing is left of any of them");
     }
 
     // ---- the real sites, on the 3D phone in a world ----
@@ -252,6 +268,33 @@ final class OnlineCheck {
             ctx.waitTicks(20);
         }
         check.accept(b.waitFor(() -> engine().state() == BrowserEngine.State.OFF, 100), "leaving the world ends the browser");
+    }
+
+    /** What a real video costs the game: in the phone, and in full screen. */
+    private void videoSpeed() {
+        try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+            sp.getClientWorld().waitForChunksRender();
+            boolean uhd = "online-video-4k".equals(System.getProperty("craftphone.gametestOnly"));
+            ctx.getInput().resizeWindow(uhd ? 3840 : 2560, uhd ? 2160 : 1440);
+            ctx.waitTicks(60);
+            log.accept("SPEED in a window of " + ctx.computeOnClient(c -> c.getWindow().getFramebufferWidth() + "x" + c.getWindow().getFramebufferHeight()));
+            log.accept("SPEED without the phone: " + FrameTimes.measure(ctx, 60));
+            ctx.setScreen(PhoneScreen::new);
+            ctx.waitTicks(30);
+            ctx.runOnClient(c -> { if (PhoneOS.get().locked()) PhoneOS.get().unlock(""); });
+            ctx.waitTicks(20);
+            log.accept("SPEED with the phone open: " + FrameTimes.measure(ctx, 60));
+            if (open("youtube", "youtube.com")) {
+                ctx.runOnClient(c -> engine().navigate(engine().visible(), "https://m.youtube.com/watch?v=aqz-KE-bpKQ")); // Big Buck Bunny, 4K, free licence
+                video("YouTube video");
+                closeAdvert();
+                reaches(1080);
+                log.accept("SPEED video in the phone: " + FrameTimes.measure(ctx, 100));
+                fullScreen();
+            }
+            ctx.setScreen(() -> null);
+            ctx.waitTicks(20);
+        }
     }
 
     /** Taps the app; its site must appear in the phone, with no page of buttons in between. False: the site did not load. */
@@ -339,32 +382,44 @@ final class OnlineCheck {
         }
     }
 
+    private static final String FULL_SCREEN_BUTTON = "(()=>{const e=document.querySelector('.fullscreen-icon');if(!e)return 'no button';const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return e.contains(document.elementFromPoint(x,y))?[x,y]:'hidden'})()";
+
     private void fullScreen() {
         String box = b.eval("(()=>{const r=window.cpV.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()");
         var at = JsonParser.parseString(box).getAsJsonObject().getAsJsonArray("ok");
         if (at == null) return;
         String button = null;
         JsonElement full = null;
-        for (int i = 0; i < 5 && (full == null || !full.isJsonArray()); i++) { // the first tap turns the sound on, the next shows the buttons for three seconds
+        long seen = 0;
+        for (int i = 0; i < 5 && (full == null || !full.isJsonArray()); i++) { // the first tap turns the sound on, the next shows the buttons for two seconds
             b.clickPage(at.get(0).getAsInt(), at.get(1).getAsInt());
-            ctx.waitTicks(14);
-            button = b.eval("(()=>{const e=document.querySelector('.fullscreen-icon');if(!e)return 'no button';const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return e.contains(document.elementFromPoint(x,y))?[x,y]:'hidden'})()");
+            ctx.waitTicks(6);
+            button = b.eval(FULL_SCREEN_BUTTON);
+            seen = System.nanoTime();
             full = JsonParser.parseString(button).getAsJsonObject().get("ok");
         }
-        shot("online-11b-youtube-buttons");
         check.accept(full != null && full.isJsonArray(), "YouTube shows its full screen button (" + button + ")");
-        b.clickPage(full.getAsJsonArray().get(0).getAsInt(), full.getAsJsonArray().get(1).getAsInt());
-        boolean on = b.waitFor(() -> net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof BrowserFullScreen, 60);
-        check.accept(on, "the video goes full screen inside the game window");
+        long wait = (System.nanoTime() - seen) / 1_000_000;
+        double[] tap = {full.getAsJsonArray().get(0).getAsDouble(), full.getAsJsonArray().get(1).getAsDouble()};
+        FrameTimes.Result turning = FrameTimes.measure(ctx, 30, () -> b.clickPage((int) tap[0], (int) tap[1]));
+        log.accept("SPEED while the phone turns: " + turning);
+        check.accept(turning.longest() < 60, String.format("turning doesn't freeze the game (longest picture %.1f ms)", turning.longest()));
+        boolean on = b.waitFor(() -> PhoneDisplay.live().sideways(), 60);
+        check.accept(on, "full screen turns the phone onto its side (tapped " + wait + " ms after the button was seen; page in full screen "
+                + b.eval("!!document.fullscreenElement") + ", button " + b.eval(FULL_SCREEN_BUTTON) + ")");
         if (!on) return;
         video("YouTube full screen");
+        log.accept("SPEED video in full screen: " + FrameTimes.measure(ctx, 160) + ", " + dev.craftphone.render.PhoneLayer.samplesPerPixel() + " samples");
         log.accept("YouTube quality: " + b.eval("(()=>{const p=document.getElementById('movie_player');return [p.getPlaybackQualityLabel(),localStorage['craftphone-quality'],localStorage['craftphone-quality-step'],localStorage['yt-player-quality'],innerWidth,innerHeight,devicePixelRatio].join(' ; ')})()"));
         String share = b.eval("(()=>{const r=window.cpV.getBoundingClientRect();return Math.max(r.width/innerWidth,r.height/innerHeight)})()");
-        check.accept(number(share) > 0.98 && number(share) < 1.02, "the full screen video fills the window (" + share + ")");
+        check.accept(number(share) > 0.98 && number(share) < 1.02, "the full screen video fills the phone's screen (" + share + ")");
         shot("online-12-youtube-full-screen");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        for (int i = 0; i < 4; i++) { ctx.waitTicks(1); ctx.takeScreenshot("online-12-turning-back-" + i); }
         ctx.waitTicks(TICKS);
-        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen), "Esc goes back to the phone");
+        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen && !PhoneDisplay.live().sideways()), "Esc turns the phone upright");
+        shot("online-13-youtube-upright-again");
+        if (!CraftPhoneClientGameTest.NO_GPU) check.accept(dev.craftphone.render.PhoneLayer.samplesPerPixel() == 16, "and its edges are as smooth as before");
     }
 
     // ---- helpers ----

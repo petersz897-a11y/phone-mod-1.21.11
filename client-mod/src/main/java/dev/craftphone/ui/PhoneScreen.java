@@ -1,5 +1,6 @@
 package dev.craftphone.ui;
 
+import dev.craftphone.hold.Spring;
 import dev.craftphone.hold.Walking;
 import dev.craftphone.render.LiveScreen;
 import dev.craftphone.os.PhoneOS;
@@ -26,7 +27,11 @@ public final class PhoneScreen extends Screen {
     private final long openedAt = System.nanoTime();
     private long slideStart, closingAt; // 0 = not yet
     private float shown, closingFrom;   // how far the flat phone has slid in, 0..1
+    private Rect upright, wide; // the flat phone's places: as it is held, and on its side for a video
     private Rect phone, screen;
+    private static final double TURN_MS = 75;
+    private final Spring turn = new Spring(1 / TURN_MS);
+    private long drawnAt = System.nanoTime();
     private boolean looking; // the mouse went down beside the phone: dragging turns the camera
 
     public PhoneScreen() {
@@ -41,7 +46,9 @@ public final class PhoneScreen extends Screen {
         int[] heights = {250, 300, 350};
         int h = Math.min(height - 16, heights[Math.max(0, Math.min(2, os.settings().phoneSize))]);
         int w = Math.round(h * 0.52f);
-        phone = new Rect((width - w) / 2, (height - h) / 2, w, h);
+        phone = upright = new Rect((width - w) / 2, (height - h) / 2, w, h);
+        int length = Math.min(width - 16, Math.min(Math.round(width * 0.86f), Math.round((height - 16) / 0.52f))), across = Math.round(length * 0.52f);
+        wide = new Rect((width - length) / 2, (height - across) / 2, length, across);
         screen = phone.inset(5);
     }
 
@@ -57,13 +64,20 @@ public final class PhoneScreen extends Screen {
         if (slideStart == 0) slideStart = now;
         shown = closingAt != 0 ? closingFrom * (1 - easeIn(progress(now - closingAt, SLIDE_OUT_MS)))
                 : os.settings().reducedMotion ? 1 : easeOut(progress(now - slideStart, SLIDE_IN_MS));
+        turn.tick(display.sideways() ? 1 : 0, os.settings().reducedMotion ? 0 : Math.min(50, (now - drawnAt) / 1e6));
+        if (turn.settled(0.002)) turn.snap(display.sideways() ? 1 : 0);
+        drawnAt = now;
+        float t1 = (float) turn.now();
+        phone = new Rect(between(t1, upright.x(), wide.x()), between(t1, upright.y(), wide.y()), between(t1, upright.w(), wide.w()), between(t1, upright.h(), wide.h()));
+        screen = phone.inset(5);
         float slide = (1 - shown) * (height - phone.y()); // not rounded: whole GUI pixels would make it judder
         Gfx.push(ctx, 0, slide, 1);
         Gfx.shadow(ctx, phone, 20, 0x60);
         Gfx.round(ctx, phone, 20, t.body());
         Gfx.round(ctx, phone.inset(1), 19, Theme.mix(t.body(), 0xFF3A3F4A, 0.35f));
         Gfx.round(ctx, phone.inset(2), 18, t.body());
-        display.render(ctx, screen, mouseX, Math.round(mouseY - slide), PhoneDisplay.View.LIVE);
+        if (t1 == 0 || t1 == 1) display.render(ctx, screen, mouseX, Math.round(mouseY - slide), PhoneDisplay.View.LIVE);
+        else Gfx.round(ctx, screen, 14, 0xFF000000); // dark while it changes its shape
         Gfx.roundOff(ctx, screen, 14, t.body());
         dev.craftphone.record.RecordingRegions.phone2d(slide == 0 ? screen : null); // "phone window only" recordings crop this
         Gfx.pop(ctx);
@@ -85,6 +99,7 @@ public final class PhoneScreen extends Screen {
         if (closingAt == 0) { closingAt = System.nanoTime(); closingFrom = shown; }
     }
 
+    private static int between(float p, int from, int to) { return Math.round(from + (to - from) * p); }
     private static float progress(long nanos, float ms) { return Math.min(1, nanos / 1e6f / ms); }
     private static float easeIn(float t) { return t * t; }
     private static float easeOut(float t) { return 1f - (1f - t) * (1f - t) * (1f - t) * (1f - t); }
@@ -100,8 +115,11 @@ public final class PhoneScreen extends Screen {
     /** Where a button (or {@link Ui#mark marked} area) of the live display was drawn, in window GUI coordinates; for game tests. */
     public static Rect buttonOnScreen(String label) {
         Rect r = Ui.lastButton(label);
-        return r == null || !LiveScreen.physical() ? r : LiveScreen.toWindow(r);
+        return r == null || !LiveScreen.physical() ? r : LiveScreen.toWindow(onDisplay(r));
     }
+
+    /** Where something an app drew is on the display of the 3D phone, which may lie on its side. */
+    public static Rect onDisplay(Rect r) { return PhoneDisplay.live().placed(r); }
 
     /** Mouse position in display coordinates, or null when it is not over the phone's screen. */
     private double[] toDisplay(double x, double y) {
@@ -166,6 +184,7 @@ public final class PhoneScreen extends Screen {
     //? end
     @Override public void removed() {
         super.removed();
+        display.leaveSideways();
         display.blur();
         dev.craftphone.record.RecordingRegions.phone2d(null);
         //? if >=26.3

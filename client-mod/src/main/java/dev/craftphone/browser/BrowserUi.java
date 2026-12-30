@@ -30,7 +30,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
 
     private final BrowserEngine engine = BrowserEngine.get();
     private final BrowserApp app;
-    private final PageView page = new PageView(false);
+    private final PageView page = new PageView();
     private final TextInput address = new TextInput(2000, false).placeholder("Search or type an address").onSubmit(this::go);
     private final Map<Integer, Download> downloads = new LinkedHashMap<>();
     private Panel panel = Panel.NONE;
@@ -39,6 +39,9 @@ public final class BrowserUi implements BrowserEngine.Listener {
     private long noticeAt;
     private int listScroll;
     private Ui ui;
+    private static final long HINT_MILLIS = 3000;
+    private boolean full, byPage; // the page fills the screen of the phone lying on its side; the page asked for it itself
+    private long fullAt;
 
     public BrowserUi(BrowserApp app) {
         this.app = app;
@@ -46,6 +49,15 @@ public final class BrowserUi implements BrowserEngine.Listener {
     }
 
     public PageView page() { return page; }
+    public boolean fullScreen() { return full; }
+
+    private void fullScreen(boolean on, boolean page) {
+        if (on && !full) { fullAt = System.currentTimeMillis(); this.page.blur(); } // the keys walk again; a tap on the page gives them back to it
+        full = on;
+        byPage = page;
+        if (!on && !page && engine.visible() != null) engine.leaveFullScreen(engine.visible());
+    }
+
     /** Id of the download waiting for the player's answer, or -1. */
     public int pendingDownloadId() { return ask == null ? -1 : ask.id(); }
     public String noticeText() { return notice; }
@@ -95,6 +107,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
     public void closeAll() { engine.closeAll(); }
 
     public boolean back() {
+        if (full) { fullScreen(false, false); return true; }
         if (ask != null) { decide(false); return true; }
         if (panel != Panel.NONE) { panel = Panel.NONE; return true; }
         WebTab t = engine.visible();
@@ -138,17 +151,12 @@ public final class BrowserUi implements BrowserEngine.Listener {
             }
             case "url" -> { if (WebPolicy.mayRefuseSignIn(e.get("url").getAsString())) notice("Google may refuse to sign in here, because PhoneOS controls this browser."); }
             case "state" -> {
-                if (tab.loading) return;
+                if (tab.loading) { if (byPage && tab == engine.visible()) full = false; return; } // the video's page is gone
                 if (!tab.privateTab && tab.error == null && tab.crashed == null) app.recordHistory(tab.url, tab.title);
             }
             case "blocked" -> notice("Blocked: this link wants to start another program.");
             case "dialog" -> notice(e.get("text").getAsString());
-            case "fullscreen" -> {
-                MinecraftClient c = MinecraftClient.getInstance();
-                boolean on = e.get("on").getAsBoolean();
-                if (on && !(c.currentScreen instanceof BrowserFullScreen)) c.setScreen(new BrowserFullScreen(c.currentScreen, true));
-                else if (!on && c.currentScreen instanceof BrowserFullScreen f) f.close();
-            }
+            case "fullscreen" -> { if (tab == engine.visible()) fullScreen(e.get("on").getAsBoolean(), true); }
             case "download-ask" -> ask = new Ask(e.get("id").getAsInt(), e.get("name").getAsString(), e.get("size").getAsLong(), e.get("url").getAsString(), tab != null && tab.privateTab);
             case "download" -> {
                 Download d = downloads.get(e.get("id").getAsInt());
@@ -178,6 +186,9 @@ public final class BrowserUi implements BrowserEngine.Listener {
         if (t == null && engine.tabs().isEmpty()) { engine.openTab(home(), false); t = engine.visible(); }
         if (ui.focused() != address && t != null && !t.url.equals(address.get())) address.set(t.url);
 
+        if (full && (engine.state() == BrowserEngine.State.FAILED || engine.state() == BrowserEngine.State.CRASHED || t == null || t.crashed != null || t.error != null)) full = false; // upright, with the reason and what to do
+        if (full && a.w() > a.h()) { renderFull(ui, a); return; }
+
         // top bar: back, forward, address, reload/stop
         int x = a.x() + 3, y = a.y() + 2;
         ui.button(new Rect(x, y, 14, 15), "<", () -> { WebTab v = engine.visible(); if (v != null) engine.back(v); });
@@ -204,12 +215,10 @@ public final class BrowserUi implements BrowserEngine.Listener {
         }
 
         // page, or the state that replaces it
-        ui.ctx.fill(pageRect.x(), pageRect.y() + 1, pageRect.right(), pageRect.bottom(), 0xFFFFFFFF);
-        if (MinecraftClient.getInstance().currentScreen instanceof BrowserFullScreen) {
-            message(ui, pageRect, "Showing in full screen", null, null, null);
-        } else if (!drawState(ui, pageRect, t)) {
-            boolean drawn = page.draw(ui.ctx, ui, new Rect(pageRect.x(), pageRect.y() + 1, pageRect.w(), pageRect.h() - 1));
-            if (!drawn) message(ui, pageRect, engine.ready() ? "Loading..." : engine.stage().isEmpty() ? "Starting browser..." : engine.stage(), null, null, null);
+        ui.ctx.fill(pageRect.x(), pageRect.y() + 1, pageRect.right(), pageRect.bottom(), th.surface());
+        if (!drawState(ui, pageRect, t)) {
+            boolean drawn = page.draw(ui.ctx, ui, new Rect(pageRect.x(), pageRect.y() + 1, pageRect.w(), pageRect.h() - 1), false);
+            if (!drawn && !page.drawn()) message(ui, pageRect, engine.ready() ? "Loading..." : engine.stage().isEmpty() ? "Starting browser..." : engine.stage(), null, null, null);
         }
 
         // bottom toolbar
@@ -222,7 +231,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
                 () -> { WebTab v = engine.visible(); if (v != null) engine.navigate(v, home()); else open(home(), true); },
                 () -> toggle(Panel.TABS),
                 this::bookmark,
-                () -> MinecraftClient.getInstance().setScreen(new BrowserFullScreen(MinecraftClient.getInstance().currentScreen, false)),
+                () -> fullScreen(true, false),
                 () -> toggle(Panel.MENU)};
         for (int i = 0; i < n; i++) ui.button(new Rect(bar.x() + 2 + i * w, bar.y() + 1, w - 2, 14), labels[i], acts[i]);
 
@@ -230,6 +239,16 @@ public final class BrowserUi implements BrowserEngine.Listener {
         if (panel != Panel.NONE) drawPanel(ui, pageRect);
         if (ask != null) drawAsk(ui, pageRect);
         else if (notice != null && System.currentTimeMillis() - noticeAt < 8000) drawNotice(ui, pageRect);
+    }
+
+    /** Black until the page has been laid out for the wide screen, like the first moment of a video. */
+    private void renderFull(Ui ui, Rect a) {
+        page.draw(ui.ctx, ui, a, true);
+        if (System.currentTimeMillis() - fullAt > HINT_MILLIS) return;
+        String hint = "Esc: turn the phone back";
+        int w = ui.font.getWidth(hint) + 14;
+        Gfx.round(ui.ctx, a.cx() - w / 2, a.y() + 6, w, 14, 7, 0xB0000000);
+        ui.centered(hint, a.cx(), a.y() + 9, 0xFFFFFFFF);
     }
 
     /** Draws a full-page state (engine starting/failed/crashed, page crashed or failed). True when the page is covered. */

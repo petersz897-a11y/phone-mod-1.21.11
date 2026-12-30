@@ -67,6 +67,7 @@
 <1.21.5 | LiveScreen.target().getColorAttachment() | dev.craftphone.compat.GlDevice.color(LiveScreen.target())
 <1.21.5 | target.getColorAttachment(), 0, target.getDepthAttachment(), 1 | target.getColorAttachment(), 0, null, 1
 <1.21.5 | target.getColorAttachment() | dev.craftphone.compat.GlDevice.color(target)
+<1.21.5 | picture.getColorAttachment() | dev.craftphone.compat.GlDevice.color(picture)
 <1.21.5 |  fb.getColorAttachment(); |  dev.craftphone.compat.GlDevice.color(fb);
 <1.21.5 | extends AbstractTexture { | extends dev.craftphone.compat.GlTexture {
 <1.21.5 | super(id::toString, img); setFilter(true, false); | super(img); dev.craftphone.compat.GlDevice.smooth(this, false);
@@ -98,7 +99,8 @@
 <1.21.2 | import com.mojang.blaze3d.systems.ProjectionType; | import com.mojang.blaze3d.systems.VertexSorter;
 <1.21.2 | ProjectionType oldType | VertexSorter oldType
 <1.21.2 | H * k, false); | H * k, false, false);
-<1.21.2 | nw, nh, true); | nw, nh, true, false);
+<1.21.2 | rw * k, rh * k, true); | rw * k, rh * k, true, false);
+<1.21.2 | rw * PICTURE, rh * PICTURE, false); | rw * PICTURE, rh * PICTURE, false, false);
 <1.21.2 | img.setColorArgb(x, y, level[y * size + x]); | img.setColor(x, y, dev.craftphone.compat.GlDevice.abgr(level[y * size + x]));
 <1.21.2 | import net.minecraft.client.gl.ShaderProgramKeys; | import net.minecraft.client.render.GameRenderer;
 <1.21.2 | RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR); | RenderSystem.setShader(GameRenderer::getPositionTexColorProgram);
@@ -210,7 +212,7 @@
 <1.19.3 | new Matrix4f(m.peek().getPositionMatrix()) | dev.craftphone.compat.Joml.of(m.peek().getPositionMatrix())
 <1.19.3 | var m = stack.peek().getPositionMatrix(); | var m = dev.craftphone.compat.Joml.of(stack.peek().getPositionMatrix());
 <1.19.3 | Matrix4f oldProjection = | var oldProjection =
-<1.19.3 | setProjectionMatrix(new Matrix4f().setOrtho(0, W, H, 0, 1000, 21000)) | setProjectionMatrix(dev.craftphone.compat.Joml.mc(new Matrix4f().setOrtho(0, W, H, 0, 1000, 21000)))
+<1.19.3 | setProjectionMatrix(new Matrix4f().setOrtho(0, W * scale, H * scale, 0, 1000, 21000)) | setProjectionMatrix(dev.craftphone.compat.Joml.mc(new Matrix4f().setOrtho(0, W * scale, H * scale, 0, 1000, 21000)))
 <1.19.3 | setProjectionMatrix(crop(regionX, regionY, rw, rh).mul(handProjection())) | setProjectionMatrix(dev.craftphone.compat.Joml.mc(crop(regionX, regionY, rw, rh).mul(handProjection())))
 <1.19.3 | ChatHud;render(Lnet/minecraft/client/util/math/MatrixStack;III)V | ChatHud;render(Lnet/minecraft/client/util/math/MatrixStack;I)V
 <1.19.3 | MatrixStack m, int tick, int mx, int my, Operation | MatrixStack m, int tick, Operation
@@ -265,7 +267,8 @@
 >=26.2 | 0.05f, 100f, RenderSystem.getDevice().isZZeroToOne()); | 100f, 0.05f, RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
 >=26.2 | target.getColorTexture(), 0, target.getDepthTexture(), 1); | target.getColorTexture(), new Vector4f(0, 0, 0, 0), target.getDepthTexture(), 0);
 >=26.2 | target.getColorTexture(), 0xFF000000); | target.getColorTexture(), new org.joml.Vector4f(0, 0, 0, 1));
->=26.2 | nw, nh, true); | nw, nh, true, com.mojang.blaze3d.GpuFormat.RGBA8_UNORM);
+>=26.2 | rw * k, rh * k, true); | rw * k, rh * k, true, com.mojang.blaze3d.GpuFormat.RGBA8_UNORM);
+>=26.2 | rw * PICTURE, rh * PICTURE, false); | rw * PICTURE, rh * PICTURE, false, com.mojang.blaze3d.GpuFormat.RGBA8_UNORM);
 >=26.2 | W * k, H * k, false); | W * k, H * k, false, com.mojang.blaze3d.GpuFormat.RGBA8_UNORM);
 >=26.2 | import net.minecraft.client.renderer.MultiBufferSource; | // MultiBufferSource is gone
 >=26.2 | c.screen | c.gui.screen()
@@ -313,7 +316,8 @@
 >=26.3 | case KEYSYM -> | case KEYBOARD ->
 >=26.3 | InputConstants.isKeyDown(client.getWindow(), | InputConstants.isKeyDown(
 >=26.3 | InputConstants.isKeyDown(c.getWindow(), | InputConstants.isKeyDown(
->=26.3 | nw, nh, true, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM) | nw, nh, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, com.mojang.renderpearl.api.GpuFormat.D32_FLOAT)
+>=26.3 | rw * k, rh * k, true, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM) | rw * k, rh * k, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, com.mojang.renderpearl.api.GpuFormat.D32_FLOAT)
+>=26.3 | rw * PICTURE, rh * PICTURE, false, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM) | rw * PICTURE, rh * PICTURE, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, null)
 >=26.3 | W * k, H * k, false, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM) | W * k, H * k, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, null)
 >=26.3 | engine.key(t, input.key(), input.scancode(), input.modifiers()) | engine.key(t, GLFW.toGlfwKey(input.key()), 0, GLFW.toGlfwMods(input.modifiers()))
 >=26.3 | engine.key(t, GLFW.GLFW_KEY_DELETE, 0, 0) | engine.key(t, GLFW.toGlfwKey(GLFW.GLFW_KEY_DELETE), 0, 0)
