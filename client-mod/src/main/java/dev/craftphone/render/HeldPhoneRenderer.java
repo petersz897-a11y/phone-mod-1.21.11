@@ -45,7 +45,7 @@ public final class HeldPhoneRenderer {
                                    boolean drawArm, ArmDrawer armDrawer) {
         PhoneHold h = HeldPhoneController.get().hold();
         Settings s = PhoneOS.get().settings();
-        float raise = h.raise(tickDelta), open = h.open(tickDelta);
+        float raise = h.raise(), open = h.opened();
         boolean raised = LiveScreen.raised(); // open = the phone held up in front of the camera, showing the live screen
         if (raise <= 0.001f) return; // in the pocket
         float f = arm == Arm.RIGHT ? 1 : -1;
@@ -61,14 +61,15 @@ public final class HeldPhoneRenderer {
         m.push();
         float[] frame = LiveScreenPolicy.raisedFrame(HUD_UNITS * win.getScaleFactor(), viewPx);
         PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
-        float turn = raised ? h.turn(tickDelta) : 0, turning = 4 * turn * (1 - turn);
+        float turn = raised ? h.turn() : 0, turning = 4 * turn * (1 - turn);
         float[] wide = LiveScreenPolicy.sidewaysFrame(HUD_UNITS * win.getScaleFactor(), win.getFramebufferWidth(), viewPx, model.width() / model.height());
-        LiveScreen.moving(turn > 0 && turn < 1 ? turn : open);
+        LiveScreen.moving(turn > 0 && turn < 1 ? turn : open > 0.002f ? open : Math.max(0, 2 * raise - 1));
         float openY = raised ? (lerp(turn, frame[1], wide[1]) - 0.5f) * VIEW * RAISED_Z : -0.12f;
         float x = lerp(open, f * restX + s.heldX, 0), y = lerp(open, HELD_Y + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -HELD_Z + s.heldZ, -RAISED_Z);
         float rest = 1 - open, pocket = 1 - raise, midway = 4 * open * rest; // the wrist turns on the way, as a hand's does
-        m.translate(x + f * 0.10f * pocket, y, z);
-        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * (-9 * rest - 16 * pocket)));
+        float toss = 4 * raise * pocket, flip = flip(raise);
+        m.translate(x + f * (0.10f * pocket - INWARDS * toss * rest), y + TOSS * toss * rest, z + TOWARDS * toss * rest);
+        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * (-9 * rest - 16 * pocket + 180 * flip)));
         m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((-5 + s.heldTilt) * rest - 38 * pocket - 7 * midway));
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(f * (-2.5f * rest - 14 * pocket)));
         if (turn != 0) { // onto its left side; both hands tip it a little on the way
@@ -83,6 +84,17 @@ public final class HeldPhoneRenderer {
         PhoneLayer.draw(m, q, light, raise, open, turn, arm == Arm.LEFT, tickDelta);
         m.pop();
     }
+
+    /**
+     * Out of the pocket the phone swings up a little too far and settles (TOSS, TOWARDS, INWARDS: up, to the eye and away
+     * from the window's edge), showing its back first; on the way it flips over. 1 with the back to the player, 0 with the screen.
+     */
+    private static float flip(float raise) {
+        float t = Math.min(1, raise / 0.92f);
+        return 1 - t * t * (3 - 2 * t);
+    }
+
+    private static final float TOSS = 0.27f, TOWARDS = 0.06f, INWARDS = 0.16f;
 
     /** Turns the held phone around its vertical axis, for close-up inspection of the back and sides (game tests). 0 in play. */
     public static float inspectYaw;

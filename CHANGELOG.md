@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1 - 2026-12-31
+**New**
+- The phone swings out of your pocket with its back first, flips over to its screen and settles in your hand, while light runs over the glass. Putting it away is the same the other way round.
+
+**Fixed**
+- Taking the phone out stuttered in large windows (4K): its graphics memory was given back two seconds after putting it away and made anew each time. It now stays ready while you are in a world, and is given back when you leave it.
+- After a short hitch of the game the phone jumped ahead. It now goes on from where it was.
+
 ## 1.2.0 - 2026-12-30
 **New**
 - Full screen videos (YouTube and other sites): the phone turns onto its side in your hand and the video fills its screen. The world, the hotbar and the hearts stay visible. Esc turns it back.

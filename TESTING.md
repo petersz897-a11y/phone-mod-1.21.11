@@ -1,5 +1,28 @@
 # Testing
 
+## 1.2.1 (2026-12-31)
+
+Same PC as for 1.2.0. Taking the phone out, 4 times per window size, screen limit off:
+
+| | Longest picture while it comes out, window 3840x2160 | Biggest step from one picture to the next |
+|---|---|---|
+| 1.2.0 | 18 to 21 ms, every time | 3.1 to 4.0% of the window, a jump (usual 1.1%) |
+| 1.2.1 on 1.19, 1.20.1, 1.21.5, 1.21.11 | 6 to 7 ms | even: its speed changes by at most about 1% of the window per picture |
+| 1.2.1 on 1.21.11 with 98 other mod files (Sodium, Iris, Simple Voice Chat and more) | 5 to 8 ms | the same |
+
+| Suite | Command (in `client-mod`) | Result |
+|---|---|---|
+| Taking out, opening, putting away, app animations | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=motion` | 66 passed each on 1.19, 1.20.1, 1.21.5, 1.21.11, and with the other mods |
+| The phone keeps still while turning and walking | the same with `steady` | 20 passed each on 1.19 and 1.21.11 |
+| Mod: unit tests | `.\gradlew.bat test` | 269 run, 0 failed (5 need a switch or a camera and are skipped) |
+| The whole test | `.\gradlew.bat prodClientGameTest --rerun` | 1.21.11: 393 passed, 1.19: 394 passed, each up to the 4K recording, which **stuttered** as with 1.2.0 while another game shared the graphics card (402 of 628 and 342 of 601 pictures were repeats) |
+| Recording, in turn with 1.2.0, while another game shared the graphics card and its video encoder | the same with `recording`; the two 4K checks for repeats and length only noted | 1.2.1: 40 passed in 2 of 3 runs. 1.2.0: 40 passed in 1 of 2. In the other run of each the encoder stalled and the check for sound and picture in step failed. 4K60 stuttered in all runs of both |
+| All 24 versions | `.\gradlew.bat compileGametestJava "-Pmc=<version>"` | compiled |
+
+Single pictures of 20 to 28 ms still happen now and then on 1.21.11, at random moments: two while the phone was at rest, two during a movement.
+The runs on 1.20.1 and 1.21.5, with the other mods and of `steady`, and the compiling, were done before the last small change (the phone counts as put away at 1% instead of 0.4%); the unit tests, both whole tests and `motion` on 1.21.11 after it.
+Not tested: Lunar Client itself, two players, and the versions not named here.
+
 ## 1.2.0 (2026-12-30)
 
 PC: RTX 4080 SUPER, Windows 11, normal Fabric.

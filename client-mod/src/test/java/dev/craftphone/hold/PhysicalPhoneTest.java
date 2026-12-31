@@ -31,7 +31,7 @@ class PhysicalPhoneTest {
         assertFalse(h.visible());
         assertTrue(h.toggleHeld());
         assertEquals(TAKING_OUT, h.state());
-        assertTrue(h.raise(1) < 0.5f, "animation starts at the pocket");
+        assertTrue(h.raise() < 0.5f, "animation starts at the pocket");
         until(h, HELD);
         assertTrue(h.open());
         assertEquals(OPENING, h.state());
@@ -65,10 +65,10 @@ class PhysicalPhoneTest {
         PhoneHold h = new PhoneHold();
         h.toggleHeld();
         run(h, 3);
-        float out = h.raise(1);
+        float out = h.raise();
         assertTrue(h.toggleHeld(), "changing your mind reverses the animation");
         assertEquals(PUTTING_AWAY, h.state());
-        assertEquals(out, h.raise(1), 1e-6, "from where it was, no jump");
+        assertEquals(out, h.raise(), 1e-6, "from where it was, no jump");
         h.toggleHeld();
         h.toggleHeld();
         h.toggleHeld();
@@ -82,7 +82,7 @@ class PhysicalPhoneTest {
         run(h, 3);
         h.forceStore(); // death or disconnect mid-animation
         assertEquals(STORED, h.state());
-        assertEquals(0, h.raise(0.5f), "nothing left in view");
+        assertEquals(0, h.raise(), "nothing left in view");
         assertEquals(PhoneHold.Event.NONE, run(h, SETTLE), "nothing pops up later");
         h.screenShown(); // phone screen appeared some other way
         assertEquals(OPEN, h.state());
@@ -106,7 +106,8 @@ class PhysicalPhoneTest {
             if (tick == SETTLE) h.screenClosed();
             h.tick();
             for (int f = 1; f <= 12; f++) {
-                float[] now = {h.raise(f / 12f), h.open(f / 12f)};
+                h.frame(50 / 12.0);
+                float[] now = {h.raise(), h.opened()};
                 for (int c = 0; c < 2; c++) {
                     float speed = now[c] - p[c];
                     assertTrue(Math.abs(speed) < 0.03f, "at most 3% of the way per frame, was " + speed + " at tick " + tick);
@@ -115,32 +116,47 @@ class PhysicalPhoneTest {
                     p[c] = now[c]; v[c] = speed;
                 }
             }
-            if (h.state() == OPENING && h.raise(1) < 0.97f) slowest++; // both at once: one movement, not two
+            if (h.state() == OPENING && h.raise() < 0.97f) slowest++; // both at once: one movement, not two
         }
         assertTrue(slowest > 0, "opening joins in before the phone is fully out");
         assertEquals(STORED, h.state());
+    }
+
+    @Test void aHitchDoesNotMakeThePhoneJump() {
+        PhoneHold h = new PhoneHold();
+        for (int f = 0; f < 200; f++) h.frame(5); // a game with 200 pictures a second
+        h.toggleHeld();
+        for (int f = 0; f < 30; f++) h.frame(5);
+        float before = h.raise();
+        h.frame(300);
+        assertTrue(h.raise() - before < 0.06f, "goes on from where it was seen last, moved by " + (h.raise() - before));
+        PhoneHold slow = new PhoneHold();
+        for (int f = 0; f < 100; f++) slow.frame(100); // ten pictures a second are no hitches: just as fast as elsewhere
+        slow.toggleHeld();
+        for (int f = 0; f < 6; f++) slow.frame(100);
+        assertTrue(slow.raise() > 0.9f, "in 0.6 s, was " + slow.raise());
     }
 
     @Test void turnsOnItsSideForAVideoAndBack() {
         PhoneHold h = new PhoneHold();
         h.open();
         until(h, OPEN);
-        assertEquals(0, h.turn(1));
+        assertEquals(0, h.turn());
         h.setSideways(true);
         float last = 0;
         int ticks = 0;
-        for (; ticks < SETTLE && h.turn(1) < 0.99f; ticks++) {
+        for (; ticks < SETTLE && h.turn() < 0.99f; ticks++) {
             h.tick();
-            assertTrue(h.turn(1) >= last - 1e-4f && h.turn(1) - last < 0.4f, "one smooth movement");
-            last = h.turn(1);
+            assertTrue(h.turn() >= last - 1e-4f && h.turn() - last < 0.4f, "one smooth movement");
+            last = h.turn();
         }
         assertTrue(ticks > 4 && ticks < 25, "quick, but to be seen (" + ticks + " ticks)");
         run(h, SETTLE);
-        assertEquals(1, h.turn(1), "and then at rest");
+        assertEquals(1, h.turn(), "and then at rest");
         h.screenClosed();
         until(h, STORED);
         run(h, SETTLE);
-        assertEquals(0, h.turn(1), "upright the next time, also when it was put away on its side");
+        assertEquals(0, h.turn(), "upright the next time, also when it was put away on its side");
     }
 
     @Test void flatPhoneTakesOverFromTheHeldOne() {
@@ -149,7 +165,7 @@ class PhysicalPhoneTest {
         h.open();
         until(h, OPEN);
         run(h, SETTLE);
-        assertEquals(0, h.raise(1), 0.01, "the 3D phone sinks away behind the flat one");
+        assertEquals(0, h.raise(), 0.01, "the 3D phone sinks away behind the flat one");
         h.toggleHeld();
         h.screenClosed();
         until(h, STORED);

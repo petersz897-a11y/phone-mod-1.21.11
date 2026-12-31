@@ -66,7 +66,7 @@ public final class LiveScreen {
     private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     public static final Identifier TEXTURE = Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/live_screen");
     public static final int W = LiveScreenPolicy.W, H = LiveScreenPolicy.H;
-    private static final int RELEASE_AFTER_TICKS = 40; // put away for 2 s: free the GPU memory
+    private static final int RELEASE_AFTER_TICKS = 40; // out of the world for 2 s: free the GPU memory
     private static final long BUSY_NANOS = 400_000_000L; // after input the interface animates: refresh every frame
 
     //? if >=1.21.6 <1.21.9
@@ -97,6 +97,7 @@ public final class LiveScreen {
 
     // measurements
     private static long frameStart, lastFrameEnd;
+    private static final double LONGEST_USUAL_MS = 100; // one long hitch doesn't make a slow game
     private static double frameMsEma = 16;
     private static long statFrames, statRenderNanos, statRefreshes, statRefreshNanos;
 
@@ -231,7 +232,13 @@ public final class LiveScreen {
     }
 
     // ---- per frame (GameRendererMixin) ----
-    public static void beginFrame() { frameStart = System.nanoTime(); dev.craftphone.hold.Walking.glide(); PhoneLayer.beginFrame(); }
+    public static void beginFrame() {
+        long now = System.nanoTime();
+        HeldPhoneController.get().hold().frame(frameStart == 0 ? 0 : (now - frameStart) / 1e6);
+        frameStart = now;
+        dev.craftphone.hold.Walking.glide();
+        PhoneLayer.beginFrame();
+    }
 
     //? if >=1.21.6
     public static void endFrame(FogRenderer fog) {
@@ -241,7 +248,7 @@ public final class LiveScreen {
         long now = System.nanoTime();
         statFrames++;
         statRenderNanos += now - frameStart;
-        if (lastFrameEnd != 0) frameMsEma += ((now - lastFrameEnd) / 1e6 - frameMsEma) * 0.1;
+        if (lastFrameEnd != 0) frameMsEma += (Math.min(LONGEST_USUAL_MS, (now - lastFrameEnd) / 1e6) - frameMsEma) * 0.1;
         lastFrameEnd = now;
         frame++;
         dev.craftphone.browser.PageView.receive();
@@ -264,11 +271,14 @@ public final class LiveScreen {
 
     /**
      * Fonts, pictures and the 3D model are made when they are first needed, which took a tenth of a second in the middle of the
-     * first take-out. So the home screen is drawn unseen just after entering a world, and again when its icons have been read.
+     * first take-out. So the home screen is drawn unseen just after entering a world, and again when its icons have been read;
+     * also when the window's size asks for another texture.
      */
     private static PhoneDisplay.View warmUp() {
         MinecraftClient c = MinecraftClient.getInstance();
-        if (warmFrames >= WARM_FRAMES || !settings().liveScreen || failed || c.world == null || c.player == null || HeldPhoneController.get().hold().visible()) return null;
+        if (!settings().liveScreen || failed || c.world == null || c.player == null || HeldPhoneController.get().hold().visible()) return null;
+        if (target == null || scale != wantedScale()) warmFrames = 0;
+        else if (warmFrames >= WARM_FRAMES) return null;
         if (++warmFrames != 1 && warmFrames != WARM_FRAMES) return null;
         HeldPhoneRenderer.prepare();
         dirty = true;
@@ -423,7 +433,7 @@ public final class LiveScreen {
         shown = null;
     }
 
-    /** Frees the texture and renderer (put away, live screen turned off, resource reload). Calls are unaffected. */
+    /** Frees the texture and renderer (world left, live screen turned off, resource reload). Calls are unaffected. */
     public static void release() {
         if (target == null) return;
         MinecraftClient.getInstance().getTextureManager().destroyTexture(TEXTURE);
@@ -451,10 +461,10 @@ public final class LiveScreen {
     }
 
     private static void tick(MinecraftClient c) {
-        PhoneLayer.tick(c.world != null && HeldPhoneController.get().hold().visible());
-        boolean inUse = settings().liveScreen && c.world != null && HeldPhoneController.get().hold().visible();
-        if (inUse) { idleTicks = 0; return; }
-        failed = false; // try again next time the phone is taken out
+        boolean seen = c.world != null && HeldPhoneController.get().hold().visible();
+        PhoneLayer.tick(c.world != null, seen);
+        if (!seen) failed = false; // try again next time the phone is taken out
+        if (settings().liveScreen && c.world != null) { idleTicks = 0; return; }
         if (target != null && ++idleTicks > RELEASE_AFTER_TICKS) release();
     }
 

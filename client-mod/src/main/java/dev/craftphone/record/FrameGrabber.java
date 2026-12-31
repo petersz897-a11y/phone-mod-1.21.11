@@ -4,6 +4,7 @@ import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.GpuTexture;
+import dev.craftphone.hold.HeldPhoneController;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.render.LiveScreen;
 import dev.craftphone.ui.PhoneDisplay;
@@ -178,7 +179,7 @@ public final class FrameGrabber {
         }
         if (r == null) return null;
         if (surface == RecordingRegions.Surface.LIVE_SCREEN) {
-            if (LiveScreen.target() == null) return null;
+            if (LiveScreen.target() == null || !HeldPhoneController.get().hold().visible()) return null; // in the pocket it only holds an old picture
             GpuTexture tex = LiveScreen.target().getColorAttachment();
             int lk = tex.getWidth(0) / LiveScreen.W;
             return crop(tex, r, lk, liveMasks(set, lk, r.x() * lk, r.y() * lk));

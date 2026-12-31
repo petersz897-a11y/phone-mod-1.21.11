@@ -80,6 +80,8 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                     new PhoneMotionCheck(ctx, this::check, this::log).run(); // first: it also measures the very first take-out
                     new AnimationCheck(ctx, this::check).run();
                 }
+                ctx.waitTicks(50);
+                check(ctx.computeOnClient(c -> dev.craftphone.render.LiveScreen.target() == null && dev.craftphone.render.PhoneLayer.samplesPerPixel() == 0), "out of the world the phone gives its graphics memory back");
                 log("RESULT: ALL CHECKS PASSED (motion checks only)");
                 return;
             }

@@ -78,7 +78,7 @@ public final class PhoneLayer {
     //? if >=1.21.6
     private static RawProjectionMatrix projection;
     //? end
-    private static int regionX, regionY;
+    private static int regionX, regionY, regionW, regionH;
     private static boolean pending, failed;
     private static int idleTicks;
 
@@ -114,8 +114,9 @@ public final class PhoneLayer {
         //? end
         ProjectionType oldType = RenderSystem.getProjectionType();
         try {
-            ensure((int) Math.ceil(right - left) + 2, (int) Math.ceil(bottom - top) + 2, turn <= 0 ? 0 : turn < 1 ? 1 : 2);
-            int rw = target.textureWidth / samples, rh = target.textureHeight / samples;
+            int w = (int) Math.ceil(right - left) + 2, h = (int) Math.ceil(bottom - top) + 2;
+            ensure(w, h, turn <= 0 ? 0 : turn < 1 ? 1 : 2, false);
+            int rw = regionW = Math.max(w, target.textureWidth / samples), rh = regionH = Math.max(h, target.textureHeight / samples);
             regionX = Math.round((left + right - rw) / 2);
             regionY = Math.round((top + bottom - rh) / 2);
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.getColorAttachment(), 0, target.getDepthAttachment(), 1);
@@ -199,7 +200,8 @@ public final class PhoneLayer {
 
     private static int lying; // 0 upright, 1 turning, 2 on its side: each has its own size
 
-    private static void ensure(int w, int h, int lies) {
+    /** @param unseen the phone is in the pocket: the moment to fit the size and the samples anew, which costs a hitch */
+    private static void ensure(int w, int h, int lies, boolean unseen) {
         MinecraftClient c = MinecraftClient.getInstance();
         if (queue == null) {
             //? if <26.2
@@ -232,19 +234,29 @@ public final class PhoneLayer {
         }
         int rw = (w + STEP - 1) / STEP * STEP, rh = (h + STEP - 1) / STEP * STEP;
         // On its side the phone is twice as large, its edges are straight, and a video plays: four samples, for the game's speed.
-        boolean refit = lies != lying;
+        boolean refit = lies != lying || unseen;
         lying = lies;
         if (target != null && !refit) { rw = Math.max(rw, tw / samples); rh = Math.max(rh, th / samples); }
+        // Swinging out of the pocket it is wider for a moment than at rest: that is fitted into the same texture, a little less fine.
+        if (target != null && !refit && lies == 0) { rw = tw / samples; rh = th / samples; }
         boolean tooSlow = samples > PICTURE && LiveScreen.frameMsEma() > TOO_SLOW_MS;
-        if (rw * samples == tw && rh * samples == th && target != null && !tooSlow) return;
-        int k = lies == 0 && (target == null || refit || samples > PICTURE) && LiveScreen.frameMsEma() < FINE_FRAME_MS && 16L * rw * rh <= FINE_PIXELS ? 2 * PICTURE : PICTURE;
+        if (rw * samples == tw && rh * samples == th && target != null && !tooSlow && !unseen) return;
+        int k = lies == 0 && (target == null || refit || samples > PICTURE) && LiveScreen.frameMsEma() < (samples > PICTURE ? TOO_SLOW_MS : FINE_FRAME_MS) && 16L * rw * rh <= FINE_PIXELS ? 2 * PICTURE : PICTURE;
         if (target != null && rw * k == tw && rh * k == th && k == samples) return;
         free();
         samples = k;
+        timesMade++;
         target = new SimpleFramebuffer("PhoneOS phone layer", rw * k, rh * k, true);
         picture = k == PICTURE ? target : new SimpleFramebuffer("PhoneOS phone layer", rw * PICTURE, rh * PICTURE, false);
         c.getTextureManager().registerTexture(TEXTURE, new LiveScreen.LiveTexture(picture));
+        if (!unseen) return;
+        // The graphics driver only gets the memory when it is first used: now, not when the phone comes into view.
+        RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.getColorAttachment(), 0, target.getDepthAttachment(), 1);
+        if (picture != target) Halve.copy(target, picture);
     }
+
+    private static int timesMade; // for tests: making it costs a hitch
+    public static int timesMade() { return timesMade; }
 
     /** Of the phone drawn last; 0 without the layer. */
     public static int samplesPerPixel() { return target == null ? 0 : samples * samples; }
@@ -266,19 +278,27 @@ public final class PhoneLayer {
         m.pushMatrix();
         m.scale(px, px); // window pixels, so every pixel averages exactly its own four samples
         //? if >=1.21.6
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, TEXTURE, regionX, regionY, 0, th, tw / PICTURE, th / PICTURE, tw, -th, tw, th, -1);
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, TEXTURE, regionX, regionY, 0, th, regionW, regionH, tw, -th, tw, th, -1);
         //? else
         //- ctx.draw(); // what was drawn before goes underneath
-        //- dev.craftphone.compat.Premultiplied.draw(m.peek().getPositionMatrix(), picture.getColorAttachment(), regionX, regionY, tw / PICTURE, th / PICTURE);
+        //- dev.craftphone.compat.Premultiplied.draw(m.peek().getPositionMatrix(), picture.getColorAttachment(), regionX, regionY, regionW, regionH);
         //? end
         m.popMatrix();
     }
 
     static void beginFrame() { pending = false; }
 
-    static void tick(boolean phoneVisible) {
-        if (phoneVisible) { idleTicks = 0; return; }
-        failed = false;
+    /**
+     * The layer is made before the phone is first seen and kept as long as the player is in a world: in a 4K window making it
+     * takes 20 ms, which made every take-out begin with a stop and a jump.
+     */
+    static void tick(boolean inWorld, boolean phoneVisible) {
+        if (!phoneVisible) failed = false;
+        if (inWorld && PhoneOS.get().settings().smoothEdges && !shaderPack()) {
+            idleTicks = 0;
+            if (!phoneVisible) ensure(0, 0, 0, true);
+            return;
+        }
         if (queue != null && ++idleTicks > RELEASE_AFTER_TICKS) release();
     }
 

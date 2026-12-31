@@ -6,6 +6,7 @@ import dev.craftphone.hold.HeldPhoneController;
 import dev.craftphone.hold.PhoneHold;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.render.LiveScreen;
+import dev.craftphone.render.PhoneLayer;
 import dev.craftphone.ui.PhoneDisplay;
 import dev.craftphone.ui.PhoneScreen;
 import dev.craftphone.ui.Rect;
@@ -224,11 +225,11 @@ final class LiveScreenCheck {
 
         measure();
 
-        // Put away: the GPU resources go.
+        // Put away: the GPU resources stay as long as the player is in the world, or the next take-out would begin with a stop.
         ctx.getInput().pressKey(HeldPhoneController.get().holdKey());
         waitFor(() -> state() == PhoneHold.State.STORED, 20);
         ctx.waitTicks(50);
-        check.accept(ctx.computeOnClient(c -> LiveScreen.target() == null), "put away: live screen texture released");
+        check.accept(ctx.computeOnClient(c -> LiveScreen.target() != null && PhoneLayer.samplesPerPixel() > 0), "put away: everything stays ready for the next time");
         ctx.runOnClient(c -> {
             NotesApp.store().get().notes.removeIf(x -> x.id.equals("live-screen-note") || x.text.equals("Typed on the 3D phone"));
             NotesApp.store().saveNow();
