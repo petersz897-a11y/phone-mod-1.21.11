@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 1.2.2 - 2026-12-31
 **Fixed**
 - Two hands were shown while one held the phone. The empty second hand is now out of view while the phone is out, and only comes up to hold the phone when it lies on its side. An item in your main hand stays visible beside an upright phone.
 - The open phone floated without a hand. Your hand now holds it at its edge.

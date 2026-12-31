@@ -1,13 +1,13 @@
 # Testing
 
-## Not released yet: one hand (2026-12-31)
+## 1.2.2 (2026-12-31)
 
 | Suite | Command (in `client-mod`) | Result |
 |---|---|---|
-| Hands beside the phone, compared with a picture without a player: in the hand, with a torch, open, on its side, phone in the main hand | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=hands` | 23 passed each on 1.19, 1.20.1, 1.21.5 and 1.21.11; fails without the change |
-| Taking out, opening, putting away; keeping still | the same with `motion` (1.19, 1.21.11) and `steady` (1.21.11) | 66 and 20 passed |
+| Hands beside the phone, compared with a picture without a player: in the hand, with a torch, open, on its side, phone in the main hand | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=hands` | 23 passed each on 1.19, 1.19.4, 1.20.1, 1.21.5, 1.21.11, 1.21.11 without a graphics card (`-PnoGpu`) and with 98 other mod files; fails without the change |
+| Taking out, opening, putting away; keeping still | the same with `motion` (1.19, 1.21.11) and `steady` (1.21.11) | 66 and 20 passed; `motion` also with the other mods |
 | The whole test | `.\gradlew.bat prodClientGameTest --rerun` | 1.19: all 456 passed. 1.21.11: 416 passed up to the 4K recording, which stuttered as before (350 of 605 pictures were repeats) |
-| Mod: unit tests | `.\gradlew.bat test --rerun` | 274 run, 0 failed (5 need a switch or a camera and are skipped) in 3 of 4 runs; in the other one, with other tests running on the PC, one of four sounds in a recording was 9 ms off (`gameSoundIsInTheFileWhenItWasPlayed`) |
+| Mod: unit tests | `.\gradlew.bat test --rerun` | 274 run, 0 failed (5 need a switch or a camera and are skipped) in 4 of 5 runs; in the other one, with other tests running on the PC, one of four sounds in a recording was 9 ms off (`gameSoundIsInTheFileWhenItWasPlayed`) |
 | All 24 versions | `.\gradlew.bat compileGametestJava "-Pmc=<version>"` | compiled |
 
 ## 1.2.1 (2026-12-31)
