@@ -85,7 +85,7 @@ public final class Gfx {
 
     /** Clips to a rectangle that moves and scales like everything drawn now; ends with disableScissor. */
     public static void clip(DrawContext ctx, Rect r) {
-        //? if <1.21.2
+        //? if <1.21.4
         //- r = r.transformed(ctx.getMatrices());
         //? end
         ctx.enableScissor(r.x(), r.y(), r.right(), r.bottom());
