@@ -5,7 +5,6 @@ import dev.craftphone.app.Scroll;
 import dev.craftphone.os.PhoneClock;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.Ui;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.Util;
 
 import java.io.IOException;
@@ -17,14 +16,14 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
-/** Lists the game's screenshots folder. Files stay on disk; opening uses the system image viewer. */
+/** Lists the game's screenshots folder, which has the Camera app's photos too. Files stay on disk; opening uses the system image viewer. */
 public final class ScreenshotsApp extends PhoneApp {
     private record Shot(Path path, long modified, long size) {}
     private final Scroll scroll = new Scroll();
     private volatile List<Shot> shots = List.of();
     private volatile boolean loading;
 
-    private static Path dir() { return MinecraftClient.getInstance().runDirectory.toPath().resolve("screenshots"); }
+    private static Path dir() { return dev.craftphone.record.Photos.folder(); }
 
     @Override public void onOpen() {
         loading = true;
@@ -49,9 +48,9 @@ public final class ScreenshotsApp extends PhoneApp {
             Util.getOperatingSystem().open(dir());
         });
         List<Shot> list = shots;
-        ui.fit(loading ? "Loading..." : list.size() + " screenshots (F2 takes one)", body.x() + 10, body.y(), body.w() - 20, ui.theme.muted());
+        ui.fit(loading ? "Loading..." : list.size() + " photos and screenshots", body.x() + 10, body.y(), body.w() - 20, ui.theme.muted());
         Rect area = new Rect(body.x(), body.y() + 13, body.w(), body.h() - 13);
-        if (!loading && list.isEmpty()) { AppHeader.empty(ui, area, "No screenshots yet", "Press F2 in game."); return; }
+        if (!loading && list.isEmpty()) { AppHeader.empty(ui, area, "No pictures yet", "Take one with the Camera app, or press F2 in game."); return; }
         ui.scrollClip(area, scroll);
         int y = area.y() - scroll.offset();
         for (Shot s : list) {

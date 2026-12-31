@@ -214,7 +214,7 @@ Four mod unit tests are skipped on purpose and shown as skipped: `RealCameraTest
 | Option | Effect |
 |---|---|
 | `-PtestBackend=http://localhost:18080` | also runs the live part against a running backend, with a second Minecraft client |
-| `-PgametestOnly=live`, `model`, `motion`, `online`, `online-sites`, `browser` (the downloaded Chromium), `recording` or `"phone view"` | runs only that part |
+| `-PgametestOnly=live`, `model`, `motion`, `online`, `online-sites`, `online-watch` (walking while videos play), `camera`, `browser` (the downloaded Chromium), `recording` or `"phone view"` | runs only that part |
 | `-PbrowserTest` | includes the online apps (needs Edge or Chrome and internet) and the fallback browser (downloads Chromium, 171 MB, once) |
 | `-PwithSvc` | loads Simple Voice Chat in both clients |
 | `-PskipVideo` / `-PnoWebcam` | no video calls / video calls with a generated picture only |

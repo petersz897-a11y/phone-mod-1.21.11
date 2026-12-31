@@ -227,7 +227,7 @@ final class BrowserCheck {
 
         // keyboard + Unicode into the input at page (20..320, 130..170)
         clickPage(150, 150);
-        check.accept(ctx.computeOnClient(c -> PhoneDisplay.live().typing()), "clicking the page takes keyboard focus (counts as typing for push-to-talk)");
+        check.accept(waitFor(() -> PhoneDisplay.live().typing(), 20), "clicking a text field of the page takes keyboard focus (counts as typing for push-to-talk)");
         String text = "Hello Мир ñ 日本 🎉";
         ctx.getInput().typeChars("Hello Мир ñ 日本 ");
         ctx.getInput().typeChar(0x1F389); // the test API's typeChars splits surrogate pairs; GLFW delivers whole code points

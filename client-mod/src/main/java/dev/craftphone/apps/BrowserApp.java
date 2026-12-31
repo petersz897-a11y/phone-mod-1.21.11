@@ -151,6 +151,8 @@ public final class BrowserApp extends PhoneApp {
 
     @Override public void onClose() { if (web != null) web.closeAll(); }
 
+    @Override public boolean looksAround() { return web != null && enabled(); }
+
     @Override public boolean back() {
         if (web != null && enabled() && web.back()) return true;
         if (cameFrom == null) return false;

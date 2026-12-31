@@ -59,6 +59,7 @@ final class OnlineCheck {
                 x.getResponseBody().write(d);
                 x.close();
             });
+            if ("online-watch".equals(System.getProperty("craftphone.gametestOnly"))) { watching(); return; }
             if (System.getProperty("craftphone.gametestOnly", "").startsWith("online-video")) { videoSpeed(); return; }
             if (!"online-sites".equals(System.getProperty("craftphone.gametestOnly"))) {
                 localPage();
@@ -297,6 +298,85 @@ final class OnlineCheck {
         }
     }
 
+    /** Walking and looking around while a video plays: in the page, in full screen, in Shorts. And typing into a page still types. */
+    private void watching() {
+        try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+            sp.getClientWorld().waitForChunksRender();
+            ctx.getInput().resizeWindow(1920, 1080);
+            ctx.waitTicks(20);
+            ctx.setScreen(PhoneScreen::new);
+            ctx.waitTicks(30);
+            ctx.runOnClient(c -> { if (PhoneOS.get().locked()) PhoneOS.get().unlock(""); PhoneOS.get().open("browser", BASE + "/"); });
+            b.loaded("start", 400, "local page");
+            ctx.waitTicks(20);
+            b.clickPage(150, 150);
+            check.accept(b.waitFor(() -> PhoneDisplay.live().typing(), 40), "a text field of the page takes the keyboard");
+            double still = walked(GLFW.GLFW_KEY_W);
+            ctx.getInput().typeChars("wasd");
+            check.accept(still < 0.05 && b.waitFor(() -> "typed:wasd".equals(engine().visible().title), 60), String.format("letters are typed there and nobody walks (%.2f blocks, '%s')", still, b.title()));
+            b.clickPage(120, 60);
+            check.accept(b.waitFor(() -> !PhoneDisplay.live().typing(), 40), "a tap beside the text field ends the typing");
+            check.accept(walked(GLFW.GLFW_KEY_W) > 2, "and the keys walk again, with the page still in use");
+            if (open("youtube", "youtube.com")) {
+                ctx.runOnClient(c -> engine().navigate(engine().visible(), "https://m.youtube.com/watch?v=aqz-KE-bpKQ")); // Big Buck Bunny, free licence
+                video("YouTube video");
+                closeAdvert();
+                watch("YouTube video", "watch-01-video", true);
+                fullScreen(() -> watch("full screen video", "watch-02-full-screen", false));
+                ctx.runOnClient(c -> engine().navigate(engine().visible(), "https://m.youtube.com/shorts"));
+                video("YouTube Shorts");
+                watch("Shorts", "watch-03-shorts", true);
+            }
+            ctx.setScreen(() -> null);
+            ctx.waitTicks(20);
+        }
+    }
+
+    private double walked(int key) {
+        double[] from = ctx.computeOnClient(c -> new double[]{c.player.getX(), c.player.getZ()});
+        ctx.getInput().holdKeyFor(key, 20);
+        ctx.waitTicks(6);
+        return ctx.computeOnClient(c -> Math.hypot(c.player.getX() - from[0], c.player.getZ() - from[1]));
+    }
+
+    private void watch(String what, String picture, boolean tap) {
+        if (tap) { // the page has the keyboard then, but no text field
+            b.clickPage(200, 300);
+            ctx.waitTicks(10);
+            b.eval("(()=>{window.cpV=[...document.querySelectorAll('video')].find(x=>x.videoWidth);return cpV.play().then(()=>1)})()");
+            double far = walked(GLFW.GLFW_KEY_S);
+            check.accept(far > 2, String.format("%s: walking after a tap on the page (%.1f blocks)", what, far));
+            ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+            ctx.waitTicks(3);
+        }
+        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen s && s.lookingAround()), what + (tap ? ": a right click lets the mouse turn the view" : ": the mouse turns the view at once"));
+        double t0 = number(b.eval("cpV.currentTime"));
+        float yaw = ctx.computeOnClient(c -> c.player.getYaw());
+        double[] from = ctx.computeOnClient(c -> new double[]{c.player.getX(), c.player.getZ()});
+        ctx.getInput().holdKey(GLFW.GLFW_KEY_W);
+        for (int i = 0; i < 30; i++) {
+            ctx.getInput().moveCursor(15, 0);
+            ctx.waitTick();
+            if (i == 15) ctx.takeScreenshot(picture + "-walking");
+        }
+        ctx.getInput().releaseKey(GLFW.GLFW_KEY_W);
+        ctx.waitTicks(10);
+        float turned = ctx.computeOnClient(c -> c.player.getYaw()) - yaw;
+        double far = ctx.computeOnClient(c -> Math.hypot(c.player.getX() - from[0], c.player.getZ() - from[1])), t1 = number(b.eval("cpV.currentTime"));
+        check.accept(Math.abs(turned) > 10 && far > 1, String.format("%s: walked %.1f blocks and turned %.0f degrees", what, far, turned));
+        check.accept(t1 > t0 + 0.5, String.format("%s: and it went on playing (%.1f to %.1f s)", what, t0, t1));
+        ctx.takeScreenshot(picture);
+        if (what.equals("Shorts")) {
+            String first = shownVideo();
+            ctx.getInput().scroll(-1);
+            ctx.waitTicks(2 * TICKS);
+            check.accept(!String.valueOf(first).equals(shownVideo()), "Shorts: the wheel shows the next video without the pointer");
+        }
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        ctx.waitTicks(3);
+        check.accept(ctx.computeOnClient(c -> !((PhoneScreen) c.currentScreen).lookingAround()), what + ": another right click brings the pointer back");
+    }
+
     /** Taps the app; its site must appear in the phone, with no page of buttons in between. False: the site did not load. */
     private boolean open(String app, String host) {
         ctx.runOnClient(c -> { PhoneOS.get().goHome(); PhoneOS.get().open(app); });
@@ -384,7 +464,9 @@ final class OnlineCheck {
 
     private static final String FULL_SCREEN_BUTTON = "(()=>{const e=document.querySelector('.fullscreen-icon');if(!e)return 'no button';const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return e.contains(document.elementFromPoint(x,y))?[x,y]:'hidden'})()";
 
-    private void fullScreen() {
+    private void fullScreen() { fullScreen(() -> {}); }
+
+    private void fullScreen(Runnable watching) {
         String box = b.eval("(()=>{const r=window.cpV.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()");
         var at = JsonParser.parseString(box).getAsJsonObject().getAsJsonArray("ok");
         if (at == null) return;
@@ -414,6 +496,7 @@ final class OnlineCheck {
         String share = b.eval("(()=>{const r=window.cpV.getBoundingClientRect();return Math.max(r.width/innerWidth,r.height/innerHeight)})()");
         check.accept(number(share) > 0.98 && number(share) < 1.02, "the full screen video fills the phone's screen (" + share + ")");
         shot("online-12-youtube-full-screen");
+        watching.run();
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         for (int i = 0; i < 4; i++) { ctx.waitTicks(1); ctx.takeScreenshot("online-12-turning-back-" + i); }
         ctx.waitTicks(TICKS);

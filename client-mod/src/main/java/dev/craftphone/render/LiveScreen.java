@@ -252,6 +252,7 @@ public final class LiveScreen {
         lastFrameEnd = now;
         frame++;
         dev.craftphone.browser.PageView.receive();
+        CameraFeed.prepare();
         PhoneDisplay.View v = wanted();
         if (v == null) v = warmUp();
         if (v == null) return;
@@ -305,7 +306,7 @@ public final class LiveScreen {
         MinecraftClient c = MinecraftClient.getInstance();
         ensure(c);
         int mx = -1, my = -1;
-        if (v == PhoneDisplay.View.LIVE && c.currentScreen instanceof PhoneScreen && physical()) {
+        if (v == PhoneDisplay.View.LIVE && c.currentScreen instanceof PhoneScreen s && !s.lookingAround() && physical()) {
             double[] p = toDisplay(c.mouse.getScaledX(c.getWindow()), c.mouse.getScaledY(c.getWindow()));
             if (p != null) { mx = (int) p[0]; my = (int) p[1]; }
         }

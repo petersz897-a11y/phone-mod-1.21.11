@@ -44,7 +44,10 @@ public abstract class HeldItemRendererMixin {
         HeldPhoneController ctl = HeldPhoneController.get();
         if (!ctl.hold().visible() || player != MinecraftClient.getInstance().player) return;
         Hand phoneHand = ctl.inOffHand(player) ? Hand.OFF_HAND : Hand.MAIN_HAND;
-        if (hand != phoneHand) return;
+        if (hand != phoneHand) {
+            if (item.isEmpty() && HeldPhoneRenderer.bothHands()) ci.cancel(); // it holds the other end of the phone
+            return;
+        }
         Arm arm = hand == Hand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
         // Without the sway of turning, walking and being hurt, which vanilla has already put into the pose: the phone is there to be read.
         matrices.push();

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.textures.TextureFormat;
 import dev.craftphone.CraftPhoneClient;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.render.LiveScreen;
+import dev.craftphone.ui.PhoneDisplay;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.Ui;
 import net.minecraft.client.MinecraftClient;
@@ -25,7 +26,7 @@ import java.util.function.Supplier;
 /**
  * Draws the visible tab's page into a rectangle through the normal GUI path (so it also appears on the held 3D phone)
  * and turns mouse and keyboard input on that rectangle into page events. Takes the phone's keyboard focus when the
- * page is clicked, so typing into a web page counts as typing (push-to-talk stays quiet).
+ * page is clicked; it counts as typing (nobody walks, push-to-talk stays quiet) only while a text field of the page has it.
  */
 public final class PageView implements Ui.Pointer, Ui.Focusable {
     private static final Identifier[] IDS = {Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/browser_page"), Identifier.of(CraftPhoneClient.MOD_ID, "dynamic/browser_page_2")};
@@ -38,7 +39,9 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
     private final BrowserEngine engine = BrowserEngine.get();
     private Rect rect = new Rect(0, 0, 1, 1);
     private Ui ui;
-    private boolean focused;
+    private boolean focused, typing, asked;
+    private long askedAt;
+    private static boolean told; // that a right click lets the player look around
     private int lastMoveX = -1, lastMoveY = -1, pressedButton = -1;
 
     public Rect rect() { return rect; }
@@ -58,6 +61,7 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
         engine.ensure(t, view[0], view[1], true);
         ui.onPointer(r, this);
         if (focused && ui.focused() != this) { focused = false; engine.focus(t, false); }
+        if (focused) watchTyping(t); else typing = false;
         hover(ui.mouseX, ui.mouseY);
         PageTexture texture = shown(t);
         if (!t.live || texture == null || texture.w > texture.h != r.w() > r.h()) return false; // or still the picture from before the phone was turned
@@ -106,7 +110,10 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
         to.tab = f.tab();
         front = 1 - front;
         drop();
-        if (MOTION.picture(System.currentTimeMillis())) PhoneOS.get().touch(); // watching counts as use: the phone must not lock during a video
+        if (MOTION.picture(System.currentTimeMillis())) {
+            PhoneOS.get().touch(); // watching counts as use: the phone must not lock during a video
+            if (!told && MinecraftClient.getInstance().player != null) { told = true; PhoneDisplay.live().hint("Right-click: look around"); }
+        }
         LiveScreen.pictureArrived();
     }
 
@@ -132,6 +139,8 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
         if (!focused) { focused = true; engine.focus(t, true); }
         int[] p = page(x, y);
         pressedButton = button;
+        asked = false;
+        askedAt = 0; // it may be a text field: see at once
         engine.mouse(t, "press", p[0], p[1], button, doubled ? 2 : 1, mods(), 0);
     }
 
@@ -172,6 +181,22 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
     }
 
     // ---- keyboard ----
+    private static final long ASK_MS = 200, NO_ANSWER_MS = 2000;
+    /** Whether a text field has the keyboard, also one inside a component or frame. A frame of another site can't be looked into: it may have one. */
+    private static final String TEXT_FIELD = "(()=>{let e=document.activeElement;for(;;){let n=e&&e.shadowRoot&&e.shadowRoot.activeElement;try{n=n||e&&e.contentDocument&&e.contentDocument.activeElement}catch(x){}if(!n)break;e=n}"
+            + "return !!e&&(e.isContentEditable||/^(TEXTAREA|IFRAME)$/.test(e.tagName)||e.tagName=='INPUT'&&!/^(button|checkbox|radio|range|submit|reset|color|file|image)$/.test(e.type))})()";
+
+    /** Pages move the keyboard to a text field and away by themselves, so the page is asked again and again while it has the keys. */
+    private void watchTyping(WebTab t) {
+        long now = System.currentTimeMillis();
+        if (now - askedAt < (asked ? NO_ANSWER_MS : ASK_MS)) return;
+        asked = true;
+        askedAt = now;
+        engine.eval(t, TEXT_FIELD, r -> { asked = false; typing = r.replace(" ", "").contains("\"ok\":true"); });
+    }
+
+    @Override public boolean typing() { return typing; }
+
     @Override public boolean keyPressed(KeyInput input, Supplier<String> clipboardGet, Consumer<String> clipboardSet) {
         WebTab t = engine.visible();
         if (t != null && !(engine.ownClipboard() && clipboard(t, input))) engine.key(t, input.key(), input.scancode(), input.modifiers());

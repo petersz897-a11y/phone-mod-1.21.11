@@ -9,7 +9,9 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The open phone. Two ways to show the same {@link PhoneDisplay}:
@@ -33,6 +35,8 @@ public final class PhoneScreen extends Screen {
     private final Spring turn = new Spring(1 / TURN_MS);
     private long drawnAt = System.nanoTime();
     private boolean looking; // the mouse went down beside the phone: dragging turns the camera
+    private boolean free;    // the mouse turns the camera without a button, and there is no pointer
+    private double seenX, seenY, pointerX, pointerY; // where the mouse was last, in GUI units; where the pointer comes back, in window units
 
     public PhoneScreen() {
         super(Text.literal("PhoneOS"));
@@ -76,7 +80,7 @@ public final class PhoneScreen extends Screen {
         Gfx.round(ctx, phone, 20, t.body());
         Gfx.round(ctx, phone.inset(1), 19, Theme.mix(t.body(), 0xFF3A3F4A, 0.35f));
         Gfx.round(ctx, phone.inset(2), 18, t.body());
-        if (t1 == 0 || t1 == 1) display.render(ctx, screen, mouseX, Math.round(mouseY - slide), PhoneDisplay.View.LIVE);
+        if (t1 == 0 || t1 == 1) display.render(ctx, screen, free ? -1 : mouseX, free ? -1 : Math.round(mouseY - slide), PhoneDisplay.View.LIVE);
         else Gfx.round(ctx, screen, 14, 0xFF000000); // dark while it changes its shape
         Gfx.roundOff(ctx, screen, 14, t.body());
         dev.craftphone.record.RecordingRegions.phone2d(slide == 0 ? screen : null); // "phone window only" recordings crop this
@@ -90,6 +94,7 @@ public final class PhoneScreen extends Screen {
     }
 
     @Override public void tick() {
+        if (free && (display.typing() || os.calls().state() == dev.craftphone.voice.CallManager.State.INCOMING)) lookAround(false); // now the pointer is needed
         if (closingAt != 0 && System.nanoTime() - closingAt > SLIDE_OUT_MS * 1e6) super.close();
     }
 
@@ -128,9 +133,44 @@ public final class PhoneScreen extends Screen {
         return phone.contains(x, y) ? new double[]{x, y} : null;
     }
 
+    /** The mouse turns the player's view instead of moving a pointer over the phone. */
+    public boolean lookingAround() { return free; }
+
+    /** Switches between the two. The pointer comes back where it was. */
+    public void lookAround(boolean on) {
+        if (on == free || on && client.player == null) return;
+        free = on;
+        if (on) {
+            display.blur(); // what is being written ends here
+            pointerX = client.mouse.getX();
+            pointerY = client.mouse.getY();
+            seenX = pointerX * width / client.getWindow().getWidth();
+            seenY = pointerY * height / client.getWindow().getHeight();
+            display.hint("Right-click: pointer");
+        } else {
+            var mouse = (dev.craftphone.mixin.MouseAccessor) client.mouse;
+            mouse.craftphone$setX(pointerX);
+            mouse.craftphone$setY(pointerY);
+            display.hint(null);
+        }
+        int cursor = on ? InputUtil.GLFW_CURSOR_DISABLED : InputUtil.GLFW_CURSOR_NORMAL;
+        //? if >=1.21.9
+        InputUtil.setCursorParameters(client.getWindow(), cursor, pointerX, pointerY);
+        //? else
+        //- InputUtil.setCursorParameters(client.getWindow().getHandle(), cursor, pointerX, pointerY);
+        //? end
+        LiveScreen.markDirty();
+    }
+
     // ---- input: forwarded to the one display ----
     @Override public boolean mouseClicked(Click click, boolean doubled) {
+        if (free) {
+            if (click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT || !display.clickedLookingAround()) lookAround(false);
+            LiveScreen.markDirty();
+            return true;
+        }
         double[] p = toDisplay(click.x(), click.y());
+        if (click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && (p == null || display.looksAround())) { lookAround(true); return true; }
         looking = p == null;
         if (looking) return false;
         display.click(p[0], p[1], click.button(), doubled, this::close);
@@ -139,9 +179,17 @@ public final class PhoneScreen extends Screen {
     }
 
     /** What the mouse passes over lights up: the picture on the phone is needed at once. */
-    @Override public void mouseMoved(double x, double y) { if (toDisplay(x, y) != null) LiveScreen.markDirty(); }
+    @Override public void mouseMoved(double x, double y) {
+        if (free) {
+            Walking.look(x - seenX, y - seenY);
+            seenX = x;
+            seenY = y;
+            os.touch();
+        } else if (toDisplay(x, y) != null) LiveScreen.markDirty();
+    }
 
     @Override public boolean mouseDragged(Click click, double offsetX, double offsetY) {
+        if (free) return true;
         if (looking) { Walking.look(offsetX, offsetY); return true; }
         double[] p = toDisplay(click.x(), click.y());
         if (p == null || !display.drag(p[0], p[1])) return false;
@@ -151,22 +199,26 @@ public final class PhoneScreen extends Screen {
 
     @Override public boolean mouseReleased(Click click) {
         looking = false;
-        double[] p = toDisplay(click.x(), click.y());
+        double[] p = free ? null : toDisplay(click.x(), click.y());
         display.release(p == null ? -1 : p[0], p == null ? -1 : p[1]); // always ends a press, even off the screen
         LiveScreen.markDirty();
         return super.mouseReleased(click);
     }
 
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double h, double v) {
-        double[] p = toDisplay(mouseX, mouseY);
+        double[] p = free ? middle() : toDisplay(mouseX, mouseY);
         if (p == null) p = new double[]{-1, -1};
         display.scroll(p[0], p[1], v);
         LiveScreen.markDirty();
         return true;
     }
 
+    /** Without a pointer the mouse wheel is for whatever fills the screen. */
+    private double[] middle() { return LiveScreen.physical() ? new double[]{LiveScreen.W / 2.0, LiveScreen.H / 2.0} : new double[]{screen.cx(), screen.cy()}; }
+
     @Override public boolean keyPressed(KeyInput input) {
         if (closingAt != 0) return true;
+        if (free && input.key() == GLFW.GLFW_KEY_ESCAPE && !display.sideways()) { lookAround(false); return true; }
         Walking.keyPressed(input);
         boolean used = display.keyPressed(input, this::close);
         LiveScreen.markDirty();
@@ -184,6 +236,7 @@ public final class PhoneScreen extends Screen {
     //? end
     @Override public void removed() {
         super.removed();
+        lookAround(false);
         display.leaveSideways();
         display.blur();
         dev.craftphone.record.RecordingRegions.phone2d(null);

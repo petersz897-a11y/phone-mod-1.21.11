@@ -25,6 +25,12 @@ public abstract class PhoneApp {
     /** Whether the app wants the whole screen with the phone on its side, as for a video; {@link #render} then gets a wide area. */
     public boolean sideways() { return false; }
 
+    /** Whether a right click on the app lets the mouse turn the player's view, as for a camera or a video; the next one brings the pointer back. */
+    public boolean looksAround() { return false; }
+
+    /** A left click while the mouse turns the view. Return false to bring the pointer back. */
+    public boolean clickedLookingAround() { return false; }
+
     /** Handles the Back action inside the app. Return false to let the OS go home. */
     public boolean back() { return false; }
 

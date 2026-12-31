@@ -56,6 +56,8 @@ public final class RecordingStudioApp extends PhoneApp {
         reload();
     }
 
+    @Override public void openTarget(String target) { if (target.equals("library")) { tab = 1; scroll.toTop(); } }
+
     @Override public void onClose() {
         var tm = MinecraftClient.getInstance().getTextureManager();
         for (Identifier id : thumbs.values()) tm.destroyTexture(id);

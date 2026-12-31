@@ -1,5 +1,6 @@
 package dev.craftphone.mixin;
 
+import dev.craftphone.render.CameraFeed;
 import dev.craftphone.render.LiveScreen;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
@@ -22,6 +23,10 @@ abstract class GameRendererMixin {
 
     @Inject(method = "render(Lnet/minecraft/client/render/RenderTickCounter;Z)V", at = @At("HEAD"))
     private void craftphone$frameStart(RenderTickCounter counter, boolean tick, CallbackInfo ci) { LiveScreen.beginFrame(); }
+
+    /** The world is drawn, the hand not yet: what the phone's camera sees. */
+    @Inject(method = "renderHand", at = @At("HEAD"))
+    private void craftphone$worldDrawn(CallbackInfo ci) { CameraFeed.worldDrawn(); }
 
     @Inject(method = "render(Lnet/minecraft/client/render/RenderTickCounter;Z)V", at = @At("TAIL"))
     private void craftphone$frameEnd(RenderTickCounter counter, boolean tick, CallbackInfo ci) {

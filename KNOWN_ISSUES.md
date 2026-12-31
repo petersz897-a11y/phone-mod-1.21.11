@@ -44,6 +44,9 @@ Details and measurements are in `reports/`. Everything here is true for version 
 ## Recording Studio
 - Needs FFmpeg on the PC (not bundled). 4K needs a graphics card that can encode it. A recording is called "native 4K" only when the game really renders 3840x2160.
 - "Game audio: this game only" does not contain sound from web pages in the phone's browser. It does contain voices from a voice chat mod.
+- The Camera films with at most 1080 pixels on the short side. An upright picture is a 9:16 part of your window, so it is as sharp as the window: 608x1080 in a window 1080 pixels high.
+- The Camera has no selfie camera: that would mean drawing the world a second time. With a shader pack (Iris) hand and phone could show up in its pictures; that was not tested.
+- While the Camera films, the red REC mark shows in the corner of your window too, as with every recording. It is not in the video.
 - F1 hides Minecraft's whole overlay, the red REC mark too.
 - Consent for recording a call is enforced by the server's signals and by the mod. A modified client could record anyway, like any screen recorder.
 - A third person joining during a recording is handled by the server (it stops) but was tested only there, not in the game.
@@ -56,6 +59,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - Twitch shows its own "open the app" window over the video; close it with the X. "Open the app" does nothing. TikTok's website sends about 576p (576x1024 upright).
 - Full screen shows the video as large as the turned phone: 1080p in a window 1440 pixels high, 1440p in a 4K window. When the game runs below 50 FPS, the video is limited to about 30 pictures a second, so that the game keeps its speed. On a slow connection YouTube steps down by itself. The first video after installing starts blurry and is at 1080p after some seconds.
 - A call that comes in turns the phone upright again. The Recording Studio's "phone only" mode records the turned video lying on its side.
+- A page inside another site's page (an embedded player) can't be asked whether you are typing in it, so the keys belong to it after a tap. Right-click to walk again.
 - No file uploads, camera, location or notifications, and no right-click menu. The microphone works only on sites where you turn it on in the menu.
 - Minecraft's volume sliders don't affect web pages.
 - A Twitch stream can stop for a second or two shortly after it starts, then goes on by itself (watched for 45 seconds, three times, on 1.21.11).

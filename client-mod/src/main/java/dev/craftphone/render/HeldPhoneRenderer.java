@@ -51,17 +51,28 @@ public final class HeldPhoneRenderer {
         float f = arm == Arm.RIGHT ? 1 : -1;
         var win = MinecraftClient.getInstance().getWindow();
         float viewPx = win.getFramebufferHeight(), restX = restX();
-        if (drawArm && open < 0.97f) { // by then it has sunk below the window's edge
+        float turned = raised ? h.turn() : 0;
+        if (drawArm) {
+            // Vanilla's empty-hand pose puts the fist at the screen edge; shift it in under the phone. Raised, it holds the phone from behind.
+            float up = raised ? open : 0, rest1 = 1 - up;
             m.push();
-            // Vanilla's empty-hand pose puts the fist at the screen edge; shift it in under the phone.
-            m.translate(f * (restX - 0.40f) + s.heldX, 0.17f + s.heldY, s.heldZ);
-            armDrawer.draw(m, q, light, 1 - raise + open, swing, arm);
+            m.translate(f * (lerp(up, restX + s.heldX * f, lerp(turned, ARM_UP[0], ARM_SIDE[0])) - 0.40f), 0.17f + lerp(up, s.heldY, lerp(turned, ARM_UP[1], ARM_SIDE[1])), lerp(up, s.heldZ, lerp(turned, ARM_UP[2], ARM_SIDE[2])));
+            armDrawer.draw(m, q, light, 1 - raise + (raised ? 0 : open), swing * rest1, arm);
             m.pop();
+            var player = MinecraftClient.getInstance().player;
+            boolean offHand = HeldPhoneController.get().inOffHand(player);
+            if (bothHands() && (offHand ? player.getMainHandStack() : player.getOffHandStack()).isEmpty()) {
+                float there = offHand ? turned : 1; // an empty main hand is in view already and moves over; the off hand comes up from below
+                m.push();
+                m.translate(-f * there * (ARM_SIDE[0] - 0.40f), there * (0.17f + ARM_SIDE[1]), there * ARM_SIDE[2]);
+                armDrawer.draw(m, q, light, offHand ? 0 : 1 - turned, 0, arm.getOpposite());
+                m.pop();
+            }
         }
         m.push();
         float[] frame = LiveScreenPolicy.raisedFrame(HUD_UNITS * win.getScaleFactor(), viewPx);
         PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
-        float turn = raised ? h.turn() : 0, turning = 4 * turn * (1 - turn);
+        float turn = turned, turning = 4 * turn * (1 - turn);
         float[] wide = LiveScreenPolicy.sidewaysFrame(HUD_UNITS * win.getScaleFactor(), win.getFramebufferWidth(), viewPx, model.width() / model.height());
         LiveScreen.moving(turn > 0 && turn < 1 ? turn : open > 0.002f ? open : Math.max(0, 2 * raise - 1));
         float openY = raised ? (lerp(turn, frame[1], wide[1]) - 0.5f) * VIEW * RAISED_Z : -0.12f;
@@ -98,6 +109,12 @@ public final class HeldPhoneRenderer {
 
     /** Turns the held phone around its vertical axis, for close-up inspection of the back and sides (game tests). 0 in play. */
     public static float inspectYaw;
+
+    /** Where the hand is behind the raised phone, upright and on its side: to the side, up, and towards the eye. */
+    public static final float[] ARM_UP = {0.16f, 0, 0}, ARM_SIDE = {0.57f, 0.12f, 0};
+
+    /** On its side the raised phone is held with both hands, if the other one is empty. */
+    public static boolean bothHands() { return LiveScreen.raised() && HeldPhoneController.get().hold().turn() > 0.01f; }
 
     /** View height per unit of distance: 2 tan(35 degrees), as the hand is drawn with a fixed 70 degree field of view. */
     private static final float VIEW = 1.4f;

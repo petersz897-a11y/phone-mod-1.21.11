@@ -11,6 +11,7 @@
     "GuiRendererMixin",
     "HeldItemRendererMixin",
     "MinecraftClientMixin",
+    "MouseAccessor",
     "PushToTalkInputMixin",
     "PushToTalkMouseMixin",
     "RecordingFrameLimitMixin",

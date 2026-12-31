@@ -1,5 +1,14 @@
 # Changelog
 
+## Not released yet
+**New**
+- Camera, one app for photos and videos. The phone's screen is the viewfinder; your own view stays as it is. Photos and videos show the world without hotbar, hand and phone. Zoom with the mouse wheel, turn the phone for wide pictures. Photos go to the Gallery, videos to the Recording Studio's library. The Recording Studio stays for recording the game, the phone or a call.
+- Walk, jump and turn while a video plays: in Shorts, in normal videos and in full screen. Right-click and the mouse turns your view, right-click again and the pointer is back. In full screen it turns your view at once; a click brings the pointer.
+- Your hand stays in view behind the open phone. On its side the phone is held with both hands, if the other one is empty.
+
+**Changed**
+- A tap on a web page no longer stops you from walking. The movement keys belong to the page only while a text field in it is being written in. So Space jumps and no longer pauses a video; tap the video for that.
+
 ## 1.2.1 - 2026-12-31
 **New**
 - The phone swings out of your pocket with its back first, flips over to its screen and settles in your hand, while light runs over the glass. Putting it away is the same the other way round.

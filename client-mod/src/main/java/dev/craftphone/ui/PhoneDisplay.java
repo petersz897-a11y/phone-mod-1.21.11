@@ -10,6 +10,7 @@ import dev.craftphone.net.BackendClient;
 import dev.craftphone.os.PhoneClock;
 import dev.craftphone.os.Notification;
 import dev.craftphone.os.PhoneOS;
+import dev.craftphone.render.LiveScreen;
 import dev.craftphone.voice.CallManager;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -77,7 +78,29 @@ public final class PhoneDisplay {
     public void blur() { ui.focus(null); }
 
     /** Whether a text field on the phone has keyboard focus (push-to-talk is ignored while typing). */
-    public boolean typing() { return ui.focused() != null; }
+    public boolean typing() { return ui.focused() != null && ui.focused().typing(); }
+
+    /** The app on the screen, with nothing over it, or null. */
+    private PhoneApp front() { return os.locked() || recentsOpen || shadeOpen || os.calls().active() && !callHidden ? null : os.currentApp(); }
+
+    boolean looksAround() { return front() != null && front().looksAround(); }
+    boolean clickedLookingAround() { os.touch(); return front() != null && front().clickedLookingAround(); }
+
+    private static final long HINT_MS = 4000;
+    private String hint;
+    private long hintAt;
+
+    /** A short line over whatever is on the screen, for a few seconds; null takes it away. */
+    public void hint(String text) { hint = text; hintAt = System.currentTimeMillis(); LiveScreen.markDirty(); }
+
+    private void renderHint(Rect s, int y) {
+        if (hint == null) return;
+        if (System.currentTimeMillis() - hintAt > HINT_MS) { hint = null; return; }
+        ui.stir(); // or it would stay until something else moves
+        int w = Math.min(s.w() - 8, ui.font.getWidth(hint) + 14);
+        Gfx.round(ui.ctx, s.cx() - w / 2, y, w, 14, 7, 0xC8000000);
+        ui.fit(hint, new Rect(s.cx() - w / 2, y, w, 14), 0xFFFFFFFF);
+    }
 
     /** An app fills the whole screen and the phone lies on its side. Whatever comes over it is upright again. */
     public boolean sideways() {
@@ -107,6 +130,7 @@ public final class PhoneDisplay {
         window = null;
         ctx.fill(area.x(), area.y(), area.right(), area.bottom(), 0xFF000000);
         os.currentApp().render(ui, area);
+        renderHint(area, area.y() + 20);
         ui.end();
         Gfx.round(ctx, area.x() + 3, area.cy() - 14, 8, 28, 4, 0xFF000000); // the camera
         Gfx.circle(ctx, area.x() + 7, area.cy() - 8, 2, 0xFF1A2230);
@@ -185,6 +209,7 @@ public final class PhoneDisplay {
             }
         }
         renderStatusBar(new Rect(screen.x(), screen.y(), screen.w(), STATUS_H), locked, front, recents, live);
+        if (live && !locked) renderHint(screen, screen.y() + STATUS_H + 24);
         ui.end();
         ctx.disableScissor();
         // Camera cut-out over the screen edge.
@@ -431,6 +456,10 @@ public final class PhoneDisplay {
         }
         if (os.locked()) return Walking.active() && MinecraftClient.getInstance().options.jumpKey.matchesKey(input) || lock.keyPressed(input) || closeOnToggle(input, close);
         Ui.Focusable in = ui.focused();
+        if (in != null && !in.typing()) { // a web page in which nothing is being written: walking and the phone's own keys come first
+            if (Walking.moves(input)) return true;
+            if (isToggle(input) && Walking.active()) return closeOnToggle(input, close);
+        }
         if (in != null) {
             MinecraftClient client = MinecraftClient.getInstance();
             if (in.keyPressed(input, () -> client.keyboard.getClipboard(), s -> client.keyboard.setClipboard(s))) return true;
@@ -444,16 +473,20 @@ public final class PhoneDisplay {
     }
 
     private static boolean closeOnToggle(KeyInput input, Runnable close) {
-        var ctl = dev.craftphone.hold.HeldPhoneController.get();
-        if (CraftPhoneClient.toggleKey().matchesKey(input) || ctl.closeKey().matchesKey(input) || ctl.mouseModeKey().matchesKey(input)) close.run();
+        if (isToggle(input)) close.run();
         return true;
+    }
+
+    private static boolean isToggle(KeyInput input) {
+        var ctl = dev.craftphone.hold.HeldPhoneController.get();
+        return CraftPhoneClient.toggleKey().matchesKey(input) || ctl.closeKey().matchesKey(input) || ctl.mouseModeKey().matchesKey(input);
     }
 
     public boolean charTyped(CharInput input) {
         os.touch();
         if (os.locked()) return lock.charTyped(input);
         Ui.Focusable in = ui.focused();
-        if (in != null) return in.charTyped(input);
+        if (in != null) return !in.typing() && Walking.active() || in.charTyped(input);
         PhoneApp app = os.currentApp();
         if (app == null && !recentsOpen) return Walking.active() || home.charTyped(input, ui); // in a world, letters walk
         String typed = input.asString();
