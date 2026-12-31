@@ -31,6 +31,21 @@ Not tested: Lunar Client, shader packs, filming in third person, the Camera in a
 | Mod: unit tests | `.\gradlew.bat test --rerun` | 274 run, 0 failed (5 need a switch or a camera and are skipped) in 4 of 5 runs; in the other one, with other tests running on the PC, one of four sounds in a recording was 9 ms off (`gameSoundIsInTheFileWhenItWasPlayed`) |
 | All 24 versions | `.\gradlew.bat compileGametestJava "-Pmc=<version>"` | compiled |
 
+## The slow start of FFmpeg, tested on its own before 1.3.0 (2026-12-31)
+
+PC: RTX 4080 SUPER, Windows 11, normal Fabric, 1.21.11. Medal was recording all the time. What was wrong: [reports/recording-stall.md](reports/recording-stall.md).
+
+| Suite | Command (in `client-mod`) | Result |
+|---|---|---|
+| Mod: unit tests | `.\gradlew.bat test` | 280 run, 0 failed (5 need a switch or a camera and are skipped) |
+| Recording with NVIDIA's encoder | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=recording` | all checks passed in 3 of 3 runs, 0 to 1 repeats after the first second. In two of them no other game was busy; the first was not watched for that, and ran before the last changes to the code |
+| The same while Lunar Client took 40 to 75% of the card | the same | **failed in 2 of 2 runs**: 618 of 629 and 575 of 605 pictures were repeats |
+| The same with AMD's encoder (the test changed for it) | the same | 4K: passed in 3 of 3 runs, once beside Lunar Client. All checks: 2 of 3; in the other run two later recordings got no pictures, probably because the window was minimized |
+| The old code with AMD's encoder | the same | failed: 227 of 603 pictures were repeats |
+| Older versions | `.\gradlew.bat compileGametestJava "-Pmc=<version>"` | 1.19, 1.20.1 and 1.21.5 compiled |
+
+Not tested: consent with two players (its test was changed to wait for the start), Lunar Client itself, and recording on versions other than 1.21.11.
+
 ## 1.2.1 (2026-12-31)
 
 Same PC as for 1.2.0. Taking the phone out, 4 times per window size, screen limit off:

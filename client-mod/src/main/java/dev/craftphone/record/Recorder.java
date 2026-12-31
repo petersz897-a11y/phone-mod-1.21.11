@@ -25,6 +25,7 @@ import java.util.function.Consumer;
  * One recording. Threads:
  * <ul>
  *   <li>render thread: only {@link #wantFrame()} and {@link #submit} (never blocks; a full queue drops the frame and counts it);</li>
+ *   <li>start: launches FFmpeg, which can take Windows seconds; the clock runs from then on;</li>
  *   <li>writer: converts pictures to I420, repeats/drops for a constant frame rate, writes to FFmpeg's stdin;</li>
  *   <li>audio: pulls exactly the clock's due samples from each track's sources, writes PCM to FFmpeg over loopback TCP;</li>
  *   <li>monitor: file size, free space, FFmpeg health, CPU/GPU load, once a second.</li>
@@ -36,6 +37,7 @@ public final class Recorder {
     private static final Logger LOG = LoggerFactory.getLogger("PhoneOS");
     public static final int QUEUE = 4; // frames in flight; also the number of GPU readback buffers
     private static final long ENCODER_START_NANOS = 3_000_000_000L; // pictures lost until then say nothing about the load
+    private static final long LATE_NANOS = 250_000_000L; // the graphics card hands a picture over 1 to 3 frames later: an older one is not expected any more
     private static final long STALLED_NANOS = 15_000_000_000L; // FFmpeg writes twice a second; the start at 4K takes up to 3 s
     public static final String MARKER = ".recording"; // next to an MKV that is still being written; left behind by a crash
 
@@ -62,13 +64,15 @@ public final class Recorder {
     private final RecordingClock.Pacer pacer;
     private final BlockingQueue<Frame> queue = new ArrayBlockingQueue<>(QUEUE);
     private final Path mkv, marker;
-    private final Process ffmpeg;
+    private volatile Process ffmpeg; // null until Windows has started it
     private final List<ServerSocket> servers = new ArrayList<>();
     private final Deque<String> ffmpegLog = new ArrayDeque<>();
-    private final Thread writer, audio, monitor;
+    private final Thread starter;
+    private volatile Thread writer, audio;
     private final List<Consumer<Recorder>> onFinish = new ArrayList<>();
     private volatile State state = State.RECORDING;
-    private volatile boolean stopVideo, stopAudio, writerDone, stalled;
+    private volatile boolean ready, stopVideo, stopAudio, writerDone, stalled;
+    private boolean finished; // guarded by onFinish
     private volatile long audioFrames;
     private volatile long endNanos = -1;
     private volatile long captured, dropQueue, fileBytes, freeBytes = Long.MAX_VALUE;
@@ -80,6 +84,7 @@ public final class Recorder {
 
     private Recorder(Session s) throws IOException {
         this.s = s;
+        clock.pause(); // until FFmpeg runs
         this.pacer = new RecordingClock.Pacer(s.fps());
         if (RecordingPlan.hardware(s.encoder())) gameFps = RecordingPlan.GAME_FPS;
         Files.createDirectories(s.folder());
@@ -87,6 +92,7 @@ public final class Recorder {
         this.marker = s.folder().resolve(s.baseName() + ".mkv" + MARKER);
         Files.writeString(marker, s.description() + "\n", StandardCharsets.UTF_8);
         List<Integer> ports = new ArrayList<>();
+        List<String> command;
         try {
             for (int i = 0; i < s.tracks().size(); i++) {
                 ServerSocket ss = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
@@ -96,21 +102,35 @@ public final class Recorder {
             }
             var enc = new RecordingPlan.Encode(s.ffmpeg(), s.out(), s.fps(), s.encoder(), s.bitrateKbps(), s.speed(), s.audioCodec(), s.audioKbps(),
                     ports, s.tracks().stream().map(Track::name).toList(), "PhoneOS recording " + s.baseName(), s.description(), mkv.toString());
-            this.ffmpeg = new ProcessBuilder(RecordingPlan.encodeArgs(enc)).start();
+            command = RecordingPlan.encodeArgs(enc);
         } catch (IOException e) {
             closeServers();
             Files.deleteIfExists(marker);
             throw e;
         }
-        Thread err = new Thread(this::drainStderr, "PhoneOS-RecFfmpegLog");
-        err.setDaemon(true);
-        err.start();
+        starter = daemon(() -> launch(command), "PhoneOS-RecStart");
+    }
+
+    /** Not on the render thread: from the running game, Windows took up to 3.3 s to start FFmpeg (reports/recording-stall.md). */
+    private void launch(List<String> command) {
+        try {
+            ffmpeg = new ProcessBuilder(command).start();
+        } catch (IOException | RuntimeException e) {
+            try { Files.deleteIfExists(marker); } catch (IOException ignored) { }
+            fail("Could not start FFmpeg: " + e.getMessage());
+            return;
+        }
+        daemon(this::drainStderr, "PhoneOS-RecFfmpegLog");
         for (Track t : s.tracks()) for (AudioSources.Source src : t.sources()) {
-            try { src.start(); } catch (IOException e) { warning = src.name() + " could not start: " + e.getMessage(); }
+            try { src.start(); } catch (IOException | RuntimeException e) { warning = src.name() + " could not start: " + e.getMessage(); }
+        }
+        synchronized (this) {
+            ready = true;
+            if (state == State.RECORDING) startClock();
         }
         writer = daemon(this::writeVideo, "PhoneOS-RecWriter");
         audio = daemon(this::writeAudio, "PhoneOS-RecAudio");
-        monitor = daemon(this::watch, "PhoneOS-RecMonitor");
+        daemon(this::watch, "PhoneOS-RecMonitor");
     }
 
     private static Thread daemon(Runnable r, String name) {
@@ -148,12 +168,15 @@ public final class Recorder {
     public String error() { return error; }
     public long clockNanos() { return clock.nanos(); }
     public long ffmpegPid() { return ffmpeg.pid(); }
-    public void onFinish(Consumer<Recorder> c) { synchronized (onFinish) { onFinish.add(c); } }
+    public void onFinish(Consumer<Recorder> c) {
+        synchronized (onFinish) { if (!finished) { onFinish.add(c); return; } }
+        c.accept(this);
+    }
 
     // ---- render thread ----
 
-    /** True when a picture should be taken now (at most one per output frame, never while paused or stopping). */
-    public boolean wantFrame() { return state == State.RECORDING && pacer.wantCapture(clock.nanos()); }
+    /** True when a picture should be taken now (at most one per output frame, never while starting, paused or stopping). */
+    public boolean wantFrame() { return ready && state == State.RECORDING && pacer.wantCapture(clock.nanos()); }
 
     /** Hands a picture to the writer. Never blocks: when the writer is behind, the frame is dropped (and counted). */
     public void submit(Frame f) {
@@ -181,9 +204,13 @@ public final class Recorder {
 
     public synchronized void resume() {
         if (state != State.PAUSED) return;
-        for (Track t : s.tracks()) for (AudioSources.Source src : t.sources()) src.flush(); // nothing from the pause leaks in
-        clock.resume();
+        if (ready) startClock();
         state = State.RECORDING;
+    }
+
+    private void startClock() {
+        for (Track t : s.tracks()) for (AudioSources.Source src : t.sources()) src.flush(); // nothing from the pause, or from before the start, leaks in
+        clock.resume();
     }
 
     /** Why it stopped by itself (consent, a call, disk space), or null when the user stopped it. */
@@ -193,7 +220,7 @@ public final class Recorder {
     public synchronized void stop(String reason) {
         if (state == State.STOPPING || state == State.DONE || state == State.FAILED) return;
         clock.pause();
-        endNanos = clock.nanos();
+        endNanos = Math.max(clock.nanos(), 1_000_000_000L / s.fps()); // at least one picture, or FFmpeg makes no file
         state = State.STOPPING;
         stopReason = reason;
         daemon(this::finish, "PhoneOS-RecStop");
@@ -207,9 +234,16 @@ public final class Recorder {
         boolean any = false;
         try (YuvConverter conv = new YuvConverter(s.out().srcW(), s.out().srcH(), threads); OutputStream out = ffmpeg.getOutputStream()) {
             byte[] frame = conv.black();
+            long late = LATE_NANOS;
             while (true) {
                 Frame f = queue.poll(20, TimeUnit.MILLISECONDS);
-                if (f == null) { if (stopVideo) break; continue; }
+                if (f == null) {
+                    if (stopVideo) break;
+                    // The game stands still: fill the gap now. Afterwards it would take NVENC as long again at 4K, and cost the new pictures.
+                    for (long i = pacer.fill(clock.nanos() - late); i > 0; i--) out.write(frame);
+                    continue;
+                }
+                late = Math.max(LATE_NANOS, 2 * (clock.nanos() - f.t())); // at a few FPS they all come later than that
                 if (endNanos >= 0 && f.t() > endNanos) { f.release().run(); continue; }
                 int n;
                 try {
@@ -264,8 +298,9 @@ public final class Recorder {
                     Thread.sleep(10);
                     continue;
                 }
+                boolean silent = ending && endNanos > clock.nanos(); // stopped before the clock ran: what was heard since is not part of it
                 for (int t = 0; t < outs.size(); t++) {
-                    AudioSources.mix(s.tracks().get(t).sources(), scratch, acc, pcm, n);
+                    AudioSources.mix(silent ? List.of() : s.tracks().get(t).sources(), scratch, acc, pcm, n);
                     for (int i = 0; i < n * 2; i++) { bytes[2 * i] = (byte) pcm[i]; bytes[2 * i + 1] = (byte) (pcm[i] >> 8); }
                     outs.get(t).write(bytes, 0, n * 4);
                 }
@@ -339,6 +374,8 @@ public final class Recorder {
 
     private void finish() {
         stopVideo = true;
+        join(starter, 0);
+        if (ffmpeg == null) return; // it could not start: launch() has told everybody
         join(writer, 20_000);
         join(audio, 20_000);
         stopAudio = true;
@@ -379,14 +416,14 @@ public final class Recorder {
         if (endNanos < 0) endNanos = clock.nanos();
         closeSources();
         closeServers();
-        if (ffmpeg.isAlive()) { try { ffmpeg.getOutputStream().close(); } catch (IOException ignored) { } }
+        if (ffmpeg != null && ffmpeg.isAlive()) { try { ffmpeg.getOutputStream().close(); } catch (IOException ignored) { } }
         result = Files.exists(mkv) ? mkv : null; // whatever was written stays playable; the marker lets the library recover it
         done();
     }
 
     private void done() {
         List<Consumer<Recorder>> l;
-        synchronized (onFinish) { l = List.copyOf(onFinish); }
+        synchronized (onFinish) { finished = true; l = List.copyOf(onFinish); }
         for (Consumer<Recorder> c : l) try { c.accept(this); } catch (RuntimeException e) { LOG.warn("[PhoneOS] recording listener failed", e); }
     }
 

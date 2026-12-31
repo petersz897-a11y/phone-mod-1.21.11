@@ -30,6 +30,12 @@ class RecorderPipelineTest {
     }
 
     private Recorder start(String name, boolean mp4, List<Recorder.Track> tracks) throws Exception {
+        Recorder r = launch(name, mp4, tracks);
+        while (r.clockNanos() < 1_000_000) Thread.sleep(1); // FFmpeg starts in the background
+        return r;
+    }
+
+    private Recorder launch(String name, boolean mp4, List<Recorder.Track> tracks) throws Exception {
         String[] why = new String[1];
         RecordingPlan.Output out = RecordingPlan.output(W, H, 0, 0, false, why);
         return Recorder.start(new Recorder.Session(ff.toString(), out, 30, "libx264", 2000, RecordingPlan.Speed.FAST, "aac", 128,
@@ -121,6 +127,84 @@ class RecorderPipelineTest {
         System.out.println("[pipeline] game sound of every full second, in the file at: " + onsets);
         assertTrue(onsets.size() >= 3, "beeps found: " + onsets);
         for (double o : onsets) if (o > 0.5) assertEquals(0, (o - Math.round(o)) * 1000, 8, "ms off: " + onsets);
+    }
+
+    /** The game stands still for a moment: the gap is filled while it lasts, so that new pictures don't have to wait for it afterwards. */
+    @Test void gapIsFilledWhileTheGameStandsStill() throws Exception {
+        Recorder r = start("hitch", true, List.of());
+        AtomicBoolean run = new AtomicBoolean(true);
+        Thread t = feed(r, run);
+        Thread.sleep(1500);
+        run.set(false);
+        t.join();
+        Thread.sleep(1500);
+        long behind = r.clockNanos() * 30 / 1_000_000_000L - r.stats().framesWritten();
+        assertTrue(behind <= 12, "pictures owed after 1.5 s without a new one: " + behind);
+        run.set(true);
+        t = feed(r, run);
+        Thread.sleep(1000);
+        long clock = r.clockNanos();
+        Path p = finish(r);
+        run.set(false);
+        t.join();
+        assertEquals(clock / 1e9, MediaProbe.duration(probe, p), 0.15, "still as long as the clock");
+        assertTrue(r.stats().duplicated() < 60, "only the gap is repeated: " + r.stats());
+    }
+
+    @Test void ffmpegThatCannotStartIsReported() throws Exception {
+        RecordingPlan.Output out = RecordingPlan.output(W, H, 0, 0, false, new String[1]);
+        Recorder r = Recorder.start(new Recorder.Session(dir.resolve("no-ffmpeg.exe").toString(), out, 30, "libx264", 2000, RecordingPlan.Speed.FAST, "aac", 128,
+                List.of(), dir, "none", true, "FULL", -1, 0, "test"));
+        for (int i = 0; i < 1000 && r.isActive(); i++) Thread.sleep(5);
+        AtomicBoolean told = new AtomicBoolean();
+        r.onFinish(x -> told.set(true));
+        assertTrue(told.get(), "told even when it failed before anybody asked");
+        assertTrue(r.error().startsWith("Could not start FFmpeg"), r.error());
+        assertNull(r.result());
+        assertFalse(Files.exists(dir.resolve("none.mkv" + Recorder.MARKER)), "nothing to recover");
+    }
+
+    @Test void stoppedBeforeFfmpegRunsIsStillAFile() throws Exception {
+        Path p = finish(launch("short", true, List.of(new Recorder.Track("Test tone", List.of(new AudioSources.BeepSource(100))))));
+        assertTrue(MediaProbe.streams(probe, p).contains("width=320"), "one black picture");
+    }
+
+    /** Stopped (or a consent withdrawn) while FFmpeg was starting: whatever is heard then must not get into the file. */
+    @Test void stoppedBeforeFfmpegRunsIsSilent() throws Exception {
+        Path p = finish(launch("silent", false, List.of(new Recorder.Track("Mic", List.of(new Mic())))));
+        assertTrue(MediaProbe.volume(ff, p, 0)[1] < -80, "loudest sound in dB: " + MediaProbe.volume(ff, p, 0)[1]);
+    }
+
+    /** What a source heard while the others were still starting would shift its track for the whole recording. */
+    @Test void soundFromBeforeTheStartIsDropped() throws Exception {
+        Mic mic = new Mic();
+        finish(start("early", false, List.of(new Recorder.Track("Mic", List.of(mic)))));
+        assertTrue(mic.flushed, "emptied before the clock starts");
+    }
+
+    /** Always loud. */
+    private static final class Mic implements AudioSources.Source {
+        volatile boolean flushed;
+        @Override public String name() { return "Mic"; }
+        @Override public void start() { }
+        @Override public int read(short[] dst, int frames) { java.util.Arrays.fill(dst, 0, frames * 2, (short) 16000); return frames; }
+        @Override public void flush() { flushed = true; }
+        @Override public float level() { return 1; }
+        @Override public String error() { return null; }
+        @Override public void close() { }
+    }
+
+    /** At a few pictures a second the graphics card hands them over late: they still belong in the video. */
+    @Test void latePicturesOfASlowGameAreRecorded() throws Exception {
+        Recorder r = start("slow", false, List.of());
+        ByteBuffer picture = solid(255);
+        for (int i = 0; i < 15; i++) {
+            long taken = r.clockNanos();
+            Thread.sleep(400);
+            r.submit(new Recorder.Frame(picture, W, H, taken, List.of(), () -> { }));
+        }
+        finish(r);
+        assertTrue(r.stats().dropped() <= 3, "pictures lost of 15: " + r.stats());
     }
 
     /** An encoder that hangs without exiting (seen with NVENC at 4K): the player hears of it and keeps the part before. */

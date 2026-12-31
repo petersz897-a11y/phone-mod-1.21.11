@@ -66,6 +66,7 @@ final class RecordingConsentCheck {
         sync.put("a-rec-2", "1");
         check.accept(TwoClients.waitFor(ctx, () -> Recorder.active() != null, 600), "B allowed it: A records");
         Recorder r = ctx.computeOnClient(c -> Recorder.active());
+        TwoClients.waitFor(ctx, () -> r.clockNanos() > 1_000_000, 400); // FFmpeg starts in the background
         ctx.waitTicks(40);
         sync.put("a-rec-on", "1");
         check.accept(TwoClients.waitFor(ctx, () -> !r.isActive(), 900), "B withdrew: A's recording stops by itself");
@@ -79,6 +80,7 @@ final class RecordingConsentCheck {
         sync.put("a-rec-3", "1");
         check.accept(TwoClients.waitFor(ctx, () -> Recorder.active() != null, 600), "B allowed it again: A records with game sound");
         Recorder withGame = ctx.computeOnClient(c -> Recorder.active());
+        TwoClients.waitFor(ctx, () -> withGame.clockNanos() > 1_000_000, 400);
         ctx.waitTicks(60);
         ctx.runOnClient(c -> { RecordingStudio.stop(); RecordingStudio.settings().gameAudio = false; PhoneOS.get().settings().callVolume = volume; PhoneOS.get().calls().settingsChanged(); });
         check.accept(TwoClients.waitFor(ctx, () -> withGame.result() != null, 600), "A stopped the recording");

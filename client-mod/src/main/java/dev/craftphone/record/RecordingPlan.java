@@ -93,8 +93,11 @@ public final class RecordingPlan {
      */
     static final int GAME_FPS = 66;
 
-    /** The limit for the next second: lower when more than a quarter of the last second's pictures was lost. */
-    static int gameFps(int limit, long lost, int fps) { return lost > fps / 4 ? Math.max(30, limit * 3 / 4) : limit; }
+    /** The limit for the next second: lower when more than a quarter of the last second's pictures was lost, and step by step back up when none was. */
+    static int gameFps(int limit, long lost, int fps) {
+        if (lost > fps / 4) return Math.max(30, limit * 3 / 4);
+        return lost == 0 ? Math.min(GAME_FPS, limit + 6) : limit;
+    }
 
     public static Codec codecOf(String encoder) {
         for (var e : ENCODERS.entrySet()) if (e.getValue().contains(encoder)) return e.getKey();

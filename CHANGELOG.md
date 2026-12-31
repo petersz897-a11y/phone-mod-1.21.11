@@ -7,6 +7,9 @@
 
 **Fixed**
 - A recording of a call that everyone allowed but that could not start no longer leaves "Recording" on the others' screens.
+- The first recording froze the game for up to three seconds, because Windows takes that long to start FFmpeg, and a 4K60 recording never caught up with it. FFmpeg now starts in the background and the recording begins when it runs. 4K recordings can still stutter while another program uses the graphics card.
+- After a hitch, the FPS limit during a recording stayed low until the end. It now goes up again.
+- With a mod that lowers the world's resolution, such as Render Scale, the phone in the hand was small and in a corner of the window.
 
 **Changed**
 - A tap on a web page no longer stops you from walking. The movement keys belong to the page only while a text field in it is being written in. So Space jumps and no longer pauses a video; tap the video for that.

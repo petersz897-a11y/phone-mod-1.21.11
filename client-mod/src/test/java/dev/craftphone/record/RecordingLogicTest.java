@@ -75,6 +75,7 @@ class RecordingLogicTest {
 
     @Test void pacerRepeatsAndDropsForConstantFrameRate() {
         RecordingClock.Pacer p = new RecordingClock.Pacer(60);
+        assertEquals(0, new RecordingClock.Pacer(60).fill(1_000_000_000), "nothing to repeat yet: the first picture fills the start");
         long f = 16_666_667; // one 60 fps frame, rounded up
         assertTrue(p.wantCapture(0));
         assertFalse(p.wantCapture(f / 2), "one picture per output frame");
@@ -87,7 +88,10 @@ class RecordingLogicTest {
         assertEquals(2, rep[0], "filled by repeating the previous picture");
         assertEquals(0, p.place(3 * f, rep), "late picture dropped");
         assertEquals(1, p.dropped);
-        assertEquals(5, p.tail(10 * f), "the video lasts as long as the clock");
+        assertEquals(1, p.fill(6 * f), "no picture for a while: the previous one again");
+        assertEquals(0, p.fill(5 * f));
+        assertEquals(0, p.place(5 * f, rep), "its place is taken");
+        assertEquals(4, p.tail(10 * f), "the video lasts as long as the clock");
         assertEquals(10, p.written);
     }
 
@@ -179,5 +183,8 @@ class RecordingLogicTest {
         int limit = 66;
         for (int i = 0; i < 10; i++) limit = RecordingPlan.gameFps(limit, 60, 60);
         assertEquals(30, limit, "still playable");
+        assertEquals(30, RecordingPlan.gameFps(30, 1, 60), "a few pictures are still lost: no faster");
+        for (int i = 0; i < 10; i++) limit = RecordingPlan.gameFps(limit, 0, 60);
+        assertEquals(66, limit, "one bad moment doesn't slow down the rest of the recording");
     }
 }

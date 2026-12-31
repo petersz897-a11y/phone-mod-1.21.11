@@ -58,6 +58,15 @@ public final class RecordingClock {
             return 1;
         }
 
+        /** Writer thread, while no picture arrives: how often to repeat the previous one so that the video reaches clock time t. */
+        public synchronized long fill(long t) {
+            long gap = written == 0 ? 0 : Math.max(0, (long) Math.floor(t / frameNanos) - next);
+            next += gap;
+            written += gap;
+            duplicated += gap;
+            return gap;
+        }
+
         /** Frames still owed at the end so the video lasts as long as the clock (and the audio). */
         public synchronized long tail(long endNanos) {
             long end = Math.round(endNanos / frameNanos);

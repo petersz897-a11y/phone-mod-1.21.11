@@ -13,7 +13,9 @@ Details and measurements are in `reports/`. Everything here is true for version 
 ## Other Minecraft versions
 - Each file works on exactly the Minecraft version in its name.
 - The files for 1.20.4 and older are built for Java 17, the Java these versions come with, but were tested on Java 21.
-- While the graphics card records, the game runs at 66 FPS or less, or the video would stand still ([why](reports/recording-stall.md)). Recording Studio > Settings can switch the limit off. If another game keeps the card busy at the same time, pictures can still get lost. On the test PC (RTX 4080 SUPER, 4K60) this also happened without another game, in most runs of 1.1.0 and 1.2.0: more than half of the pictures were repeats and the game went down to about 40 FPS. Other runs were perfect. Why is not known.
+- While the graphics card records, the game runs at 66 FPS or less, or the video would stand still ([why](reports/recording-stall.md)). Recording Studio > Settings can switch the limit off. If another game keeps the card busy at the same time, NVIDIA's encoder stands still for seconds and most of the video is repeats. The limit can't slow down the other game. Choose the AMD encoder in the settings then, if the PC has one: on the test PC it kept 60 FPS at 4K beside another game.
+- A recording's first second can still repeat pictures while the encoder starts. Now and then a short 1080p recording loses more than that (cause not found).
+- While the game's window is minimized, the video stands still.
 - 1.19.4 and older: emoji that the phone's own font doesn't have show as boxes. Text and the phone's own symbols are fine.
 - On some of them the key names in the hint above the phone can be small letters ("[g]"), as Minecraft itself writes them there.
 - Simple Voice Chat calls and the messages with Minecraft servers were only tried on 1.21.11.
