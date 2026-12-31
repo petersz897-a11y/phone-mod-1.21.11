@@ -6,6 +6,7 @@ import dev.craftphone.hold.PhoneHold;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.record.Ffmpeg;
 import dev.craftphone.record.MediaProbe;
+import dev.craftphone.record.FrameGrabber;
 import dev.craftphone.record.Photos;
 import dev.craftphone.record.Recorder;
 import dev.craftphone.record.RecordingStudio;
@@ -236,8 +237,10 @@ final class CameraCheck {
         click("Shutter");
         check.accept(waitFor(() -> Recorder.active() != null, 40), "the shutter starts a video (note: " + ctx.computeOnClient(c -> app().note()) + ")");
         Recorder r = ctx.computeOnClient(c -> Recorder.active());
+        long drawn = ctx.computeOnClient(c -> FrameGrabber.frames());
         boolean written = waitFor(() -> r.stats().framesWritten() > 20, 200);
-        check.accept(written, "and pictures are written" + (written ? "" : " (none come from a minimised test window: " + r.stats() + ")"));
+        check.accept(written, "and pictures are written" + (written ? "" : ctx.computeOnClient(c -> " (minimised, there are none: " + (GLFW.glfwGetWindowAttrib(c.getWindow().getHandle(), GLFW.GLFW_ICONIFIED) == 1)
+                + ", drawn since: " + (FrameGrabber.frames() - drawn) + ", " + r.stats() + ")")));
         return r;
     }
 }

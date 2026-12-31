@@ -45,7 +45,6 @@
 <1.21.6 | m.scale(px, px); | m.scale(px, px, 1);
 <1.21.6 | m.scale(at[1], at[1]); | m.scale(at[1], at[1], 1);
 <1.21.6 | int k = mc.getWindow().getScaleFactor(); | int k = (int) mc.getWindow().getScaleFactor();
-<1.21.6 | HUD_UNITS * win.getScaleFactor() | HUD_UNITS * (int) win.getScaleFactor()
 <1.21.6 | 1f / MinecraftClient.getInstance().getWindow().getScaleFactor() | 1f / (int) MinecraftClient.getInstance().getWindow().getScaleFactor()
 <1.21.6 | import net.minecraft.client.gui.screen.ingame.BookSigningScreen; | //
 <1.21.6 | screen instanceof BookSigningScreen | false

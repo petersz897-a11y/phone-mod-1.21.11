@@ -82,6 +82,7 @@ public final class PhoneLayer {
     private static boolean pending, failed;
     /** The window's size in pixels at the start of the frame: while the world is drawn, mods that scale its resolution let the window look smaller. */
     static int windowW, windowH;
+    static float windowScale; // and its pixels per GUI unit
     private static int idleTicks;
 
     // the phone's bounding box in window pixels, and its pose, in the frame it was last drawn
@@ -289,6 +290,7 @@ public final class PhoneLayer {
         Window win = MinecraftClient.getInstance().getWindow();
         windowW = win.getFramebufferWidth();
         windowH = win.getFramebufferHeight();
+        windowScale = (float) win.getScaleFactor();
     }
 
     /**

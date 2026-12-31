@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 - 2026-12-31
+## 1.3.0 - 2027-01-01
 **New**
 - Camera, one app for photos and videos. The phone's screen is the viewfinder; your own view stays as it is. Photos and videos show the world without hotbar, hand and phone. Zoom with the mouse wheel, turn the phone for wide pictures. Photos go to the Gallery, videos, with the game's sound, to the Recording Studio's library. In a call everyone is asked first, as with every recording. The Recording Studio stays for recording the game, the phone or a call.
 - Walk, jump and turn while a video plays: in Shorts, in normal videos and in full screen. Right-click and the mouse turns your view, right-click again (or Esc) and the pointer is back; the next Esc closes the phone. In full screen it turns your view at once; a click brings the pointer.
