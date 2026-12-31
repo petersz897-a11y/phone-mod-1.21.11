@@ -1,4 +1,4 @@
-# Feature status (1.2.2, 2026-12-31)
+# Feature status (1.3.0, 2026-12-31)
 
 All of this is in the file for every Minecraft version from 1.19 to 1.21.11; how each one was tested is in [TESTING.md](TESTING.md).
 
@@ -31,6 +31,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | States: stored, taking out, held, opening, open (locked / unlocked), closing, putting away; no duplicate screens, reversible take-out | Tested | unit tests + game test |
 | Held phone shows the real phone screen live (all apps, calls, video); always-on clock, screen-off and unlock animations, brightness | Tested | unit tests + screenshots |
 | Stays still while the player turns and walks; walking, jumping, sneaking and looking around while it is open, letters stay letters while typing | Tested | game test, every frame measured |
+| Hand in view behind the open phone, both hands when it lies on its side | Tested | game test screenshots |
 | No hotbar slot used: held in the off hand, the selected item stays usable | Tested | game test |
 | Mouse returns to Minecraft after closing; keys never fire from chat or other screens | Tested | game test |
 | Safety: death and disconnect store the phone at once; dimension change, underwater, gliding, sleeping put it away (setting) | Tested (death, dimension) | game test |
@@ -97,6 +98,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 |---|---|---|
 | Record the game, the game with phone, the phone only or the video call only; 720p to 4K at 30 or 60 fps | Tested, 3840x2160 at 60 fps with NVENC | files checked with ffprobe |
 | Game sound (this game only, or everything you hear), microphone, call sound; one track or several | Tested on this PC | `reports/aec.md`, `reports/recording.md` |
+| Camera app: viewfinder on the phone, photos and videos without HUD, hand and phone, zoom, upright or wide, looking around and walking while filming | Tested | game test: the photo compared with the bare view pixel by pixel, the video checked with ffprobe |
 | Pause, crash recovery, library with thumbnails, storage limits | Tested | unit + game tests |
 | Consent before a call is recorded, withdrawal at any time | Tested with two clients in a voice call; not in a video call or with three people | live test |
 
@@ -106,6 +108,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Pages, tabs, taps, swipes, typing, copy and paste, full screen, downloads, private mode, sound | Tested on Windows x64 with Edge 159 | game test `-PgametestOnly=online` |
 | Browser's own sandbox, recovery after a crash, nothing left running | Tested | game test |
 | YouTube: 1080p in the phone; full screen on the phone lying on its side, up to 1440p in a 4K window | Tested | game test |
+| Walking and turning while YouTube, Shorts and a full screen video play | Tested | game test on the real site |
 | TikTok feed (576x1024, what the site sends), Twitch live stream (1080p) | Tested | game test |
 | Discord and Google: the page opens | Tested up to the sign-in page | game test |
 | Signed-in use, Discord voice, paid streaming (DRM) | Not tested | needs your accounts |

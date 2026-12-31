@@ -4,6 +4,8 @@ import com.google.gson.JsonObject;
 import dev.craftphone.apps.BrowserApp;
 import dev.craftphone.integrations.ExternalLinks;
 import dev.craftphone.ui.Gfx;
+import dev.craftphone.ui.PhoneDisplay;
+import dev.craftphone.ui.PhoneScreen;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.TextInput;
 import dev.craftphone.ui.Theme;
@@ -39,9 +41,8 @@ public final class BrowserUi implements BrowserEngine.Listener {
     private long noticeAt;
     private int listScroll;
     private Ui ui;
-    private static final long HINT_MILLIS = 3000;
+    private static final String HINT = "Esc: turn back. Click: pointer";
     private boolean full, byPage; // the page fills the screen of the phone lying on its side; the page asked for it itself
-    private long fullAt;
 
     public BrowserUi(BrowserApp app) {
         this.app = app;
@@ -52,7 +53,9 @@ public final class BrowserUi implements BrowserEngine.Listener {
     public boolean fullScreen() { return full; }
 
     private void fullScreen(boolean on, boolean page) {
-        if (on && !full) { fullAt = System.currentTimeMillis(); this.page.blur(); } // the keys walk again; a tap on the page gives them back to it
+        // Watching a film, the player looks around with the mouse; a click brings the pointer back for the page's buttons.
+        if (on != full && MinecraftClient.getInstance().currentScreen instanceof PhoneScreen s) s.lookAround(on);
+        if (on && !full) { this.page.blur(); PhoneDisplay.live().hint(HINT); }
         full = on;
         byPage = page;
         if (!on && !page && engine.visible() != null) engine.leaveFullScreen(engine.visible());
@@ -244,11 +247,6 @@ public final class BrowserUi implements BrowserEngine.Listener {
     /** Black until the page has been laid out for the wide screen, like the first moment of a video. */
     private void renderFull(Ui ui, Rect a) {
         page.draw(ui.ctx, ui, a, true);
-        if (System.currentTimeMillis() - fullAt > HINT_MILLIS) return;
-        String hint = "Esc: turn the phone back";
-        int w = ui.font.getWidth(hint) + 14;
-        Gfx.round(ui.ctx, a.cx() - w / 2, a.y() + 6, w, 14, 7, 0xB0000000);
-        ui.centered(hint, a.cx(), a.y() + 9, 0xFFFFFFFF);
     }
 
     /** Draws a full-page state (engine starting/failed/crashed, page crashed or failed). True when the page is covered. */

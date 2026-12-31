@@ -84,6 +84,50 @@ final class RecordingConsentCheck {
         check.accept(TwoClients.waitFor(ctx, () -> withGame.result() != null, 600), "A stopped the recording");
         hears(check, withGame, "the game's sound");
         for (Recorder done : new Recorder[]{early, r, withGame}) delete(done.result());
+        cameraA(ctx, sync, check);
+    }
+
+    /** The Camera app needs permission too, and never leaves the others with a question or a "Recording" notice for a video that isn't made. */
+    private static void cameraA(ClientGameTestContext ctx, TwoClients.Sync sync, BiConsumer<Boolean, String> check) {
+        film(ctx, check);
+        sync.put("a-cam-1", "1");
+        check.accept(sync.await(ctx, "b-cam-asked", 600) != null, "B sees A's question");
+        TwoClients.openPhone(ctx, "phone", null);
+        check.accept(ctx.computeOnClient(c -> RecordingStudio.message()).contains("closed"), "leaving the Camera takes the question back");
+        sync.put("a-cam-left", "1");
+        check.accept(sync.await(ctx, "b-cam-gone", 600) != null, "B is not asked any more");
+
+        film(ctx, check);
+        sync.put("a-cam-2", "1");
+        check.accept(TwoClients.waitFor(ctx, () -> Recorder.active() != null, 600), "B allowed it: A films (" + ctx.computeOnClient(c -> RecordingStudio.message()) + ")");
+        Recorder r = ctx.computeOnClient(c -> Recorder.active());
+        check.accept(r.session().mode().equals(RecordingStudio.CAMERA), "with the phone's camera");
+        ctx.waitTicks(60);
+        sync.put("a-cam-on", "1");
+        check.accept(sync.await(ctx, "b-cam-seen", 600) != null, "B sees that A records");
+        TwoClients.openPhone(ctx, "phone", null);
+        check.accept(TwoClients.waitFor(ctx, () -> r.result() != null, 600), "leaving the Camera ends the video and keeps it");
+        delete(r.result());
+    }
+
+    private static void film(ClientGameTestContext ctx, BiConsumer<Boolean, String> check) {
+        TwoClients.openPhone(ctx, "camera", null);
+        String msg = ctx.computeOnClient(c -> RecordingStudio.start(RecordingStudio.CAMERA));
+        check.accept(ctx.computeOnClient(c -> Recorder.active()) == null && msg.contains("permission"), "in a call, the Camera asks first: " + msg);
+    }
+
+    private static void cameraB(ClientGameTestContext ctx, TwoClients.Sync sync, BiConsumer<Boolean, String> check) {
+        check.accept(sync.await(ctx, "a-cam-1", 1800) != null, "A asks to film with the phone's camera");
+        check.accept(TwoClients.waitFor(ctx, () -> CallConsent.state() != null && CallConsent.state().askMe(), 200), "B is asked");
+        sync.put("b-cam-asked", "1");
+        check.accept(sync.await(ctx, "a-cam-left", 600) != null, "A closes the Camera");
+        check.accept(TwoClients.waitFor(ctx, () -> !CallConsent.state().askMe() && !CallConsent.callRecorded(), 200), "the question goes away for B, and no recording is shown");
+        sync.put("b-cam-gone", "1");
+        check.accept(sync.await(ctx, "a-cam-2", 600) != null, "A asks again");
+        answer(ctx, check, "Allow");
+        check.accept(sync.await(ctx, "a-cam-on", 900) != null && CallConsent.callRecorded(), "B sees that the call is being recorded");
+        sync.put("b-cam-seen", "1");
+        check.accept(TwoClients.waitFor(ctx, () -> !CallConsent.callRecorded(), 400), "the notice goes away when A leaves the Camera");
     }
 
     /** B talks (a 440 Hz tone) all the time: after B agreed, that must be in A's file. */
@@ -133,6 +177,7 @@ final class RecordingConsentCheck {
         check.accept(TwoClients.waitFor(ctx, () -> !CallConsent.callRecorded(), 200), "the recording notice goes away for B");
         check.accept(sync.await(ctx, "a-rec-3", 900) != null, "A asks a third time");
         answer(ctx, check, "Allow");
+        cameraB(ctx, sync, check);
     }
 
     private static void answer(ClientGameTestContext ctx, BiConsumer<Boolean, String> check, String button) {

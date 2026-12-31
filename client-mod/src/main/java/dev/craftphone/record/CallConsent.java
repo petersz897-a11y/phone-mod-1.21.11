@@ -62,7 +62,11 @@ public final class CallConsent {
             case "request" -> { if (!state.iAmRequester()) PhoneOS.get().notify("phone", name(user) + " wants to record this call", "Open the phone to allow or decline.", null); }
             case "decline" -> RecordingStudio.cancelPending(name(user) + " declined. This call can't be recorded.");
             case "consent" -> { if (RecordingStudio.pendingCallStart() && state.iAmRequester() && state.everyoneAgreed()) send("started"); }
-            case "started" -> { if (state.iAmRequester() && Recorder.active() == null) RecordingStudio.setMessage(RecordingStudio.begin(callId)); }
+            case "started" -> {
+                if (!state.iAmRequester() || Recorder.active() != null) return;
+                RecordingStudio.setMessage(RecordingStudio.begin(callId));
+                if (Recorder.active() == null) send("stopped"); // it could not start: nobody may go on seeing "Recording"
+            }
             default -> { }
         }
     }

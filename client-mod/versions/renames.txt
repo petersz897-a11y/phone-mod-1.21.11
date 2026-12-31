@@ -75,6 +75,8 @@
 <1.21.5 |  setFilter(true, true); |  dev.craftphone.compat.GlDevice.smooth(this, true);
 <1.21.5 | new SimpleFramebuffer("PhoneOS phone layer",  | new SimpleFramebuffer(
 <1.21.5 | new SimpleFramebuffer("PhoneOS live screen",  | new SimpleFramebuffer(
+<1.21.5 | new SimpleFramebuffer("PhoneOS camera",  | new SimpleFramebuffer(
+<1.21.5 | var tex = fb.getColorAttachment(); | var tex = dev.craftphone.compat.GlDevice.color(fb);
 <1.21.5 | new NativeImageBackedTexture(tid::toString, img) | new NativeImageBackedTexture(img)
 <1.21.5 | matrices.peek().loadIdentity(); | matrices.loadIdentity();
 <1.21.5 | c.mouse.getScaledX(c.getWindow()) | c.mouse.getX() * c.getWindow().getScaledWidth() / c.getWindow().getWidth()
@@ -99,6 +101,7 @@
 <1.21.2 | import com.mojang.blaze3d.systems.ProjectionType; | import com.mojang.blaze3d.systems.VertexSorter;
 <1.21.2 | ProjectionType oldType | VertexSorter oldType
 <1.21.2 | H * k, false); | H * k, false, false);
+<1.21.2 | frame.outH(), false); | frame.outH(), false, false);
 <1.21.2 | rw * k, rh * k, true); | rw * k, rh * k, true, false);
 <1.21.2 | rw * PICTURE, rh * PICTURE, false); | rw * PICTURE, rh * PICTURE, false, false);
 <1.21.2 | img.setColorArgb(x, y, level[y * size + x]); | img.setColor(x, y, dev.craftphone.compat.GlDevice.abgr(level[y * size + x]));

@@ -104,6 +104,15 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (browser checks only)");
                 return;
             }
+            if ("camera".equals(System.getProperty("craftphone.gametestOnly"))) { // the Camera app: photos and videos
+                try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+                    sp.getClientWorld().waitForChunksRender();
+                    ctx.waitTicks(20);
+                    new CameraCheck(ctx, this::check, this::log).run();
+                } catch (Exception e) { throw new RuntimeException(e); }
+                log("RESULT: ALL CHECKS PASSED (camera checks only)");
+                return;
+            }
             if ("recording".equals(System.getProperty("craftphone.gametestOnly"))) { // Recording Studio checks only
                 try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
                     sp.getClientWorld().waitForChunksRender();

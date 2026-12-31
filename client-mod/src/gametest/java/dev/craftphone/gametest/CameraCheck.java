@@ -1,0 +1,243 @@
+package dev.craftphone.gametest;
+
+import dev.craftphone.apps.CameraApp;
+import dev.craftphone.hold.HeldPhoneController;
+import dev.craftphone.hold.PhoneHold;
+import dev.craftphone.os.PhoneOS;
+import dev.craftphone.record.Ffmpeg;
+import dev.craftphone.record.MediaProbe;
+import dev.craftphone.record.Photos;
+import dev.craftphone.record.Recorder;
+import dev.craftphone.record.RecordingStudio;
+import dev.craftphone.render.CameraFeed;
+import dev.craftphone.render.CameraFrame;
+import dev.craftphone.ui.PhoneDisplay;
+import dev.craftphone.ui.PhoneScreen;
+import dev.craftphone.ui.Rect;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.option.Perspective;
+import org.lwjgl.glfw.GLFW;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+/** The Camera app in a world: viewfinder on the phone, photos and videos of what it sees without the HUD, looking around while filming. */
+final class CameraCheck {
+    private final ClientGameTestContext ctx;
+    private final BiConsumer<Boolean, String> check;
+    private final Consumer<String> log;
+    private Path folder;
+
+    CameraCheck(ClientGameTestContext ctx, BiConsumer<Boolean, String> check, Consumer<String> log) { this.ctx = ctx; this.check = check; this.log = log; }
+
+    private boolean waitFor(BooleanSupplier cond, int ticks) {
+        for (int i = 0; i < ticks; i++) { if (ctx.computeOnClient(c -> cond.getAsBoolean())) return true; ctx.waitTick(); }
+        return false;
+    }
+
+    private void pointAt(String label) {
+        double scale = ctx.computeOnClient(c -> c.getWindow().getScaleFactor());
+        Rect r = ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen(label));
+        check.accept(r != null, "found on the phone: " + label);
+        ctx.getInput().setCursorPos((r.x() + r.w() / 2.0) * scale, (r.y() + r.h() / 2.0) * scale);
+    }
+
+    private void click(String label) {
+        pointAt(label);
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+    }
+
+    private Set<Path> photos() {
+        if (!Files.isDirectory(folder)) return Set.of();
+        try (var s = Files.list(folder)) { return new HashSet<>(s.filter(p -> p.getFileName().toString().startsWith("PhoneOS_")).toList()); }
+        catch (IOException e) { throw new RuntimeException(e); }
+    }
+
+    private BufferedImage photo(String what, Runnable shutter) throws IOException {
+        Set<Path> before = photos();
+        shutter.run();
+        check.accept(waitFor(() -> photos().size() == before.size() + 1 && !app().saving(), 100), what + ": one new photo is saved (note: " + ctx.computeOnClient(c -> app().note()) + ")");
+        Path file = photos().stream().filter(p -> !before.contains(p)).findFirst().orElseThrow();
+        BufferedImage image = ImageIO.read(file.toFile());
+        log.accept("PHOTO " + what + ": " + image.getWidth() + "x" + image.getHeight() + " " + file.getFileName());
+        return image;
+    }
+
+    private static CameraApp app() { return (CameraApp) PhoneOS.get().app("camera"); }
+
+    /** The share of pixels that differ clearly between a photo and the part of a screenshot which the camera sees. */
+    private static double differs(BufferedImage photo, BufferedImage window, CameraFrame f) {
+        int n = 0, bad = 0;
+        for (int y = 0; y < photo.getHeight(); y += 3) for (int x = 0; x < photo.getWidth(); x += 3) {
+            int a = photo.getRGB(x, y), b = window.getRGB(f.x() + x * f.w() / photo.getWidth(), f.y() + y * f.h() / photo.getHeight());
+            int d = Math.abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a & 255) - (b & 255));
+            n++;
+            if (d > 60) bad++;
+        }
+        return bad / (double) n;
+    }
+
+    private CameraFrame frame(boolean wide) { return ctx.computeOnClient(c -> CameraFrame.of(c.getFramebuffer().textureWidth, c.getFramebuffer().textureHeight, wide, 1, 0)); }
+    private float yaw() { return ctx.computeOnClient(c -> c.player.getYaw()); }
+
+    private void openPhone() {
+        if (ctx.computeOnClient(c -> c.currentScreen == null)) {
+            if (ctx.computeOnClient(c -> HeldPhoneController.get().hold().state()) == PhoneHold.State.STORED) { ctx.getInput().pressKey(HeldPhoneController.get().holdKey()); ctx.waitTicks(30); }
+            ctx.getInput().pressKey(HeldPhoneController.get().interactKey());
+            ctx.waitTicks(40);
+        }
+        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen), "the phone is open");
+    }
+
+    void run() throws Exception {
+        folder = ctx.computeOnClient(c -> Photos.folder());
+        ctx.getInput().resizeWindow(1920, 1080);
+        ctx.runOnClient(c -> {
+            c.options.setPerspective(Perspective.FIRST_PERSON);
+            c.player.setPitch(12);
+            PhoneOS os = PhoneOS.get();
+            if (os.locked()) os.unlock(null);
+        });
+        ctx.setScreen(() -> null);
+        check.accept(ctx.computeOnClient(c -> CameraFeed.picture() == null), "no camera picture is made while nobody uses the camera");
+        openPhone();
+        ctx.runOnClient(c -> PhoneOS.get().open("camera"));
+        check.accept(waitFor(() -> CameraFeed.picture() != null, 40), "the viewfinder has a picture");
+        ctx.waitTicks(20);
+        Path open = ctx.takeScreenshot("camera-01-viewfinder");
+        photos(open);
+        looking();
+        sideways();
+        video();
+        ctx.setScreen(() -> null);
+        ctx.waitTicks(140); // the camera's memory is given back some seconds after the last picture
+        check.accept(ctx.computeOnClient(c -> CameraFeed.picture() == null), "closed, the camera gives its memory back");
+    }
+
+    private void photos(Path open) throws Exception {
+        BufferedImage photo = photo("upright", () -> click("Shutter"));
+        CameraFrame f = frame(false);
+        check.accept(photo.getWidth() == f.outW() && photo.getHeight() == f.outH() && Math.abs(photo.getWidth() / (double) photo.getHeight() - 9 / 16.0) < 0.01, "the photo has every pixel of a 9:16 part of the window");
+        check.accept(waitFor(() -> app().lastPicture() != null, 40), "it is shown as the last picture");
+        ctx.takeScreenshot("camera-02-after-photo");
+        click("Last picture");
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("camera-03-review");
+        click("Camera");
+
+        ctx.getInput().scroll(5);
+        ctx.waitTicks(5);
+        BufferedImage zoomed = photo("zoomed", () -> click("Shutter"));
+        check.accept(zoomed.getWidth() == photo.getWidth() && zoomed.getHeight() == photo.getHeight(), "a zoomed photo has the same size");
+        ctx.getInput().scroll(-10);
+        ctx.waitTicks(3);
+
+        // The same view with nothing over it, from the game itself.
+        ctx.setScreen(() -> null);
+        ctx.runOnClient(c -> { HeldPhoneController.get().hold().forceStore(); c.options.hudHidden = true; });
+        ctx.waitTicks(10);
+        BufferedImage bare = ImageIO.read(ctx.takeScreenshot("camera-04-bare-world").toFile());
+        ctx.runOnClient(c -> c.options.hudHidden = false);
+        double same = differs(photo, bare, f), covered = differs(photo, ImageIO.read(open.toFile()), f), other = differs(zoomed, bare, f);
+        check.accept(same < 0.02, String.format("the photo is the world without HUD, hand and phone (%.1f%% of its pixels differ from the bare view)", same * 100));
+        check.accept(covered > 0.2, String.format("while the player's own window shows phone and HUD there (%.0f%% differ)", covered * 100));
+        check.accept(other > same, String.format("the zoomed photo shows something else (%.1f%% differ)", other * 100));
+        openPhone();
+        check.accept(ctx.computeOnClient(c -> "camera".equals(PhoneOS.get().currentId())), "the camera is still open");
+        check.accept(waitFor(() -> CameraFeed.picture() != null, 40), "and sees again");
+    }
+
+    private void looking() throws Exception {
+        pointAt("Shutter");
+        ctx.waitTicks(2);
+        double[] pointer = ctx.computeOnClient(c -> new double[]{c.mouse.getX(), c.mouse.getY()});
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        ctx.waitTicks(2);
+        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen s && s.lookingAround()), "a right click lets the mouse turn the view");
+        float yaw = yaw();
+        for (int i = 0; i < 10; i++) { ctx.getInput().moveCursor(20, 0); ctx.waitTick(); }
+        ctx.waitTicks(8);
+        ctx.takeScreenshot("camera-05-looking-around");
+        check.accept(Math.abs(yaw() - yaw) > 5, String.format("and it does (%.1f degrees)", yaw() - yaw));
+        photo("while looking around", () -> ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT));
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        ctx.waitTicks(2);
+        check.accept(ctx.computeOnClient(c -> !((PhoneScreen) c.currentScreen).lookingAround() && Math.hypot(c.mouse.getX() - pointer[0], c.mouse.getY() - pointer[1]) < 2), "another right click brings the pointer back to where it was");
+    }
+
+    private void sideways() throws Exception {
+        click("\u21F2");
+        ctx.waitTicks(30);
+        check.accept(ctx.computeOnClient(c -> PhoneDisplay.live().sideways()), "the button turns the phone onto its side");
+        ctx.takeScreenshot("camera-06-sideways");
+        BufferedImage wide = photo("sideways", () -> click("Shutter"));
+        check.accept(wide.getWidth() == 1920 && wide.getHeight() == 1080, "a photo is then as wide as the window");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        ctx.waitTicks(25);
+        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen && !PhoneDisplay.live().sideways()), "Esc turns it back");
+    }
+
+    private void video() throws Exception {
+        Path ff = Ffmpeg.locate(null);
+        if (ff == null) { log.accept("SKIP camera videos: FFmpeg not installed"); return; }
+        check.accept(waitFor(() -> !RecordingStudio.verified().isEmpty() && !RecordingStudio.checking(), 600), "an encoder is ready");
+        String mode = ctx.computeOnClient(c -> RecordingStudio.settings().mode);
+        click("tab:Video");
+        ctx.waitTicks(5);
+        Recorder r = film();
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        double x = ctx.computeOnClient(c -> c.player.getX()), z = ctx.computeOnClient(c -> c.player.getZ());
+        ctx.getInput().holdKey(GLFW.GLFW_KEY_S);
+        for (int i = 0; i < 40; i++) { ctx.getInput().moveCursor(6, i < 20 ? 2 : -2); ctx.waitTick(); }
+        ctx.takeScreenshot("camera-07-filming");
+        ctx.getInput().releaseKey(GLFW.GLFW_KEY_S);
+        double far = ctx.computeOnClient(c -> Math.hypot(c.player.getX() - x, c.player.getZ() - z));
+        check.accept(far > 2, String.format("walking while filming (%.1f blocks)", far));
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT); // the shutter ends it
+        check.accept(waitFor(() -> !r.isActive(), 400) && r.error() == null, "the shutter ends the video (" + r.error() + ")");
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        String streams = MediaProbe.streams(Ffmpeg.ffprobe(ff), r.result());
+        log.accept("VIDEO " + r.result().getFileName() + ": " + streams.replaceAll("\\R", " | ") + "; written " + r.stats().framesWritten() + ", repeated " + r.stats().duplicated() + ", dropped " + r.stats().dropped());
+        CameraFrame f = ctx.computeOnClient(c -> CameraFrame.of(c.getFramebuffer().textureWidth, c.getFramebuffer().textureHeight, false, 1, 1080));
+        Path still = folder.resolve("camera-08-video-frame.png");
+        new ProcessBuilder(ff.toString(), "-y", "-v", "error", "-ss", "1", "-i", r.result().toString(), "-frames:v", "1", still.toString()).inheritIO().start().waitFor(30, TimeUnit.SECONDS);
+        BufferedImage picture = ImageIO.read(still.toFile());
+        check.accept(picture.getWidth() == f.outW() && picture.getHeight() == f.outH(), "the video has the camera's shape (" + picture.getWidth() + "x" + picture.getHeight() + ")");
+        check.accept(mode.equals(ctx.computeOnClient(c -> RecordingStudio.settings().mode)), "the Recording Studio's own settings stay");
+        check.accept(waitFor(() -> app().lastPicture() != null, 100), "the video is shown as the last picture");
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("camera-09-after-video");
+        Recorder left = film();
+        ctx.waitTicks(20);
+        ctx.runOnClient(c -> PhoneOS.get().goHome());
+        check.accept(waitFor(() -> !left.isActive(), 400) && left.error() == null && Files.size(left.result()) > 1000, "leaving the Camera app ends the video and keeps it (" + left.error() + ")");
+        ctx.runOnClient(c -> PhoneOS.get().open("camera"));
+        ctx.waitTicks(20);
+        click("Last picture");
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("camera-10-library");
+        check.accept(!ctx.computeOnClient(c -> dev.craftphone.ui.PhoneDisplay.live().moving()), "the Camera's hint does not stay over the next app");
+        check.accept(ctx.computeOnClient(c -> "recorder".equals(PhoneOS.get().currentId())), "the last video opens the Recording Studio's library");
+        String closed = ctx.computeOnClient(c -> RecordingStudio.start(RecordingStudio.CAMERA));
+        check.accept(ctx.computeOnClient(c -> Recorder.active()) == null && closed.contains("closed"), "no video starts once the Camera is closed: " + closed);
+    }
+
+    private Recorder film() {
+        click("Shutter");
+        check.accept(waitFor(() -> Recorder.active() != null, 40), "the shutter starts a video (note: " + ctx.computeOnClient(c -> app().note()) + ")");
+        Recorder r = ctx.computeOnClient(c -> Recorder.active());
+        boolean written = waitFor(() -> r.stats().framesWritten() > 20, 200);
+        check.accept(written, "and pictures are written" + (written ? "" : " (none come from a minimised test window: " + r.stats() + ")"));
+        return r;
+    }
+}

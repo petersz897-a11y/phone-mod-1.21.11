@@ -50,18 +50,18 @@ public final class HeldPhoneRenderer {
         if (raise <= 0.001f) return; // in the pocket
         float f = arm == Arm.RIGHT ? 1 : -1;
         var win = MinecraftClient.getInstance().getWindow();
-        float viewPx = win.getFramebufferHeight(), restX = restX();
+        float viewPx = PhoneLayer.windowH, restX = restX();
         float[] frame = LiveScreenPolicy.raisedFrame(HUD_UNITS * win.getScaleFactor(), viewPx);
         PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
         float slim = model.width() / model.height(), turn = raised ? h.turn() : 0, turning = 4 * turn * (1 - turn);
-        float[] wide = LiveScreenPolicy.sidewaysFrame(HUD_UNITS * win.getScaleFactor(), win.getFramebufferWidth(), viewPx, slim);
+        float[] wide = LiveScreenPolicy.sidewaysFrame(HUD_UNITS * win.getScaleFactor(), PhoneLayer.windowW, viewPx, slim);
         if (drawArm) {
             // Vanilla's empty-hand pose puts the fist at the screen edge; shift it in under the phone, or to the edge of the raised one.
             float grip = lerp(turn, frame[0] * slim, wide[0]) / 2 * VIEW * FIST_Z - FIST_X;
             float ax = lerp(open, f * (restX - 0.40f) + s.heldX, f * grip), ay = lerp(open, 0.17f + s.heldY, GRIP_Y), az = s.heldZ * (1 - open);
             m.push();
             m.translate(ax, ay, az);
-            armDrawer.draw(m, q, light, 1 - raise + (raised ? 0 : open), swing, arm);
+            armDrawer.draw(m, q, light, 1 - raise + (raised ? 0 : open), raised ? swing * (1 - open) : swing, arm);
             m.pop();
             if (turn > 0.01f) { // on its side it takes both hands
                 m.push();

@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.GpuTexture;
 import dev.craftphone.hold.HeldPhoneController;
 import dev.craftphone.os.PhoneOS;
+import dev.craftphone.render.CameraFeed;
 import dev.craftphone.render.LiveScreen;
 import dev.craftphone.ui.PhoneDisplay;
 import dev.craftphone.ui.PhoneScreen;
@@ -14,8 +15,14 @@ import dev.craftphone.video.FullScreenVideo;
 import dev.craftphone.video.VideoCallView;
 import net.minecraft.client.MinecraftClient;
 
+import org.slf4j.LoggerFactory;
+
+import java.awt.image.BufferedImage;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 /**
  * Render-thread side of recording. Called once per frame after everything (world, HUD, screens, the live phone
@@ -69,9 +76,36 @@ public final class FrameGrabber {
         long t = r.clockNanos();
         Source src = source(mc, RecordingStudio.settings(), r.session().mode());
         if (src == null) { r.submit(new Recorder.Frame(null, 0, 0, t, List.of(), () -> { })); return; }
+        if (!copy(src, t, r::submit)) r.dropCapture();
+    }
+
+    /** A photo: the texture as it is now, handed over as an image (null when that fails) on a background thread. False when no buffer is free. */
+    public static boolean photo(GpuTexture tex, Consumer<BufferedImage> to) {
+        idleSince = 0;
+        return copy(new Source(tex, 0, 0, tex.getWidth(0), tex.getHeight(0), List.of()), 0, f -> CompletableFuture.runAsync(() -> {
+            BufferedImage image = null;
+            try { image = image(f.data(), f.w(), f.h()); } catch (RuntimeException | OutOfMemoryError e) { LoggerFactory.getLogger("PhoneOS").warn("[PhoneOS] Photo not read", e); } finally { f.release().run(); }
+            to.accept(image);
+        }));
+    }
+
+    /** RGBA with the bottom row first, as OpenGL has it. */
+    static BufferedImage image(ByteBuffer rgba, int w, int h) {
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        int[] row = new int[w];
+        for (int y = 0; y < h; y++) {
+            int at = (h - 1 - y) * w * 4;
+            for (int x = 0; x < w; x++, at += 4) row[x] = (rgba.get(at) & 255) << 16 | (rgba.get(at + 1) & 255) << 8 | rgba.get(at + 2) & 255;
+            out.setRGB(0, y, w, 1, row, 0, w);
+        }
+        return out;
+    }
+
+    /** Queues a copy; the pixels go to {@code to} in a later frame, which must release them. False when no buffer is free. */
+    private static boolean copy(Source src, long t, Consumer<Recorder.Frame> to) {
         Slot slot = null;
         for (Slot sl : slots) if (sl.state == FREE) { slot = sl; break; }
-        if (slot == null) { r.dropCapture(); return; }
+        if (slot == null) return false;
         GpuTexture tex = src.texture();
         long need = (long) tex.getWidth(0) * tex.getHeight(0) * tex.getFormat().pixelSize(); // the copy checks the full texture size
         if (slot.buffer == null || slot.buffer.isClosed() || slot.buffer.size() < need) {
@@ -89,15 +123,16 @@ public final class FrameGrabber {
         CommandEncoder enc = RenderSystem.getDevice().createCommandEncoder();
         int glY = tex.getHeight(0) - (src.y() + src.h()); // GL rows start at the bottom
         try {
-            enc.copyTextureToBuffer(tex, s.buffer, 0, () -> copied(s, r, t, src), 0, src.x(), glY, src.w(), src.h());
+            enc.copyTextureToBuffer(tex, s.buffer, 0, () -> copied(s, to, t, src), 0, src.x(), glY, src.w(), src.h());
+            return true;
         } catch (RuntimeException e) {
             s.state = FREE;
-            r.dropCapture();
+            return false;
         }
     }
 
     /** Runs on the render thread once the copy's fence has passed (no stall). */
-    private static void copied(Slot s, Recorder r, long t, Source src) {
+    private static void copied(Slot s, Consumer<Recorder.Frame> to, long t, Source src) {
         if (s.buffer == null || s.buffer.isClosed()) { s.state = FREE; return; }
         //? if >=1.21.6
         s.view = RenderSystem.getDevice().createCommandEncoder().mapBuffer(s.buffer, true, false);
@@ -108,7 +143,7 @@ public final class FrameGrabber {
         //- bind(null);
         //? end
         s.state = MAPPED;
-        r.submit(new Recorder.Frame(s.view.data(), src.w(), src.h(), t, src.masks(), () -> s.state = RELEASED));
+        to.accept(new Recorder.Frame(s.view.data(), src.w(), src.h(), t, src.masks(), () -> s.state = RELEASED));
     }
 
     private static void reclaim() {
@@ -152,8 +187,16 @@ public final class FrameGrabber {
         return switch (mode) {
             case "PHONE" -> phone(mc, set, main, k);
             case "CALL" -> call(mc, set, main, k);
+            case "CAMERA" -> camera();
             default -> new Source(main, 0, 0, main.getWidth(0), main.getHeight(0), windowMasks(set, k, 0, 0));
         };
+    }
+
+    private static Source camera() {
+        var fb = CameraFeed.picture();
+        if (fb == null) return null;
+        GpuTexture tex = fb.getColorAttachment();
+        return new Source(tex, 0, 0, fb.textureWidth, fb.textureHeight, List.of());
     }
 
     private static Source phone(MinecraftClient mc, RecordingSettings set, GpuTexture main, int k) {

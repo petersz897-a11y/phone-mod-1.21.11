@@ -20,7 +20,7 @@ public final class Walking {
 
     private static boolean walking, sneakDown, sprintDown;
 
-    /** The phone is open in a world and no text field or web page has the keyboard. */
+    /** The phone is open in a world and nothing is being written, on the phone or in a web page. */
     public static boolean active() {
         MinecraftClient c = MinecraftClient.getInstance();
         return c.player != null && c.currentScreen instanceof PhoneScreen && !PhoneDisplay.live().typing();
@@ -55,12 +55,19 @@ public final class Walking {
         if (o.sprintKey.matchesKey(input) && toggles(o, o.sprintKey) && !sprintDown) { sprintDown = true; o.sprintKey.setPressed(true); }
     }
 
+    /** Whether a key pressed on the open phone moves the player. */
+    public static boolean moves(KeyInput input) {
+        GameOptions o = MinecraftClient.getInstance().options;
+        return active() && (o.forwardKey.matchesKey(input) || o.backKey.matchesKey(input) || o.leftKey.matchesKey(input) || o.rightKey.matchesKey(input)
+                || o.jumpKey.matchesKey(input) || o.sneakKey.matchesKey(input) || o.sprintKey.matchesKey(input));
+    }
+
     private static boolean held(MinecraftClient c, KeyBinding k) {
         InputUtil.Key key = KeyBindingHelper.getBoundKeyOf(k);
         return key.getCategory() == InputUtil.Type.KEYSYM && !k.isUnbound() && InputUtil.isKeyPressed(c.getWindow(), key.getCode()); // mouse buttons are for the phone
     }
 
-    /** The mouse was dragged beside the open phone, by this much in GUI units: turns the camera as far as the game itself would. */
+    /** The mouse was dragged beside the open phone, or moved while it turns the view, by this much in GUI units: turns the camera as far as the game itself would. */
     public static void look(double dx, double dy) {
         MinecraftClient c = MinecraftClient.getInstance();
         if (c.player == null) return;

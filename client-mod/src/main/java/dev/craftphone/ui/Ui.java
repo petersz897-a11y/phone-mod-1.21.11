@@ -37,6 +37,8 @@ public final class Ui {
     public interface Focusable {
         boolean keyPressed(net.minecraft.client.input.KeyInput input, java.util.function.Supplier<String> clipboardGet, Consumer<String> clipboardSet);
         boolean charTyped(net.minecraft.client.input.CharInput input);
+        /** Whether letters are being written into it. Else the movement keys walk. */
+        default boolean typing() { return true; }
     }
 
     private final List<Hit> hits = new ArrayList<>();

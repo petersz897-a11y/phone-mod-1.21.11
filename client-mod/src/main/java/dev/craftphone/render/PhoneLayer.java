@@ -80,6 +80,8 @@ public final class PhoneLayer {
     //? end
     private static int regionX, regionY, regionW, regionH;
     private static boolean pending, failed;
+    /** The window's size in pixels at the start of the frame: while the world is drawn, mods that scale its resolution let the window look smaller. */
+    static int windowW, windowH;
     private static int idleTicks;
 
     // the phone's bounding box in window pixels, and its pose, in the frame it was last drawn
@@ -93,8 +95,7 @@ public final class PhoneLayer {
     }
 
     static Matrix4f handProjection() {
-        Window w = MinecraftClient.getInstance().getWindow();
-        return new Matrix4f().perspective((float) Math.toRadians(HAND_FOV), (float) w.getFramebufferWidth() / w.getFramebufferHeight(), 0.05f, 100f);
+        return new Matrix4f().perspective((float) Math.toRadians(HAND_FOV), (float) windowW / windowH, 0.05f, 100f);
     }
 
     /** Draws the own phone in first person: smooth when possible, else into the hand pass's queue. */
@@ -173,16 +174,14 @@ public final class PhoneLayer {
 
     /** Clip-space transform that makes the given window rectangle (pixels, y down) fill the whole target. */
     private static Matrix4f crop(int x, int y, int w, int h) {
-        Window win = MinecraftClient.getInstance().getWindow();
-        float fw = win.getFramebufferWidth(), fh = win.getFramebufferHeight();
+        float fw = windowW, fh = windowH;
         return new Matrix4f().scale(fw / w, fh / h, 1).translate(1 - (2 * x + w) / fw, (2 * y + h) / fh - 1, 0);
     }
 
     /** Finds the phone's bounding box in the window, clipped to it. False when it is not in view. */
     private static boolean locate(Matrix4f pose) {
         PhoneCosmetics.Model model = PhoneCosmetics.model(PhoneOS.get().settings().phoneModel);
-        Window win = MinecraftClient.getInstance().getWindow();
-        float fw = win.getFramebufferWidth(), fh = win.getFramebufferHeight();
+        float fw = windowW, fh = windowH;
         Matrix4f mvp = handProjection().mul(RenderSystem.getModelViewMatrix()).mul(pose);
         float hw = model.width() / 2 + 0.008f, hh = model.height() / 2 + 0.008f, hd = model.depth() / 2 + 0.012f; // buttons, camera module
         float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
@@ -223,14 +222,13 @@ public final class PhoneLayer {
         }
         int tw = target == null ? 0 : target.textureWidth, th = target == null ? 0 : target.textureHeight;
         // Big enough for the raised phone from the start: growing while it comes up would cost a hitch every few frames.
-        Window win = c.getWindow();
         PhoneCosmetics.Model model = PhoneCosmetics.model(PhoneOS.get().settings().phoneModel);
         if (lies == 0) {
-            h = Math.max(h, Math.min(win.getFramebufferHeight(), (int) (win.getFramebufferHeight() * RAISED_MAX)));
-            w = Math.max(w, Math.min(win.getFramebufferWidth(), (int) (h * (model.width() / model.height() + 0.1f))));
+            h = Math.max(h, Math.min(windowH, (int) (windowH * RAISED_MAX)));
+            w = Math.max(w, Math.min(windowW, (int) (h * (model.width() / model.height() + 0.1f))));
         } else if (lies == 1) { // the whole way round at once, for the same reason
-            w = Math.max(w, Math.min(win.getFramebufferWidth(), (int) (win.getFramebufferWidth() * LiveScreenPolicy.SIDEWAYS_WIDTH * DIAGONAL)));
-            h = win.getFramebufferHeight();
+            w = Math.max(w, Math.min(windowW, (int) (windowW * LiveScreenPolicy.SIDEWAYS_WIDTH * DIAGONAL)));
+            h = windowH;
         }
         int rw = (w + STEP - 1) / STEP * STEP, rh = (h + STEP - 1) / STEP * STEP;
         // On its side the phone is twice as large, its edges are straight, and a video plays: four samples, for the game's speed.
@@ -286,7 +284,12 @@ public final class PhoneLayer {
         m.popMatrix();
     }
 
-    static void beginFrame() { pending = false; }
+    static void beginFrame() {
+        pending = false;
+        Window win = MinecraftClient.getInstance().getWindow();
+        windowW = win.getFramebufferWidth();
+        windowH = win.getFramebufferHeight();
+    }
 
     /**
      * The layer is made before the phone is first seen and kept as long as the player is in a world: in a 4K window making it

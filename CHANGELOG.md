@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 - 2026-12-31
+**New**
+- Camera, one app for photos and videos. The phone's screen is the viewfinder; your own view stays as it is. Photos and videos show the world without hotbar, hand and phone. Zoom with the mouse wheel, turn the phone for wide pictures. Photos go to the Gallery, videos, with the game's sound, to the Recording Studio's library. In a call everyone is asked first, as with every recording. The Recording Studio stays for recording the game, the phone or a call.
+- Walk, jump and turn while a video plays: in Shorts, in normal videos and in full screen. Right-click and the mouse turns your view, right-click again (or Esc) and the pointer is back; the next Esc closes the phone. In full screen it turns your view at once; a click brings the pointer.
+
+**Fixed**
+- A recording of a call that everyone allowed but that could not start no longer leaves "Recording" on the others' screens.
+
+**Changed**
+- A tap on a web page no longer stops you from walking. The movement keys belong to the page only while a text field in it is being written in. So Space jumps and no longer pauses a video; tap the video for that.
+
 ## 1.2.2 - 2026-12-31
 **Fixed**
 - Two hands were shown while one held the phone. The empty second hand is now out of view while the phone is out, and only comes up to hold the phone when it lies on its side. An item in your main hand stays visible beside an upright phone.
