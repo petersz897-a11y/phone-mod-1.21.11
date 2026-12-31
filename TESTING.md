@@ -1,25 +1,28 @@
 # Testing
 
-## Not released yet: Camera, walking while watching (2026-12-31)
+## 1.3.0 (2027-01-01)
 
-Same PC as for 1.2.1, with other programs using the graphics card.
+PC: RTX 4080 SUPER, Windows 11, normal Fabric. All with the code that was released, unless it says otherwise. "Other mods" are 98 mod files of a player.
 
 | Suite | Command (in `client-mod`) | Result |
 |---|---|---|
-| Camera: photos and videos | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=camera` | 47 passed each on 1.21.11, 1.20.1 and 1.19. Before the last fixes 46 each on 1.21.1 and 1.21.5 |
-| Walking and turning on the real YouTube: a video, full screen, Shorts | the same with `online-watch` | 33 passed on 1.21.11. Before the last fixes also on 1.19, 1.20.1, 1.21.1 and 1.21.5 |
-| The browser without internet | the same with `online-local` | 42 passed on 1.21.11 |
-| Two players on 1.21.11, without video calls: also the Camera asks everyone in a call, takes the question back when it is closed, and ends its video when it is left | `.\gradlew.bat runClientGameTest -PgametestOnly=live "-PtestBackend=<url>" -PskipVideo` | 210 passed, 0 failed |
-| `steady` and `motion` on 1.21.11, before the last fixes | the same with their names | 20 and 66 passed |
-| The whole test on 1.21.11, before the last fixes | `.\gradlew.bat prodClientGameTest --rerun` | 396 passed up to the 4K recording, which **stuttered** as with 1.2.1 (360 of 628 pictures were repeats) |
-| Recording, before the last fixes | the same with `recording` | 42 passed in 1 of 2 runs, with 1 repeat in 544 pictures; in the other the 4K recording stuttered (246 of 641) |
-| Mod: unit tests | `.\gradlew.bat test` | 285 run, 0 failed (5 need a switch or a camera and are skipped) |
+| Camera: photos and videos | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=camera` | 48 passed each on 1.21.11, 1.20.1 and 1.19 |
+| Camera and hands with the mod Render Scale at 50% | the same with `-PextraMods=<folder>`, `camera` and `hands` | 48 (twice) and 23 passed. The old code failed: no picture in the Camera, and the phone was small, in a corner |
+| Hands, taking out and putting away with the other mods | the same, `hands` and `motion` | 23 and 66 passed |
+| Camera with the other mods | the same, `camera` | 48 passed |
+| The whole test | `.\gradlew.bat prodClientGameTest --rerun` | 1.19: all 459 passed. 1.21.11: all 457 passed. Two runs before it stopped at one check each: a small jump of the phone while another game was running (not seen again in four runs), and the 4K recording described below |
+| Recording alone, with 4K60 | the same with `-PgametestOnly=recording` | 42 passed each on 1.21.11 and 1.19 |
+| Two players on 1.21.11: also the Camera asks everyone in a call, takes the question back when it is closed, and ends its video when it is left | `.\gradlew.bat runClientGameTest -PgametestOnly=live "-PtestBackend=<url>" -PnoWebcam` | 235 passed, 0 failed |
+| Walking and turning on the real YouTube: a video, full screen, Shorts | `prodClientGameTest` with `online-watch` | 33 passed on 1.21.11, before the last fixes (recorder, Render Scale) |
+| The browser without internet; keeping still | the same with `online-local` and `steady` | 42 and 20 passed on 1.21.11, before the last fixes |
+| Mod: unit tests | `.\gradlew.bat test --rerun` | 291 run, 0 failed (5 need a switch or a camera and are skipped) |
 | All 24 versions | `.\gradlew.bat compileGametestJava "-Pmc=<version>"` | compiled |
 
-Measured: a photo is 608x1080 upright and 1920x1080 sideways in a 1920x1080 window; none of its pixels differ from the bare view, while about 40% of the player's own
-window do (hand, phone, hotbar). A video is H.264, 608x1080, 60 pictures a second, with the game's sound. Walked about 6 blocks and turned about 67 degrees while each
-video played. The camera test needs a window that is not minimised: Minecraft shows no pictures then, so there is nothing to film.
-Not tested: Lunar Client, shader packs, filming in third person, the Camera in a video call, other sites than YouTube.
+Measured: a photo is 608x1080 upright and 1920x1080 sideways in a 1920x1080 window. A video is H.264, 608x1080, 60 pictures a second, with the game's sound. Starting the
+first video froze the game for 2 to 3 seconds and most of the video was a still picture (276 of 317 pictures were repeats); now 12 of 154 are.
+In two runs the test window was minimized (the test now says so): Minecraft draws nothing then, so there is nothing to film.
+The recording begins when FFmpeg runs. In one 4K run that was about 3 seconds after the start, so a 10-second recording became 7 seconds long. The test had not waited for it; now it does.
+Not tested: Lunar Client itself, shader packs with the Camera, filming in third person, other sites than YouTube.
 
 ## 1.2.2 (2026-12-31)
 

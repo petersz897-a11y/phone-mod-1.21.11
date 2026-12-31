@@ -80,7 +80,7 @@ final class RecordingCheck {
         log.accept("  start: " + msg);
         Recorder r = ctx.computeOnClient(c -> Recorder.active());
         check.accept(r != null, "recording started (" + msg + ")");
-        waitFor(() -> r.clockNanos() > 1_000_000 || !r.isActive(), 400); // FFmpeg starts in the background
+        waitFor(() -> r.clockNanos() > 100_000_000 || !r.isActive(), 400); // FFmpeg starts in the background; the clock can show a few milliseconds before that
         return r;
     }
 
