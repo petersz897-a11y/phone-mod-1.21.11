@@ -120,6 +120,7 @@ final class CameraCheck {
         looking();
         sideways();
         video();
+        thirdPerson();
         ctx.setScreen(() -> null);
         ctx.waitTicks(140); // the camera's memory is given back some seconds after the last picture
         check.accept(ctx.computeOnClient(c -> CameraFeed.picture() == null), "closed, the camera gives its memory back");
@@ -210,9 +211,7 @@ final class CameraCheck {
         String streams = MediaProbe.streams(Ffmpeg.ffprobe(ff), r.result());
         log.accept("VIDEO " + r.result().getFileName() + ": " + streams.replaceAll("\\R", " | ") + "; written " + r.stats().framesWritten() + ", repeated " + r.stats().duplicated() + ", dropped " + r.stats().dropped());
         CameraFrame f = ctx.computeOnClient(c -> CameraFrame.of(c.getFramebuffer().textureWidth, c.getFramebuffer().textureHeight, false, 1, 1080));
-        Path still = folder.resolve("camera-08-video-frame.png");
-        new ProcessBuilder(ff.toString(), "-y", "-v", "error", "-ss", "1", "-i", r.result().toString(), "-frames:v", "1", still.toString()).inheritIO().start().waitFor(30, TimeUnit.SECONDS);
-        BufferedImage picture = ImageIO.read(still.toFile());
+        BufferedImage picture = still(r.result(), "camera-08-video-frame.png", "-ss", "1");
         check.accept(picture.getWidth() == f.outW() && picture.getHeight() == f.outH(), "the video has the camera's shape (" + picture.getWidth() + "x" + picture.getHeight() + ")");
         check.accept(mode.equals(ctx.computeOnClient(c -> RecordingStudio.settings().mode)), "the Recording Studio's own settings stay");
         check.accept(waitFor(() -> app().lastPicture() != null, 100), "the video is shown as the last picture");
@@ -231,6 +230,59 @@ final class CameraCheck {
         check.accept(ctx.computeOnClient(c -> "recorder".equals(PhoneOS.get().currentId())), "the last video opens the Recording Studio's library");
         String closed = ctx.computeOnClient(c -> RecordingStudio.start(RecordingStudio.CAMERA));
         check.accept(ctx.computeOnClient(c -> Recorder.active()) == null && closed.contains("closed"), "no video starts once the Camera is closed: " + closed);
+    }
+
+    /** Seen from behind the camera shows the player too, and a video goes on when the view changes. */
+    private void thirdPerson() throws Exception {
+        ctx.setScreen(() -> null);
+        ctx.runOnClient(c -> { HeldPhoneController.get().hold().forceStore(); c.options.setPerspective(Perspective.THIRD_PERSON_BACK); c.options.hudHidden = true; });
+        ctx.waitTicks(20);
+        BufferedImage bare = ImageIO.read(ctx.takeScreenshot("camera-11-third-person-bare").toFile());
+        ctx.runOnClient(c -> { c.options.hudHidden = false; PhoneOS.get().open("camera"); });
+        openPhone();
+        check.accept(waitFor(() -> CameraFeed.picture() != null, 40), "third person: the viewfinder has a picture");
+        ctx.waitTicks(10);
+        click("tab:Photo");
+        Path window = ctx.takeScreenshot("camera-12-third-person");
+        BufferedImage photo = photo("third person", () -> click("Shutter"));
+        ctx.runOnClient(c -> c.options.setPerspective(Perspective.FIRST_PERSON));
+        ctx.waitTicks(10);
+        BufferedImage first = photo("first person again", () -> click("Shutter"));
+        CameraFrame f = frame(false);
+        double same = differs(photo, bare, f), covered = differs(photo, ImageIO.read(window.toFile()), f), player = differs(photo, first, new CameraFrame(0, 0, first.getWidth(), first.getHeight(), first.getWidth(), first.getHeight()));
+        log.accept(String.format("THIRD PERSON photo differs: bare view %.1f%%, window %.1f%%, first person %.1f%%", same * 100, covered * 100, player * 100));
+        check.accept(player > 0.02 && same < player, "third person: the photo shows the player, without HUD and phone screen");
+        if (Ffmpeg.locate(null) == null) return;
+        click("tab:Video");
+        ctx.waitTicks(5);
+        Recorder r = film();
+        for (Perspective view : new Perspective[]{Perspective.THIRD_PERSON_BACK, Perspective.THIRD_PERSON_FRONT, Perspective.FIRST_PERSON}) {
+            ctx.runOnClient(c -> c.options.setPerspective(view));
+            ctx.waitTicks(5);
+            long before = r.stats().framesWritten(), repeated = r.stats().duplicated();
+            ctx.waitTicks(20);
+            if (view == Perspective.THIRD_PERSON_FRONT) ctx.takeScreenshot("camera-13-filming-third-person");
+            long made = r.stats().framesWritten() - before, still = r.stats().duplicated() - repeated;
+            check.accept(made > 20 && still < made / 2, "filming goes on in " + view + " (" + made + " pictures, " + still + " repeated)");
+        }
+        ctx.setScreen(() -> null);
+        ctx.waitTicks(20);
+        long before = r.stats().framesWritten();
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("camera-14-filming-phone-in-hand");
+        check.accept(r.isActive() && r.stats().framesWritten() - before > 20, "filming goes on with the phone only held in the hand");
+        ctx.runOnClient(c -> HeldPhoneController.get().hold().forceStore());
+        check.accept(waitFor(() -> !r.isActive(), 400) && r.error() == null, "putting the phone away ends the video with changing views and keeps it (" + r.error() + ")");
+        BufferedImage last = still(r.result(), "camera-15-last-video-frame.png", "-sseof", "-0.5");
+        double inHand = last.getWidth() == first.getWidth() ? differs(last, first, new CameraFrame(0, 0, first.getWidth(), first.getHeight(), first.getWidth(), first.getHeight())) : 1;
+        check.accept(inHand < 0.05, String.format("the phone in the hand is not in the video (%.1f%% differ)", inHand * 100));
+        ctx.runOnClient(c -> PhoneOS.get().goHome()); // held in the hand with the Camera open, the viewfinder goes on
+    }
+
+    private BufferedImage still(Path video, String name, String seek, String to) throws Exception {
+        Path still = folder.resolve(name);
+        new ProcessBuilder(Ffmpeg.locate(null).toString(), "-y", "-v", "error", seek, to, "-i", video.toString(), "-frames:v", "1", still.toString()).inheritIO().start().waitFor(30, TimeUnit.SECONDS);
+        return ImageIO.read(still.toFile());
     }
 
     private Recorder film() {

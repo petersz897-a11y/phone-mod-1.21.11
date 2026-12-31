@@ -156,7 +156,7 @@ public final class LiveScreen {
     /** Whether the 3D phone can be seen in this view at all (first person, hand drawn). */
     public static boolean possible() {
         MinecraftClient c = MinecraftClient.getInstance();
-        if (!settings().liveScreen || c.world == null || c.player == null || c.options.hudHidden || !c.options.getPerspective().isFirstPerson()) return false;
+        if (!settings().liveScreen || c.world == null || c.player == null || c.options.hudHidden || !c.options.getPerspective().isFirstPerson() || CameraFeed.hidesHands()) return false;
         return c.interactionManager == null || c.interactionManager.getCurrentGameMode() != GameMode.SPECTATOR;
     }
 

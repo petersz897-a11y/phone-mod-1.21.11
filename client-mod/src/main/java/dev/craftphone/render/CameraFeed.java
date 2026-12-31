@@ -1,6 +1,10 @@
 package dev.craftphone.render;
 
 import dev.craftphone.CraftPhoneClient;
+import dev.craftphone.os.PhoneOS;
+import dev.craftphone.record.Recorder;
+import dev.craftphone.record.RecordingStudio;
+import dev.craftphone.ui.PhoneScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gl.RenderPipelines;
@@ -36,6 +40,17 @@ public final class CameraFeed {
 
     /** While a video is recorded: the pictures go on although the phone's screen is not drawn, as in third person. */
     public static void keepOn() { askedAt = System.nanoTime(); }
+
+    /**
+     * With a shader pack, Iris draws the hands into the world, so the camera would film the phone itself. While the Camera
+     * is used they are left out, and the phone is the flat one, as in third person.
+     */
+    public static boolean hidesHands() {
+        if (!PhoneLayer.shaderPack()) return false;
+        Recorder r = Recorder.active();
+        return r != null && RecordingStudio.CAMERA.equals(r.session().mode())
+                || MinecraftClient.getInstance().currentScreen instanceof PhoneScreen && "camera".equals(PhoneOS.get().currentId());
+    }
 
     /** The newest picture, or null when there is none of the wanted shape yet. */
     public static Framebuffer picture() { return filled && picture.textureWidth > picture.textureHeight == wide ? picture : null; }

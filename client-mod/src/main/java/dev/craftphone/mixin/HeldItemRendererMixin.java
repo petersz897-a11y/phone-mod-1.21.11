@@ -2,6 +2,7 @@ package dev.craftphone.mixin;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.craftphone.hold.HeldPhoneController;
+import dev.craftphone.render.CameraFeed;
 import dev.craftphone.render.HeldPhoneRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -42,7 +43,9 @@ public abstract class HeldItemRendererMixin {
     //- private void craftphone$renderPhone(AbstractClientPlayerEntity player, float tickProgress, float pitch, Hand hand, float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices, net.minecraft.client.render.VertexConsumerProvider buffers, int light, CallbackInfo ci) {
     //? end
         HeldPhoneController ctl = HeldPhoneController.get();
-        if (!ctl.hold().visible() || player != MinecraftClient.getInstance().player) return;
+        if (player != MinecraftClient.getInstance().player) return;
+        if (CameraFeed.hidesHands()) { ci.cancel(); return; }
+        if (!ctl.hold().visible()) return;
         Hand phoneHand = ctl.inOffHand(player) ? Hand.OFF_HAND : Hand.MAIN_HAND;
         if (hand != phoneHand) {
             float away = HeldPhoneRenderer.otherHandAway(item.isEmpty());
