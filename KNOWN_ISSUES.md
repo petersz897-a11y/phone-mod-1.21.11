@@ -64,6 +64,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 
 ## Phone and home screen
 - On the flat phone in a very small window (854x480) some long hints and names end in dots.
+- A map in your main hand is held with both hands, as always in Minecraft, so beside the phone you see three.
 - The phone in your off hand covers a shield or torch held there. With an empty main hand, right-click opens the phone instead of raising the shield. You can move it to the main hand in Settings > Physical phone.
 - Other players see your phone only if the server runs the PhoneOS companion, or if both of you use the same account server and linked a Minecraft account. The second way takes a few seconds, always shows the phone in the default hand, and doesn't work on offline-mode servers.
 - G is also Minecraft's "Quick Actions" key, which does something only on servers that offer such a menu. Rebind either one there.

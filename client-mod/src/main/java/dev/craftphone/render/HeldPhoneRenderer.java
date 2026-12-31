@@ -51,18 +51,26 @@ public final class HeldPhoneRenderer {
         float f = arm == Arm.RIGHT ? 1 : -1;
         var win = MinecraftClient.getInstance().getWindow();
         float viewPx = win.getFramebufferHeight(), restX = restX();
-        if (drawArm && open < 0.97f) { // by then it has sunk below the window's edge
-            m.push();
-            // Vanilla's empty-hand pose puts the fist at the screen edge; shift it in under the phone.
-            m.translate(f * (restX - 0.40f) + s.heldX, 0.17f + s.heldY, s.heldZ);
-            armDrawer.draw(m, q, light, 1 - raise + open, swing, arm);
-            m.pop();
-        }
-        m.push();
         float[] frame = LiveScreenPolicy.raisedFrame(HUD_UNITS * win.getScaleFactor(), viewPx);
         PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
-        float turn = raised ? h.turn() : 0, turning = 4 * turn * (1 - turn);
-        float[] wide = LiveScreenPolicy.sidewaysFrame(HUD_UNITS * win.getScaleFactor(), win.getFramebufferWidth(), viewPx, model.width() / model.height());
+        float slim = model.width() / model.height(), turn = raised ? h.turn() : 0, turning = 4 * turn * (1 - turn);
+        float[] wide = LiveScreenPolicy.sidewaysFrame(HUD_UNITS * win.getScaleFactor(), win.getFramebufferWidth(), viewPx, slim);
+        if (drawArm) {
+            // Vanilla's empty-hand pose puts the fist at the screen edge; shift it in under the phone, or to the edge of the raised one.
+            float grip = lerp(turn, frame[0] * slim, wide[0]) / 2 * VIEW * FIST_Z - FIST_X;
+            float ax = lerp(open, f * (restX - 0.40f) + s.heldX, f * grip), ay = lerp(open, 0.17f + s.heldY, GRIP_Y), az = s.heldZ * (1 - open);
+            m.push();
+            m.translate(ax, ay, az);
+            armDrawer.draw(m, q, light, 1 - raise + (raised ? 0 : open), swing, arm);
+            m.pop();
+            if (turn > 0.01f) { // on its side it takes both hands
+                m.push();
+                m.translate(-ax, ay, az);
+                armDrawer.draw(m, q, light, 1 - turn, 0, arm.getOpposite());
+                m.pop();
+            }
+        }
+        m.push();
         LiveScreen.moving(turn > 0 && turn < 1 ? turn : open > 0.002f ? open : Math.max(0, 2 * raise - 1));
         float openY = raised ? (lerp(turn, frame[1], wide[1]) - 0.5f) * VIEW * RAISED_Z : -0.12f;
         float x = lerp(open, f * restX + s.heldX, 0), y = lerp(open, HELD_Y + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -HELD_Z + s.heldZ, -RAISED_Z);
@@ -93,6 +101,18 @@ public final class HeldPhoneRenderer {
         float t = Math.min(1, raise / 0.92f);
         return 1 - t * t * (3 - 2 * t);
     }
+
+    /**
+     * How far the hand without the phone is out of view, 0..1. An empty one has nothing to do beside the phone; one with an item
+     * stays, until the phone lies on its side and takes both hands.
+     */
+    public static float otherHandAway(boolean empty) {
+        PhoneHold h = HeldPhoneController.get().hold();
+        return Math.max(empty ? h.raise() : 0, LiveScreen.raised() ? h.turn() : 0);
+    }
+
+    /** Vanilla's fist in its resting pose, and how much higher it holds the raised phone. */
+    private static final float FIST_X = 0.53f, FIST_Z = 0.85f, GRIP_Y = 0.17f;
 
     private static final float TOSS = 0.27f, TOWARDS = 0.06f, INWARDS = 0.16f;
 

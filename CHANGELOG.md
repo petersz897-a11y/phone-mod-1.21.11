@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+**Fixed**
+- Two hands were shown while one held the phone. The empty second hand is now out of view while the phone is out, and only comes up to hold the phone when it lies on its side. An item in your main hand stays visible beside an upright phone.
+- The open phone floated without a hand. Your hand now holds it at its edge.
+
 ## 1.2.1 - 2026-12-31
 **New**
 - The phone swings out of your pocket with its back first, flips over to its screen and settles in your hand, while light runs over the glass. Putting it away is the same the other way round.

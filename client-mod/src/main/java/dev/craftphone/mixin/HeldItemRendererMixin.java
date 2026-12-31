@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** First person: draws the 3D phone (and the hand holding it) instead of whatever is in that hand. */
+/** First person: draws the 3D phone (and the hand holding it) instead of whatever is in that hand, and the other hand only when it is needed. */
 @Mixin(HeldItemRenderer.class)
 public abstract class HeldItemRendererMixin {
     @Shadow
@@ -44,7 +44,12 @@ public abstract class HeldItemRendererMixin {
         HeldPhoneController ctl = HeldPhoneController.get();
         if (!ctl.hold().visible() || player != MinecraftClient.getInstance().player) return;
         Hand phoneHand = ctl.inOffHand(player) ? Hand.OFF_HAND : Hand.MAIN_HAND;
-        if (hand != phoneHand) return;
+        if (hand != phoneHand) {
+            float away = HeldPhoneRenderer.otherHandAway(item.isEmpty());
+            if (away > 0.97f) ci.cancel();
+            else if (away > 0) matrices.translate(0, -0.8f * away, 0); // nothing but the phone's hand, with its own pose, can come after it
+            return;
+        }
         Arm arm = hand == Hand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
         // Without the sway of turning, walking and being hurt, which vanilla has already put into the pose: the phone is there to be read.
         matrices.push();
