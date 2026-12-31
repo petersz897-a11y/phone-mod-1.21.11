@@ -227,13 +227,16 @@ final class CameraCheck {
         ctx.waitTicks(20);
         ctx.takeScreenshot("camera-10-library");
         check.accept(ctx.computeOnClient(c -> "recorder".equals(PhoneOS.get().currentId())), "the last video opens the Recording Studio's library");
+        String closed = ctx.computeOnClient(c -> RecordingStudio.start(RecordingStudio.CAMERA));
+        check.accept(ctx.computeOnClient(c -> Recorder.active()) == null && closed.contains("closed"), "no video starts once the Camera is closed: " + closed);
     }
 
     private Recorder film() {
         click("Shutter");
         check.accept(waitFor(() -> Recorder.active() != null, 40), "the shutter starts a video (note: " + ctx.computeOnClient(c -> app().note()) + ")");
         Recorder r = ctx.computeOnClient(c -> Recorder.active());
-        check.accept(waitFor(() -> r.stats().framesWritten() > 20, 200), "and pictures are written");
+        boolean written = waitFor(() -> r.stats().framesWritten() > 20, 200);
+        check.accept(written, "and pictures are written" + (written ? "" : " (none come from a minimised test window: " + r.stats() + ")"));
         return r;
     }
 }

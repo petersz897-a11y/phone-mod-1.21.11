@@ -40,6 +40,7 @@ public final class RecordingStudio {
     /** The Camera app's videos: what the phone's camera sees. Not one of the player's settings. */
     public static final String CAMERA = "CAMERA";
     public static final String NO_SOUND = "No sound:";
+    private static final String CAMERA_CLOSED = "The camera was closed";
 
     /** Tests: replaces the audio tracks built from settings (synthetic sources only). */
     public static volatile Supplier<List<Recorder.Track>> testTracks;
@@ -170,6 +171,7 @@ public final class RecordingStudio {
         RecordingSettings s = settings();
         String mode = wantedMode;
         boolean camera = mode.equals(CAMERA);
+        if (camera && !cameraOpen()) return CAMERA_CLOSED; // the call's consent came too late
         Path ff = ffmpeg();
         if (ff == null) return Ffmpeg.INSTALL_HELP;
         if (verified.isEmpty()) { checkEncoders(); return "Checking which encoders work - try again in a few seconds."; }
@@ -232,9 +234,10 @@ public final class RecordingStudio {
 
     private static List<Recorder.Track> tracks(RecordingSettings s, Path ff, boolean consented, boolean gameAudio) {
         List<AudioSources.Source> sources = new ArrayList<>();
-        boolean voices = s.callAudio && consented, loopback = gameAudio && s.gameAudioDevice.length() <= 1;
-        if (loopback) sources.add(LoopbackSource.open(s.gameAudioDevice.equals("*"), () -> voices || !callAudible()));
-        else if (gameAudio) sources.add(AudioSources.FfmpegSource.dshow("Game audio", ff.toString(), s.gameAudioDevice));
+        String device = s.gameAudio ? s.gameAudioDevice : ""; // the Camera's own choice is never more than this game's sound
+        boolean voices = s.callAudio && consented, loopback = gameAudio && device.length() <= 1;
+        if (loopback) sources.add(LoopbackSource.open(device.equals("*"), () -> voices || !callAudible()));
+        else if (gameAudio) sources.add(AudioSources.FfmpegSource.dshow("Game audio", ff.toString(), device));
         if (s.micAudio && !s.micDevice.isBlank()) sources.add(AudioSources.FfmpegSource.dshow("Microphone", ff.toString(), s.micDevice));
         if (voices && !loopback) sources.add(new AudioSources.CallSource()); // never without everyone's consent; loopback has the voices already
         if (sources.isEmpty()) return List.of();
@@ -272,13 +275,19 @@ public final class RecordingStudio {
     static void cancelPending(String why) { if (pendingCallStart) { pendingCallStart = false; message = why; } }
 
     /** Like on a real phone, a video ends when the Camera app is left, the phone is locked or put away. Until then the phone stays awake. */
-    private static void watchCamera(MinecraftClient mc) {
+    private static void watchCamera() {
         Recorder r = Recorder.active();
-        if (r == null || !r.session().mode().equals(CAMERA)) return;
+        boolean waiting = r == null && pendingCallStart && wantedMode.equals(CAMERA); // for the call's consent
+        if (!waiting && (r == null || !r.session().mode().equals(CAMERA))) return;
+        if (cameraOpen()) { PhoneOS.get().touch(); CameraFeed.keepOn(); }
+        else if (waiting) { cancelPending(CAMERA_CLOSED); CallConsent.send("stopped"); } // takes the question back
+        else r.stop(CAMERA_CLOSED);
+    }
+
+    private static boolean cameraOpen() {
         PhoneOS os = PhoneOS.get();
-        boolean inHand = dev.craftphone.hold.HeldPhoneController.get().hold().visible() || mc.currentScreen instanceof dev.craftphone.ui.PhoneScreen;
-        if (inHand && "camera".equals(os.currentId()) && !os.locked()) { os.touch(); CameraFeed.keepOn(); }
-        else r.stop("The camera was closed");
+        boolean inHand = dev.craftphone.hold.HeldPhoneController.get().hold().visible() || MinecraftClient.getInstance().currentScreen instanceof dev.craftphone.ui.PhoneScreen;
+        return inHand && "camera".equals(os.currentId()) && !os.locked();
     }
 
     private static void tick(MinecraftClient mc) {
@@ -287,7 +296,7 @@ public final class RecordingStudio {
             else message = start();
         }
         CallConsent.tick();
-        watchCamera(mc);
+        watchCamera();
         // Minecraft drops to 30 FPS after a minute without input ("AFK" limit); a 60 fps recording would stutter.
         if (Recorder.active() != null) mc.getInactivityFpsLimiter().onInput();
     }

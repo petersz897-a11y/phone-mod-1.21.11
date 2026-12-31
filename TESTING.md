@@ -1,5 +1,26 @@
 # Testing
 
+## Not released yet: Camera, walking while watching (2026-12-31)
+
+Same PC as for 1.2.1, with other programs using the graphics card.
+
+| Suite | Command (in `client-mod`) | Result |
+|---|---|---|
+| Camera: photos and videos | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=camera` | 47 passed each on 1.21.11, 1.20.1 and 1.19. Before the last fixes 46 each on 1.21.1 and 1.21.5 |
+| Walking and turning on the real YouTube: a video, full screen, Shorts | the same with `online-watch` | 33 passed on 1.21.11. Before the last fixes also on 1.19, 1.20.1, 1.21.1 and 1.21.5 |
+| The browser without internet | the same with `online-local` | 42 passed on 1.21.11 |
+| Two players on 1.21.11, without video calls: also the Camera asks everyone in a call, takes the question back when it is closed, and ends its video when it is left | `.\gradlew.bat runClientGameTest -PgametestOnly=live "-PtestBackend=<url>" -PskipVideo` | 210 passed, 0 failed |
+| `steady` and `motion` on 1.21.11, before the last fixes | the same with their names | 20 and 66 passed |
+| The whole test on 1.21.11, before the last fixes | `.\gradlew.bat prodClientGameTest --rerun` | 396 passed up to the 4K recording, which **stuttered** as with 1.2.1 (360 of 628 pictures were repeats) |
+| Recording, before the last fixes | the same with `recording` | 42 passed in 1 of 2 runs, with 1 repeat in 544 pictures; in the other the 4K recording stuttered (246 of 641) |
+| Mod: unit tests | `.\gradlew.bat test` | 285 run, 0 failed (5 need a switch or a camera and are skipped) |
+| All 24 versions | `.\gradlew.bat compileGametestJava "-Pmc=<version>"` | compiled |
+
+Measured: a photo is 608x1080 upright and 1920x1080 sideways in a 1920x1080 window; none of its pixels differ from the bare view, while about 40% of the player's own
+window do (hand, phone, hotbar). A video is H.264, 608x1080, 60 pictures a second, with the game's sound. Walked about 6 blocks and turned about 67 degrees while each
+video played. The camera test needs a window that is not minimised: Minecraft shows no pictures then, so there is nothing to film.
+Not tested: Lunar Client, shader packs, filming in third person, the Camera in a video call, other sites than YouTube.
+
 ## 1.2.1 (2026-12-31)
 
 Same PC as for 1.2.0. Taking the phone out, 4 times per window size, screen limit off:

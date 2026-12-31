@@ -41,6 +41,7 @@ final class PhysicalPhoneCheck {
 
     private PhoneHold.State state() { return ctx.computeOnClient(c -> HeldPhoneController.get().hold().state()); }
 
+    private boolean lookingAround() { return ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen s && s.lookingAround()); }
     private boolean phoneScreen() { return ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen); }
 
     private void waitFor(java.util.function.BooleanSupplier cond, int maxTicks) {
@@ -170,6 +171,10 @@ final class PhysicalPhoneCheck {
         ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT); // a second click while the interface is open must not stack anything
         ctx.waitTicks(3);
         check.accept(phoneScreen() && state() == PhoneHold.State.OPEN, "no second phone interface or animation");
+        check.accept(lookingAround(), "a right-click beside the phone lets the mouse turn the view");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        ctx.waitTicks(1);
+        check.accept(!lookingAround() && phoneScreen() && state() == PhoneHold.State.OPEN, "the first Esc brings the pointer back, the phone stays open");
 
         // Close: back to the hand, mouse captured again.
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);

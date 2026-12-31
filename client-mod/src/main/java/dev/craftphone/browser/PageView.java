@@ -181,7 +181,7 @@ public final class PageView implements Ui.Pointer, Ui.Focusable {
     }
 
     // ---- keyboard ----
-    private static final long ASK_MS = 200, NO_ANSWER_MS = 2000;
+    private static final long ASK_MS = 100, NO_ANSWER_MS = 2000;
     /** Whether a text field has the keyboard, also one inside a component or frame. A frame of another site can't be looked into: it may have one. */
     private static final String TEXT_FIELD = "(()=>{let e=document.activeElement;for(;;){let n=e&&e.shadowRoot&&e.shadowRoot.activeElement;try{n=n||e&&e.contentDocument&&e.contentDocument.activeElement}catch(x){}if(!n)break;e=n}"
             + "return !!e&&(e.isContentEditable||/^(TEXTAREA|IFRAME)$/.test(e.tagName)||e.tagName=='INPUT'&&!/^(button|checkbox|radio|range|submit|reset|color|file|image)$/.test(e.type))})()";

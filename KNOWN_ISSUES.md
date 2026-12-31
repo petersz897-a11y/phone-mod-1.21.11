@@ -60,6 +60,7 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - Full screen shows the video as large as the turned phone: 1080p in a window 1440 pixels high, 1440p in a 4K window. When the game runs below 50 FPS, the video is limited to about 30 pictures a second, so that the game keeps its speed. On a slow connection YouTube steps down by itself. The first video after installing starts blurry and is at 1080p after some seconds.
 - A call that comes in turns the phone upright again. The Recording Studio's "phone only" mode records the turned video lying on its side.
 - A page inside another site's page (an embedded player) can't be asked whether you are typing in it, so the keys belong to it after a tap. Right-click to walk again.
+- A few sites hide their text fields from scripts (closed shadow roots). The phone can't tell that you are typing there, so letters are lost and the movement keys walk.
 - No file uploads, camera, location or notifications, and no right-click menu. The microphone works only on sites where you turn it on in the menu.
 - Minecraft's volume sliders don't affect web pages.
 - A Twitch stream can stop for a second or two shortly after it starts, then goes on by itself (watched for 45 seconds, three times, on 1.21.11).

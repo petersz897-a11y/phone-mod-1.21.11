@@ -15,6 +15,8 @@ import dev.craftphone.video.FullScreenVideo;
 import dev.craftphone.video.VideoCallView;
 import net.minecraft.client.MinecraftClient;
 
+import org.slf4j.LoggerFactory;
+
 import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -77,12 +79,12 @@ public final class FrameGrabber {
         if (!copy(src, t, r::submit)) r.dropCapture();
     }
 
-    /** A photo: the texture as it is now, handed over as an image on a background thread. False when no buffer is free. */
+    /** A photo: the texture as it is now, handed over as an image (null when that fails) on a background thread. False when no buffer is free. */
     public static boolean photo(GpuTexture tex, Consumer<BufferedImage> to) {
         idleSince = 0;
         return copy(new Source(tex, 0, 0, tex.getWidth(0), tex.getHeight(0), List.of()), 0, f -> CompletableFuture.runAsync(() -> {
-            BufferedImage image;
-            try { image = image(f.data(), f.w(), f.h()); } finally { f.release().run(); }
+            BufferedImage image = null;
+            try { image = image(f.data(), f.w(), f.h()); } catch (RuntimeException | OutOfMemoryError e) { LoggerFactory.getLogger("PhoneOS").warn("[PhoneOS] Photo not read", e); } finally { f.release().run(); }
             to.accept(image);
         }));
     }

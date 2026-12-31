@@ -40,10 +40,10 @@ public final class Photos {
         return FrameGrabber.photo(tex, image -> {
             Path file = null;
             byte[] small = null;
-            try {
+            if (image != null) try {
                 file = save(image, dir, "PhoneOS_" + LocalDateTime.now().format(NAME));
                 small = png(preview(image));
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 LoggerFactory.getLogger("PhoneOS").warn("[PhoneOS] Photo not saved: {}", e.toString());
                 file = null;
             }
