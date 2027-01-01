@@ -116,6 +116,17 @@ if (holds('<1.20.5')) { // Minecraft places a font's letters differently here: w
         }
     }
 }
+if (holds('<1.21.2')) { // the phone's recipe as these versions write it
+    processResources {
+        filesMatching('data/craftphone/recipe/*.json') {
+            if (holds('<1.21')) path = path.replace('/recipe/', '/recipes/')
+            filter { String line ->
+                if (line.contains('"key"')) return line.replaceAll(/: ("minecraft:\w+")/, ': { "item": $1 }')
+                holds('<1.20.5') ? line.replace('"result": { "id"', '"result": { "item"') : line
+            }
+        }
+    }
+}
 if (holds('<1.20')) { // no "reference" in font files yet: Minecraft's own Unicode font directly, for characters ours don't have
     processResources { filesMatching('assets/craftphone/font/*.json') { filter { String line -> line.replace('{ "type": "reference", "id": "minecraft:default" }',
             '{ "type": "legacy_unicode", "sizes": "minecraft:font/glyph_sizes.bin", "template": "minecraft:font/unicode_page_%s.png" }') } } }

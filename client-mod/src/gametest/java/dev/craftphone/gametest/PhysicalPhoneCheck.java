@@ -56,6 +56,15 @@ final class PhysicalPhoneCheck {
     }
 
     /** The phone never takes a hotbar slot: it sits in the off hand while the selected item stays visible and usable. */
+    private static boolean craftable(net.minecraft.server.MinecraftServer s) {
+        net.minecraft.util.Identifier phone = net.minecraft.util.Identifier.of(CraftPhoneCommon.MOD_ID, "phone");
+        //? if >=1.21.2
+        return s.getRecipeManager().get(net.minecraft.registry.RegistryKey.of(net.minecraft.registry.RegistryKeys.RECIPE, phone)).isPresent();
+        //? else
+        //- return s.getRecipeManager().get(phone).isPresent();
+        //? end
+    }
+
     private void hotbarIndependent() {
         ctx.runOnClient(c -> c.player.getInventory().setSelectedSlot(0));
         giveMainHand(net.minecraft.item.Items.TORCH, 0);
@@ -238,6 +247,7 @@ final class PhysicalPhoneCheck {
 
         hotbarIndependent();
 
+        check.accept(sp.getServer().computeOnServer(PhysicalPhoneCheck::craftable), "the phone item can be crafted");
         // The companion's real item: holding it is holding the phone.
         ctx.getInput().pressKey(HeldPhoneController.get().holdKey());
         waitFor(() -> state() == PhoneHold.State.STORED, 20);
