@@ -1,11 +1,10 @@
 # Changelog
 
-## 1.4.0 - unreleased
+## 1.4.0 - 2027-01-01
 **New**
 - Selfies: the Camera has a button that turns it round to show you, for photos and videos. F does the same, also while the mouse turns your view. Your own view stays as it is.
 - A button with an eye in the Camera and under every web page, such as Shorts and TikTok: from then on the mouse turns your view. Right-click does the same, as before, and brings the pointer back.
 
-## 1.3.1 - 2027-01-01
 **Fixed**
 - With a shader pack, the Camera's photos and videos showed the phone and your hands.
 - Minecraft 1.19 to 1.19.4: video calls showed a black picture.
