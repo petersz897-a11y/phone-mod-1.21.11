@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1 - 2027-01-01
+**Fixed**
+- With a shader pack, the Camera's photos and videos showed the phone and your hands.
+- Minecraft 1.19 to 1.19.4: video calls showed a black picture.
+- Minecraft 1.19 to 1.19.2: end-to-end encryption stopped working after signing in again or restarting the game. If encryption cannot start for a reason like this, the phone now says so.
+- Minecraft 1.21.1 and older: the phone item, which a server with PhoneOS can have, could not be crafted.
+- Minecraft 1.21.2 and 1.21.3: the screen of the phone in the hand was nearly black.
+- Minecraft 1.21.5 and 1.21.6: on the flat phone, text shone through what was drawn over it, such as the notification shade.
+- The two switches in the notification shade read "..." on the small flat phone.
+
 ## 1.3.0 - 2027-01-01
 **New**
 - Camera, one app for photos and videos. The phone's screen is the viewfinder; your own view stays as it is. Photos and videos show the world without hotbar, hand and phone. Zoom with the mouse wheel, turn the phone for wide pictures. Photos go to the Gallery, videos, with the game's sound, to the Recording Studio's library. In a call everyone is asked first, as with every recording. The Recording Studio stays for recording the game, the phone or a call.

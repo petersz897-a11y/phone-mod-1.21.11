@@ -1,4 +1,4 @@
-# Feature status (1.3.0, 2027-01-01)
+# Feature status (1.3.1, 2027-01-01)
 
 All of this is in the file for every Minecraft version from 1.19 to 1.21.11; how each one was tested is in [TESTING.md](TESTING.md).
 
