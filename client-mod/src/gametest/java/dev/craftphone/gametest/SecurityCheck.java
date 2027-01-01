@@ -28,6 +28,9 @@ final class SecurityCheck {
         ctx.waitTicks(40);
         login(NEW, false, "a wrong current password changes nothing");
         login(OLD, true, "the old password still works");
+        ctx.waitTicks(40);
+        String trouble = ctx.computeOnClient(c -> PhoneOS.get().backend().encryptionNotice());
+        check.accept(trouble == null, "signed in again, the encryption goes on with the files on this PC" + (trouble == null ? "" : ": " + trouble));
         open();
         type("Current password", OLD);
         type("New password (8+)", NEW);

@@ -78,7 +78,7 @@ final class DeviceData {
             if (in.peek() == com.google.gson.stream.JsonToken.NULL) { in.nextNull(); return null; }
             return Base64.getDecoder().decode(in.nextString());
         }
-    }).create();
+    }).registerTypeAdapterFactory(new RecordReader()).create();
 
     private DeviceData() {}
 

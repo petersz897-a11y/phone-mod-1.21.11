@@ -126,6 +126,9 @@ public final class E2ee implements AutoCloseable {
         } catch (E2eeException e) {
             problem = e.getMessage();
             throw e;
+        } catch (RuntimeException | Error e) { // never silently without encryption
+            problem = "End-to-end encryption failed on this device (" + e.getClass().getSimpleName() + ")";
+            throw e;
         }
     }
 
