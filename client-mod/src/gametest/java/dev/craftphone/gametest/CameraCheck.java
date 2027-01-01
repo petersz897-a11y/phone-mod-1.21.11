@@ -201,8 +201,8 @@ final class CameraCheck {
         double player = differs(selfie, nobody, whole), turned = differs(selfie, back, whole);
         check.accept(player > 0.1, String.format("the player is in the selfie (%.0f%% of it)", player * 100));
         check.accept(turned > 0.1, String.format("which the back camera doesn't show (%.0f%% differ)", turned * 100));
-        int side = window.getWidth() / 5, h = window.getHeight() * 3 / 4; // beside the phone and above the hotbar
-        double own = differs(window.getSubimage(window.getWidth() - side, 0, side, h), before.getSubimage(window.getWidth() - side, 0, side, h), new CameraFrame(0, 0, side, h, side, h));
+        int side = window.getWidth() / 5, h = window.getHeight() * 3 / 4; // left of the phone and the hand, where other mods show nothing that moves
+        double own = differs(window.getSubimage(0, 0, side, h), before.getSubimage(0, 0, side, h), new CameraFrame(0, 0, side, h, side, h));
         check.accept(own < 0.02 && ctx.computeOnClient(c -> c.options.getPerspective()) == Perspective.FIRST_PERSON, String.format("the player's own view stays as it is (%.1f%% differ)", own * 100));
         click(PhoneScreen.TURN);
         for (int i = 0; i < 10; i++) { ctx.getInput().moveCursor(20, 8); ctx.waitTick(); }

@@ -213,8 +213,8 @@ public final class CameraApp extends PhoneApp {
         ui.ctx.fill(a.x(), a.bottom() - 62, a.right(), a.bottom(), SHADE);
         zoomButton(ui, new Rect(a.cx() - 13, a.bottom() - 78, 26, 13));
         if (r == null) ui.tabs("camera", new Rect(a.cx() - 38, a.bottom() - 58, 76, 13), new String[]{"Photo", "Video"}, video ? 1 : 0, this::mode);
-        ui.button(new Rect(a.x() + 8, a.bottom() - 60, 20, 16), PhoneScreen.TURN, PhoneScreen::turnView);
-        ui.button(new Rect(a.right() - 28, a.bottom() - 60, 20, 16), FLIP, this::flip);
+        ui.button(new Rect(a.x() + 2, a.bottom() - 59, 18, 15), PhoneScreen.TURN, PhoneScreen::turnView);
+        ui.button(new Rect(a.right() - 20, a.bottom() - 59, 18, 15), FLIP, this::flip);
         lastButton(ui, new Rect(a.x() + 12, cy - 12, 24, 24));
         shutterButton(ui, a.cx(), cy, r);
         if (r == null) ui.button(new Rect(a.right() - 34, cy - 10, 20, 20), "\u21F2", () -> wide = true);
