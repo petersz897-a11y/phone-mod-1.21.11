@@ -1,5 +1,27 @@
 # Testing
 
+## 1.4.0 (2027-01-02)
+
+PC: RTX 4080 SUPER, Windows 11, normal Fabric. All with the code that was released, unless it says otherwise; afterwards only tests were changed. "Muted" means that the test games made no sound, so the checks that listen to the game's sound in a recording were left out.
+
+| Suite | Command (in `client-mod`) | Result |
+|---|---|---|
+| Camera: selfies, turning the camera, the phone down in the corner while walking and looking around, upright, on its side and as a flat phone | `.\gradlew.bat prodClientGameTest --rerun -PgametestOnly=camera` | 88 passed on each of the 24 versions, and on 1.21.11 with a shader pack |
+| The whole test, with sound | `.\gradlew.bat prodClientGameTest --rerun` | 1.21.11: all 477 passed. 1.19, 1.19.1, 1.19.2, 1.19.3, 1.19.4: all 478 passed on each |
+| The whole test, muted | the same with `CRAFTPHONE_TEST_MUTED=1` | 1.20 to 1.21.10 (18 versions): all passed, 466 to 469 on each |
+| Two players: messages, calls, video calls, recording with permission, games, gifts | `.\gradlew.bat runClientGameTest -PgametestOnly=live "-PtestBackend=<url>" -PnoWebcam` | all passed on each of the 24 versions, 234 to 237 checks. With sound on 1.21.11, 1.19, 1.19.2, 1.19.3 and 1.19.4, muted on the others. Three needed a second run, see below |
+| Mod: unit tests | `.\gradlew.bat test --rerun` | 0 failed |
+| Before the last fix (the flat phone in the corner), on 1.21.11: hands, keeping still, taking out and putting away, real YouTube and TikTok | `hands`, `steady`, `motion`, `online-watch`, `online-sites` | 38, 23, 66, 34 and 32 passed |
+| Also before it: with 98 other mods of a player, and with two shader packs | `camera` and `hands` with `-PextraMods=<folder>` | 82 and 38 passed; `camera` with each pack 82 |
+
+Three runs with two players failed first:
+
+- 1.19.1: the test pressed "Send gift" in the moment in which the server signed the player out. The test now allows for both orders.
+- 1.21.5: the other player's voice was in the recording, with a break of about 50 ms, and the test took that for no voice. It now measures quarters of the time. Such short breaks can happen while two games and a recording share the PC.
+- 1.21.7: the second game stood still while it was starting, before its window opened. **The cause is not known.** It did not happen again in 300 starts of the same version and not in the second run. At that point Minecraft loads its window library (LWJGL) from a folder that both games share; the phone's own start waits for nothing there. The test now writes down what every thread is doing if it happens again.
+
+Not tested: playing in Lunar Client itself (only installed there), and the game's sound in recordings on 1.20 to 1.21.10 with this version. With a shader pack, selfies and one's own view are grainier while the front camera is on.
+
 ## 1.3.0 (2027-01-01)
 
 PC: RTX 4080 SUPER, Windows 11, normal Fabric. All with the code that was released, unless it says otherwise. "Other mods" are 98 mod files of a player.

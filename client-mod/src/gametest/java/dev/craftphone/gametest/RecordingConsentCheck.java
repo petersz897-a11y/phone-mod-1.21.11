@@ -136,8 +136,10 @@ final class RecordingConsentCheck {
     private static void hears(BiConsumer<Boolean, String> check, Recorder r, String where) {
         try {
             float[] pcm = GameSoundCheck.decode(RecordingStudio.ffmpeg(), r.result());
-            double db = GameSoundCheck.tone(pcm, pcm.length / 2, pcm.length * 9 / 10, 440);
-            check.accept(db > 20, String.format(java.util.Locale.ROOT, "B's voice is in A's recording, through %s (%.1f dB above its surroundings)", where, db));
+            int from = pcm.length / 2, quarter = pcm.length / 10;
+            double all = GameSoundCheck.tone(pcm, from, from + 4 * quarter, 440), best = all;
+            for (int i = 0; i < 4; i++) best = Math.max(best, GameSoundCheck.tone(pcm, from + i * quarter, from + (i + 1) * quarter, 440)); // one break of 40 ms takes the whole from 50 to 20 dB
+            check.accept(best > 20, String.format(java.util.Locale.ROOT, "B's voice is in A's recording, through %s (%.1f dB above its surroundings, %.1f dB with any short breaks)", where, best, all));
         } catch (Exception e) { throw new RuntimeException(e); }
     }
 

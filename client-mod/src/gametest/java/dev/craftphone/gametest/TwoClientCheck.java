@@ -68,6 +68,10 @@ final class TwoClientCheck {
                 sp.getClientWorld().waitForChunksRender();
                 check.accept(ctx.computeOnClient(c -> HeldPhoneController.get().companionPresent()), "A's world runs WITH the server companion");
                 String bIdText = sync.await(ctx, "b-ready", 4000);
+                if (bIdText == null && b.isAlive()) { // it stood still while starting once in some hundred starts: where?
+                    new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "jstack").toString(), "-l", "" + b.pid()).redirectErrorStream(true)
+                            .redirectOutput(syncDir.resolve("client-b-threads.txt").toFile()).start().waitFor(30, java.util.concurrent.TimeUnit.SECONDS);
+                }
                 check.accept(bIdText != null, "client B started, registered and is in its own world");
                 long bId = Long.parseLong(bIdText.strip());
                 bIdSeen = bId;
