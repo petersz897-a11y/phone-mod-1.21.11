@@ -26,9 +26,27 @@ public final class Walking {
         return c.player != null && c.currentScreen instanceof PhoneScreen && !PhoneDisplay.live().typing();
     }
 
+    private static final int STOPPED_TICKS = 20;  // standing still for this long, the player is using the phone again
+    private static final double TURNED = 20;      // three degrees at once, more than a nudge of the mouse
+    private static boolean onTheMove;
+    private static int still;
+    private static double turned;
+
+    /** The player walks or looks around with the phone open. While the mouse turns the view it stays so until the pointer is back. */
+    public static boolean onTheMove() { return onTheMove; }
+
+    private static void follow(MinecraftClient c, boolean walks) {
+        if (c.player == null || !(c.currentScreen instanceof PhoneScreen s)) { onTheMove = false; turned = 0; return; }
+        if (walks || turned > TURNED) { onTheMove = true; still = 0; }
+        else if (!s.lookingAround() && ++still > STOPPED_TICKS) onTheMove = false;
+        if (s.lookingAround()) still = STOPPED_TICKS; // the pointer coming back means: back to the phone
+        turned *= 0.8;
+    }
+
     static void tick(MinecraftClient c) {
         GameOptions o = c.options;
         boolean now = active();
+        follow(c, now && (held(c, o.forwardKey) || held(c, o.backKey) || held(c, o.leftKey) || held(c, o.rightKey)));
         // Another screen, or none, sets the keys itself.
         if (!now && !(walking && c.currentScreen instanceof PhoneScreen)) { walking = false; return; }
         //? if >=1.21.9
@@ -73,6 +91,7 @@ public final class Walking {
         if (c.player == null) return;
         Window w = c.getWindow();
         double s = c.options.getMouseSensitivity().getValue() * 0.6 + 0.2, k = s * s * s * 8 * w.getWidth() / w.getScaledWidth();
+        turned += Math.hypot(dx, dy) * k;
         //? if >=1.21.9
         lookX += dx * k * (c.options.getInvertMouseX().getValue() ? -1 : 1);
         lookY += dy * k * (c.options.getInvertMouseY().getValue() ? -1 : 1);

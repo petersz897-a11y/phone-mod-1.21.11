@@ -137,6 +137,31 @@ class PhysicalPhoneTest {
         assertTrue(slow.raise() > 0.9f, "in 0.6 s, was " + slow.raise());
     }
 
+    @Test void goesDownToTheHandWhileThePlayerMovesAndClosesFromThere() {
+        PhoneHold h = new PhoneHold();
+        h.setMoving(true);
+        h.open();
+        until(h, OPEN);
+        assertEquals(0, h.aside(), "not before it is open");
+        run(h, SETTLE);
+        assertEquals(1, h.aside(), 0.001);
+        h.setMoving(false);
+        run(h, SETTLE);
+        assertEquals(0, h.aside(), 0.001, "back in front when the player stands still");
+        h.setMoving(true);
+        run(h, SETTLE);
+        h.screenClosed();
+        h.setMoving(false);
+        for (int i = 0; i < SETTLE; i++) {
+            h.tick();
+            assertTrue(h.opened() * (1 - h.aside()) < 0.01f, "closing doesn't lift it up first");
+        }
+        assertEquals(STORED, h.state());
+        h.open();
+        until(h, OPEN);
+        assertEquals(0, h.aside(), "the next time it opens in front again");
+    }
+
     @Test void turnsOnItsSideForAVideoAndBack() {
         PhoneHold h = new PhoneHold();
         h.open();

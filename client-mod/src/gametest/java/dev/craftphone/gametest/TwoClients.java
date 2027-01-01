@@ -122,8 +122,18 @@ final class TwoClients {
     }
 
     /** Clicks a button the phone drew in the last frame, with the real mouse. */
+    /** Until the phone is where it stays: it goes down to the hand when the player starts to move, and up again some time after. */
+    static void settled(ClientGameTestContext ctx) {
+        ctx.waitTicks(3); // until the phone knows that the player moves
+        for (int i = 0; i < 80 && !ctx.computeOnClient(c -> {
+            float aside = dev.craftphone.hold.HeldPhoneController.get().hold().aside();
+            return dev.craftphone.hold.Walking.onTheMove() ? aside > 0.998f : aside < 0.002f;
+        }); i++) ctx.waitTick();
+    }
+
     static boolean click(ClientGameTestContext ctx, String label) {
         ctx.waitTicks(2);
+        settled(ctx);
         Rect r = ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen(label)); // on the raised 3D phone or the flat one
         if (r == null) return false;
         double scale = ctx.computeOnClient(c -> c.getWindow().getScaleFactor());

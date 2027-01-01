@@ -46,6 +46,7 @@ final class CameraCheck {
     }
 
     private void pointAt(String label) {
+        TwoClients.settled(ctx);
         double scale = ctx.computeOnClient(c -> c.getWindow().getScaleFactor());
         Rect r = ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen(label));
         check.accept(r != null, "found on the phone: " + label);
@@ -220,6 +221,11 @@ final class CameraCheck {
         ctx.waitTicks(30);
         check.accept(ctx.computeOnClient(c -> PhoneDisplay.live().sideways()), "the button turns the phone onto its side");
         ctx.takeScreenshot("camera-06-sideways");
+        ctx.runOnClient(c -> { ((PhoneScreen) c.currentScreen).lookAround(true); dev.craftphone.hold.Walking.look(30, 0); });
+        TwoClients.settled(ctx);
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("camera-20-sideways-moving");
+        ctx.runOnClient(c -> ((PhoneScreen) c.currentScreen).lookAround(false));
         BufferedImage wide = photo("sideways", () -> click("Shutter"));
         check.accept(wide.getWidth() == 1920 && wide.getHeight() == 1080, "a photo is then as wide as the window");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);

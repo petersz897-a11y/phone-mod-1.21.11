@@ -43,6 +43,9 @@ final class SteadyPhoneCheck {
         ctx.waitTicks(10);
     }
 
+    private float[] bounds() { return ctx.computeOnClient(c -> PhoneLayer.bounds()); }
+    private static double apart(float[] a, float[] b) { return Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(a[2] - b[2], a[3] - b[3])); }
+
     private Vec3d pos() { return ctx.computeOnClient(c -> c.player.getEntityPos()); }
     private double walk(int key) {
         Vec3d from = pos();
@@ -83,12 +86,21 @@ final class SteadyPhoneCheck {
         still("in the hand, walking", wander(() -> far[0] = walk(GLFW.GLFW_KEY_W)));
         check.accept(far[0] > 2, String.format("walked with the phone in the hand (%.1f blocks)", far[0]));
 
+        float[] hand = bounds();
         ctx.getInput().pressKey(HeldPhoneController.get().interactKey());
         ctx.waitTicks(40);
         check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen), "the phone is open");
-        float open = wander(() -> far[0] = walk(GLFW.GLFW_KEY_W));
+        float[] front = bounds();
+        check.accept(apart(hand, front) > 50, "open, it is in front of the player");
+        ctx.getInput().holdKey(GLFW.GLFW_KEY_W);
+        TwoClients.settled(ctx);
+        check.accept(apart(hand, bounds()) < 2, String.format("walking takes it down to where it is held (%.2f off)", apart(hand, bounds())));
+        float open = wander(() -> { Vec3d from = pos(); ctx.waitTicks(20); far[0] = from.distanceTo(pos()); });
+        ctx.getInput().releaseKey(GLFW.GLFW_KEY_W);
         check.accept(far[0] > 2, String.format("walking while the phone is open (%.1f blocks)", far[0]));
         still("open, walking", open);
+        ctx.waitTicks(60);
+        check.accept(apart(front, bounds()) < 2, String.format("standing still brings it back in front (%.2f off)", apart(front, bounds())));
         check.accept(ctx.computeOnClient(c -> PhoneOS.get().currentApp() == null), "walking doesn't start a search on the home screen");
         jumpAndSneak();
         useWhileWalking();
@@ -123,6 +135,7 @@ final class SteadyPhoneCheck {
     }
 
     private void click(String label) {
+        TwoClients.settled(ctx);
         double scale = ctx.computeOnClient(c -> c.getWindow().getScaleFactor());
         Rect r = ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen(label));
         check.accept(r != null, "found on the phone: " + label);
@@ -167,12 +180,15 @@ final class SteadyPhoneCheck {
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE); // out of the text field
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         ctx.waitTicks(3);
-        float yaw = ctx.computeOnClient(c -> c.player.getYaw());
+        ctx.waitTicks(60);
         ctx.getInput().setCursorPos(60, 200);
         ctx.waitTick();
+        ctx.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        for (int i = 0; i < 30; i++) { ctx.getInput().moveCursor(10, 0); ctx.waitTick(); } // takes it down to the hand
+        ctx.waitTicks(10);
+        float yaw = ctx.computeOnClient(c -> c.player.getYaw());
         ctx.runOnClient(c -> biggestTurn = 0);
         still("open, looking around", wander(() -> {
-            ctx.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
             for (int i = 0; i < 10; i++) { ctx.getInput().moveCursor(10, 0); ctx.waitTick(); }
             ctx.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
             ctx.waitTicks(10);

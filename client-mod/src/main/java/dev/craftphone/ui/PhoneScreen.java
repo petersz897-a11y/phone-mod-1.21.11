@@ -29,9 +29,10 @@ public final class PhoneScreen extends Screen {
     private final long openedAt = System.nanoTime();
     private long slideStart, closingAt; // 0 = not yet
     private float shown, closingFrom;   // how far the flat phone has slid in, 0..1
-    private Rect upright, wide; // the flat phone's places: as it is held, and on its side for a video
+    private Rect upright, wide, corner; // the flat phone's places: as it is held, on its side for a video, and that in the corner while the player moves
     private Rect phone, screen;
     private static final double TURN_MS = 75;
+    private static final int EDGE = 8;
     private final Spring turn = new Spring(1 / TURN_MS);
     private long drawnAt = System.nanoTime();
     private boolean looking; // the mouse went down beside the phone: dragging turns the camera
@@ -53,6 +54,8 @@ public final class PhoneScreen extends Screen {
         phone = upright = new Rect((width - w) / 2, (height - h) / 2, w, h);
         int length = Math.min(width - 16, Math.min(Math.round(width * 0.86f), Math.round((height - 16) / 0.52f))), across = Math.round(length * 0.52f);
         wide = new Rect((width - length) / 2, (height - across) / 2, length, across);
+        int small = Math.min(length, Math.round(width * 0.42f)), low = Math.round(small * 0.52f);
+        corner = new Rect(width - small - EDGE, height - low - EDGE, small, low);
         screen = phone.inset(5);
     }
 
@@ -72,7 +75,8 @@ public final class PhoneScreen extends Screen {
         if (turn.settled(0.002)) turn.snap(display.sideways() ? 1 : 0);
         drawnAt = now;
         float t1 = (float) turn.now();
-        phone = new Rect(between(t1, upright.x(), wide.x()), between(t1, upright.y(), wide.y()), between(t1, upright.w(), wide.w()), between(t1, upright.h(), wide.h()));
+        float aside = dev.craftphone.hold.HeldPhoneController.get().hold().aside();
+        phone = between(t1, between(aside, upright, new Rect(width - upright.w() - EDGE, height - upright.h() - EDGE, upright.w(), upright.h())), between(aside, wide, corner));
         screen = phone.inset(5);
         float slide = (1 - shown) * (height - phone.y()); // not rounded: whole GUI pixels would make it judder
         //? if >=1.21.5 <1.21.6
@@ -110,6 +114,10 @@ public final class PhoneScreen extends Screen {
     @Override public void close() {
         if (!flat() || os.settings().reducedMotion || shown == 0) { super.close(); return; }
         if (closingAt == 0) { closingAt = System.nanoTime(); closingFrom = shown; }
+    }
+
+    private static Rect between(float p, Rect from, Rect to) {
+        return new Rect(between(p, from.x(), to.x()), between(p, from.y(), to.y()), between(p, from.w(), to.w()), between(p, from.h(), to.h()));
     }
 
     private static int between(float p, int from, int to) { return Math.round(from + (to - from) * p); }

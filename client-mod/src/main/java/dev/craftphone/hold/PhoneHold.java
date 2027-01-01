@@ -22,10 +22,10 @@ public final class PhoneHold {
     private static final double DONE = 0.03, GONE = 0.01, SHOW = 0.85, OVERLAP = 0.5, OVERLAP_BACK = 0.75;
 
     private static final double AT_REST = 0.0005;
-    private final Spring raise = new Spring(0.38), open = new Spring(0.42), turn = new Spring(0.38);
+    private final Spring raise = new Spring(0.38), open = new Spring(0.42), turn = new Spring(0.38), aside = new Spring(0.34);
     private State state = State.STORED;
     private float speed = 1;
-    private boolean openWhenHeld, storeAfterClose, flat, sideways;
+    private boolean openWhenHeld, storeAfterClose, flat, sideways, moving;
 
     private static final double TICK_MS = 50, LONGEST_USUAL_MS = 100, HITCH = 2; // a frame this many times longer than usual is a hitch
     private static final int UNSEEN_TICKS = 5;
@@ -42,6 +42,12 @@ public final class PhoneHold {
 
     /** 0 upright, 1 on its side for a video that fills the screen. */
     public float turn() { return (float) turn.now(); }
+
+    /** 0 where {@link #opened} says, 1 back down at the place in the hand, still open. */
+    public float aside() { return (float) aside.now(); }
+
+    /** Whether the player walks or looks around with the open phone: then it is held out of the way. */
+    public void setMoving(boolean m) { moving = m; }
 
     /** Whether the open phone is to lie on its side. */
     public void setSideways(boolean s) { sideways = s; }
@@ -97,6 +103,7 @@ public final class PhoneHold {
         raise.snap(0);
         open.snap(0);
         turn.snap(0);
+        aside.snap(0);
         openWhenHeld = storeAfterClose = false;
     }
 
@@ -114,6 +121,9 @@ public final class PhoneHold {
         boolean up = state != State.STORED && state != State.PUTTING_AWAY && !(state == State.OPEN && flat);
         raise.tick(up ? 1 : 0, time);
         open.tick(state == State.OPENING || state == State.OPEN ? 1 : 0, time);
+        if (open.now() < AT_REST) aside.snap(0);
+        else if (state == State.OPEN || state == State.OPENING) aside.tick(state == State.OPEN && moving ? 1 : 0, time);
+        // else it stays: closed down there, the phone is where it belongs already
         int side = state == State.OPEN && sideways ? 1 : 0;
         turn.tick(side, time);
         if (turn.settled(AT_REST)) turn.snap(side); // a spring alone comes ever closer without arriving

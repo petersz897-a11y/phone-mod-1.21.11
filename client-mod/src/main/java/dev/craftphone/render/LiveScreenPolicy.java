@@ -88,6 +88,15 @@ public final class LiveScreenPolicy {
     }
 
     /**
+     * The phone on its side in the lower corner, while the player moves: {length, centre, distance of the centre from the
+     * side edge} as fractions of the view's height. Two fifths of the view wide, and above the hotbar like the big one.
+     */
+    public static float[] cornerFrame(float hudPx, float viewW, float viewH, float slim) {
+        float bottom = Math.min(0.3f, hudPx / viewH + 0.01f), length = Math.min(0.8f, 0.4f * viewW / viewH);
+        return new float[]{length, bottom + length * slim / 2, 0.61f * length}; // more than half: the tilt brings the outer end nearer, and so larger
+    }
+
+    /**
      * Where chat goes while the phone is in view: {x offset, scale} in GUI units. Beside a phone in the left hand,
      * otherwise left of it; smaller when it would not fit. Follows the take-out (raise) and open animations, 0..1.
      */

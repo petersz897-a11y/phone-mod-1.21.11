@@ -3,6 +3,7 @@ package dev.craftphone.gametest;
 import dev.craftphone.app.PhoneApp;
 import dev.craftphone.hold.HeldPhoneController;
 import dev.craftphone.hold.PhoneHold;
+import dev.craftphone.hold.Walking;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.render.LiveScreen;
 import dev.craftphone.ui.PhoneDisplay;
@@ -78,10 +79,35 @@ final class HandsCheck {
         expect(at + ", open", !right, right);
         turn(true);
         expect(at + ", on its side", true, true);
+        moving(true);
+        corner(at + ", on its side", right);
+        expect(at + ", on its side while moving", !right, right);
+        moving(false);
+        expect(at + ", on its side again", true, true);
         turn(false);
         expect(at + ", upright again", !right, right);
+        moving(true);
+        corner(at + ", upright", right);
+        expect(at + ", upright while moving", !right, right);
+        moving(false);
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         ctx.waitTicks(30);
+    }
+
+    /** The mouse turns the view, or the pointer is back. */
+    private void moving(boolean on) {
+        ctx.runOnClient(c -> {
+            ((PhoneScreen) c.currentScreen).lookAround(on);
+            if (on) Walking.look(30, 0);
+        });
+        ctx.waitTicks(30);
+    }
+
+    private void corner(String what, boolean right) {
+        Rect b = ctx.computeOnClient(c -> LiveScreen.toWindow(new Rect(0, 0, LiveScreen.W, LiveScreen.H)));
+        int[] gui = ctx.computeOnClient(c -> new int[]{c.getWindow().getScaledWidth(), c.getWindow().getScaledHeight()});
+        check.accept((right ? b.x() > gui[0] * 0.5f : b.right() < gui[0] * 0.5f) && b.y() > gui[1] * 0.25f && b.x() > 0 && b.right() < gui[0] && b.bottom() <= gui[1],
+                what + " while moving: its whole screen is in the lower " + (right ? "right" : "left") + " corner " + b + " of " + gui[0] + "x" + gui[1]);
     }
 
     private void hold(Item item) {

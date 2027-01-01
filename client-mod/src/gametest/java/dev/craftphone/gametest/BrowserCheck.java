@@ -132,6 +132,7 @@ final class BrowserCheck {
 
     /** Window pixel position of a page pixel of the visible tab, as drawn on the phone. */
     double[] pageToWindow(int px, int py) {
+        TwoClients.settled(ctx);
         return ctx.computeOnClient(c -> {
             BrowserApp app = (BrowserApp) PhoneOS.get().currentApp();
             Rect r = app.web().page().rect();

@@ -48,12 +48,16 @@ public final class HeldPhoneRenderer {
         float raise = h.raise(), open = h.opened();
         boolean raised = LiveScreen.raised(); // open = the phone held up in front of the camera, showing the live screen
         if (raise <= 0.001f) return; // in the pocket
+        if (raised) open *= 1 - h.aside(); // the player moves: down at the place in the hand, and just as usable
         float f = arm == Arm.RIGHT ? 1 : -1;
-        float viewPx = PhoneLayer.windowH, restX = restX();
+        float viewPx = PhoneLayer.windowH;
         float[] frame = LiveScreenPolicy.raisedFrame(HUD_UNITS * PhoneLayer.windowScale, viewPx);
         PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
         float slim = model.width() / model.height(), turn = raised ? h.turn() : 0, turning = 4 * turn * (1 - turn);
         float[] wide = LiveScreenPolicy.sidewaysFrame(HUD_UNITS * PhoneLayer.windowScale, PhoneLayer.windowW, viewPx, slim);
+        float[] corner = LiveScreenPolicy.cornerFrame(HUD_UNITS * PhoneLayer.windowScale, PhoneLayer.windowW, viewPx, slim);
+        float inHand = VIEW * HELD_Z; // the view's height there
+        float restX = lerp(turn, restX(), (PhoneLayer.windowW / viewPx / 2 - corner[2]) * inHand), restY = lerp(turn, HELD_Y, (corner[1] - 0.5f) * inHand);
         if (drawArm) {
             // Vanilla's empty-hand pose puts the fist at the screen edge; shift it in under the phone, or to the edge of the raised one.
             float grip = lerp(turn, frame[0] * slim, wide[0]) / 2 * VIEW * FIST_Z - FIST_X;
@@ -62,21 +66,22 @@ public final class HeldPhoneRenderer {
             m.translate(ax, ay, az);
             armDrawer.draw(m, q, light, 1 - raise + (raised ? 0 : open), raised ? swing * (1 - open) : swing, arm);
             m.pop();
-            if (turn > 0.01f) { // on its side it takes both hands
+            float both = turn * (1 - h.aside());
+            if (both > 0.01f) { // on its side it takes both hands, but one will do while the player moves
                 m.push();
                 m.translate(-ax, ay, az);
-                armDrawer.draw(m, q, light, 1 - turn, 0, arm.getOpposite());
+                armDrawer.draw(m, q, light, 1 - both, 0, arm.getOpposite());
                 m.pop();
             }
         }
         m.push();
         LiveScreen.moving(turn > 0 && turn < 1 ? turn : open > 0.002f ? open : Math.max(0, 2 * raise - 1));
         float openY = raised ? (lerp(turn, frame[1], wide[1]) - 0.5f) * VIEW * RAISED_Z : -0.12f;
-        float x = lerp(open, f * restX + s.heldX, 0), y = lerp(open, HELD_Y + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -HELD_Z + s.heldZ, -RAISED_Z);
+        float x = lerp(open, f * restX + s.heldX, 0), y = lerp(open, restY + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -HELD_Z + s.heldZ, -RAISED_Z);
         float rest = 1 - open, pocket = 1 - raise, midway = 4 * open * rest; // the wrist turns on the way, as a hand's does
         float toss = 4 * raise * pocket, flip = flip(raise);
         m.translate(x + f * (0.10f * pocket - INWARDS * toss * rest), y + TOSS * toss * rest, z + TOWARDS * toss * rest);
-        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * (-9 * rest - 16 * pocket + 180 * flip)));
+        m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * (lerp(turn, -9, -4) * rest - 16 * pocket + 180 * flip)));
         m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((-5 + s.heldTilt) * rest - 38 * pocket - 7 * midway));
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(f * (-2.5f * rest - 14 * pocket)));
         if (turn != 0) { // onto its left side; both hands tip it a little on the way
@@ -84,7 +89,7 @@ public final class HeldPhoneRenderer {
             m.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-6 * turning));
             m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(90 * turn));
         }
-        float handScale = HELD_HEIGHT / 0.40f * Math.max(0.5f, Math.min(1.5f, s.heldScale));
+        float handScale = lerp(turn, HELD_HEIGHT / 0.40f, corner[0] * inHand / model.height()) * Math.max(0.5f, Math.min(1.5f, s.heldScale));
         float scale = raised ? lerp(open, handScale, lerp(turn, frame[0], wide[0]) * VIEW * RAISED_Z / model.height()) : handScale * (1 + 0.25f * open);
         m.scale(scale, scale, scale);
         if (inspectYaw != 0) m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(inspectYaw));
@@ -103,11 +108,11 @@ public final class HeldPhoneRenderer {
 
     /**
      * How far the hand without the phone is out of view, 0..1. An empty one has nothing to do beside the phone; one with an item
-     * stays, until the phone lies on its side and takes both hands.
+     * stays, until the phone lies on its side in front of the player and takes both hands.
      */
     public static float otherHandAway(boolean empty) {
         PhoneHold h = HeldPhoneController.get().hold();
-        return Math.max(empty ? h.raise() : 0, LiveScreen.raised() ? h.turn() : 0);
+        return Math.max(empty ? h.raise() : 0, LiveScreen.raised() ? h.turn() * (1 - h.aside()) : 0);
     }
 
     /** Vanilla's fist in its resting pose, and how much higher it holds the raised phone. */

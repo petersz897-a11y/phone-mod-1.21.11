@@ -96,6 +96,9 @@ class LiveScreenTest {
             assertTrue(f[1] + f[0] * slim / 2 <= 1, "top edge in view at " + win[1]);
             assertTrue(f[0] * win[2] <= 0.77f * win[1], "the world is visible on both sides at " + win[1]);
             if (win[1] / win[2] > 1.7f) assertTrue(f[0] > upright[0] * 1.3f, "clearly bigger than upright at " + win[1]);
+            float[] c = LiveScreenPolicy.cornerFrame(hud, win[1], win[2], slim);
+            assertTrue(c[2] > c[0] / 2 && (c[2] + c[0] / 2) * win[2] < 0.5f * win[1], "in the corner and in its own half at " + win[1]);
+            assertTrue(c[1] - c[0] * slim / 2 >= Math.min(0.3f, hud / win[2]) && c[0] < f[0], "above the hotbar, and smaller, at " + win[1]);
         }
     }
 

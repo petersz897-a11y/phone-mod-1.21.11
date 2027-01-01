@@ -191,6 +191,7 @@ public final class HeldPhoneController {
 
         hold.setFlat(!LiveScreen.raised());
         hold.setSideways(PhoneDisplay.live().sideways());
+        hold.setMoving(Walking.onTheMove());
         if (hold.tick() == PhoneHold.Event.SHOW_SCREEN) {
             if (client.currentScreen == null) client.setScreen(new PhoneScreen());
             else hold.screenClosed(); // something else took the screen meanwhile: don't stack screens
