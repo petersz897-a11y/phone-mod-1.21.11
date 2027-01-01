@@ -29,10 +29,12 @@ public final class PhoneScreen extends Screen {
     private final long openedAt = System.nanoTime();
     private long slideStart, closingAt; // 0 = not yet
     private float shown, closingFrom;   // how far the flat phone has slid in, 0..1
-    private Rect upright, wide, corner; // the flat phone's places: as it is held, on its side for a video, and that in the corner while the player moves
+    private Rect upright, wide; // the flat phone's places: as it is held, and on its side for a video
     private Rect phone, screen;
+    private float movedX, movedY, size = 1; // how the flat phone is drawn elsewhere, down in the corner while the player moves
     private static final double TURN_MS = 75;
-    private static final int EDGE = 8;
+    private static final int EDGE = 8, HOTBAR = 52;
+    private static final float CORNER_WIDTH = 0.4f; // of the window, on its side
     private final Spring turn = new Spring(1 / TURN_MS);
     private long drawnAt = System.nanoTime();
     private boolean looking; // the mouse went down beside the phone: dragging turns the camera
@@ -54,8 +56,6 @@ public final class PhoneScreen extends Screen {
         phone = upright = new Rect((width - w) / 2, (height - h) / 2, w, h);
         int length = Math.min(width - 16, Math.min(Math.round(width * 0.86f), Math.round((height - 16) / 0.52f))), across = Math.round(length * 0.52f);
         wide = new Rect((width - length) / 2, (height - across) / 2, length, across);
-        int small = Math.min(length, Math.round(width * 0.42f)), low = Math.round(small * 0.52f);
-        corner = new Rect(width - small - EDGE, height - low - EDGE, small, low);
         screen = phone.inset(5);
     }
 
@@ -75,23 +75,26 @@ public final class PhoneScreen extends Screen {
         if (turn.settled(0.002)) turn.snap(display.sideways() ? 1 : 0);
         drawnAt = now;
         float t1 = (float) turn.now();
+        phone = new Rect(between(t1, upright.x(), wide.x()), between(t1, upright.y(), wide.y()), between(t1, upright.w(), wide.w()), between(t1, upright.h(), wide.h()));
         float aside = dev.craftphone.hold.HeldPhoneController.get().hold().aside();
-        phone = between(t1, between(aside, upright, new Rect(width - upright.w() - EDGE, height - upright.h() - EDGE, upright.w(), upright.h())), between(aside, wide, corner));
+        size = 1 + aside * t1 * (Math.min(1, CORNER_WIDTH * width / wide.w()) - 1);
+        movedX = phone.x() + aside * (width - EDGE - phone.w() * size - phone.x()) - phone.x() * size;
+        movedY = phone.y() + aside * (height - EDGE - t1 * (HOTBAR - EDGE) - phone.h() * size - phone.y()) - phone.y() * size;
         screen = phone.inset(5);
-        float slide = (1 - shown) * (height - phone.y()); // not rounded: whole GUI pixels would make it judder
+        movedY += (1 - shown) * (height - phone.y()); // not rounded: whole GUI pixels would make it judder
         //? if >=1.21.5 <1.21.6
         //- ctx.draw();
         //- dev.craftphone.compat.DrawTarget.withoutDepth = true;
         //? end
-        Gfx.push(ctx, 0, slide, 1);
+        Gfx.push(ctx, movedX, movedY, size);
         Gfx.shadow(ctx, phone, 20, 0x60);
         Gfx.round(ctx, phone, 20, t.body());
         Gfx.round(ctx, phone.inset(1), 19, Theme.mix(t.body(), 0xFF3A3F4A, 0.35f));
         Gfx.round(ctx, phone.inset(2), 18, t.body());
-        if (t1 == 0 || t1 == 1) display.render(ctx, screen, free ? -1 : mouseX, free ? -1 : Math.round(mouseY - slide), PhoneDisplay.View.LIVE);
+        if (t1 == 0 || t1 == 1) display.render(ctx, screen, free ? -1 : (int) Math.floor((mouseX - movedX) / size), free ? -1 : (int) Math.floor((mouseY - movedY) / size), PhoneDisplay.View.LIVE);
         else Gfx.round(ctx, screen, 14, 0xFF000000); // dark while it changes its shape
         Gfx.roundOff(ctx, screen, 14, t.body());
-        dev.craftphone.record.RecordingRegions.phone2d(slide == 0 ? screen : null); // "phone window only" recordings crop this
+        dev.craftphone.record.RecordingRegions.phone2d(shown == 1 ? placed(screen) : null); // "phone window only" recordings crop this
         Gfx.pop(ctx);
         //? if >=1.21.5 <1.21.6
         //- ctx.draw();
@@ -116,8 +119,9 @@ public final class PhoneScreen extends Screen {
         if (closingAt == 0) { closingAt = System.nanoTime(); closingFrom = shown; }
     }
 
-    private static Rect between(float p, Rect from, Rect to) {
-        return new Rect(between(p, from.x(), to.x()), between(p, from.y(), to.y()), between(p, from.w(), to.w()), between(p, from.h(), to.h()));
+    /** Where something on the flat phone is in the window. */
+    private Rect placed(Rect r) {
+        return new Rect(Math.round(r.x() * size + movedX), Math.round(r.y() * size + movedY), Math.round(r.w() * size), Math.round(r.h() * size));
     }
 
     private static int between(float p, int from, int to) { return Math.round(from + (to - from) * p); }
@@ -136,7 +140,9 @@ public final class PhoneScreen extends Screen {
     /** Where a button (or {@link Ui#mark marked} area) of the live display was drawn, in window GUI coordinates; for game tests. */
     public static Rect buttonOnScreen(String label) {
         Rect r = Ui.lastButton(label);
-        return r == null || !LiveScreen.physical() ? r : LiveScreen.toWindow(onDisplay(r));
+        if (r == null) return null;
+        if (LiveScreen.physical()) return LiveScreen.toWindow(onDisplay(r));
+        return net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof PhoneScreen s ? s.placed(r) : r;
     }
 
     /** Where something an app drew is on the display of the 3D phone, which may lie on its side. */
@@ -146,7 +152,8 @@ public final class PhoneScreen extends Screen {
     private double[] toDisplay(double x, double y) {
         if (LiveScreen.physical()) return LiveScreen.toDisplay(x, y);
         if (closingAt != 0) return null;
-        return phone.contains(x, y) ? new double[]{x, y} : null;
+        double px = (x - movedX) / size, py = (y - movedY) / size;
+        return phone.contains(px, py) ? new double[]{px, py} : null;
     }
 
     /** The mouse turns the player's view instead of moving a pointer over the phone. */

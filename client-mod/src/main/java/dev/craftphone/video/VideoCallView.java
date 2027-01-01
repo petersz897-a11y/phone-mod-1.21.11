@@ -89,6 +89,7 @@ public final class VideoCallView {
                 x += sw + 3;
             }
         }
+        if (!dev.craftphone.render.LiveScreen.isRendering()) lastVideoRect = dev.craftphone.ui.Gfx.placed(ui.ctx, lastVideoRect); // the flat phone may be down in the corner
         // Self view (picture in picture).
         if (others.size() == 1 || pinned != null) {
             int pw = Math.max(40, area.w() / (fullScreen ? 5 : 3)), ph = pw * 9 / 16;

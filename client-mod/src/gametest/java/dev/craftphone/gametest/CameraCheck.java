@@ -284,6 +284,26 @@ final class CameraCheck {
     }
 
     /** Seen from behind the camera shows the player too, and a video goes on when the view changes. */
+    /** The flat phone goes to the corner too while the player walks, and its buttons are where they are seen. */
+    private void flatInTheCorner() throws Exception {
+        ctx.getInput().holdKey(GLFW.GLFW_KEY_W);
+        photo("flat, while walking", () -> click("Shutter"));
+        ctx.takeScreenshot("camera-21-flat-moving");
+        ctx.getInput().releaseKey(GLFW.GLFW_KEY_W);
+        click("\u21F2");
+        ctx.waitTicks(30);
+        ctx.getInput().holdKey(GLFW.GLFW_KEY_S);
+        BufferedImage wide = photo("flat and sideways, while walking", () -> click("Shutter"));
+        Rect shutter = ctx.computeOnClient(c -> PhoneScreen.buttonOnScreen("Shutter"));
+        int width = ctx.computeOnClient(c -> c.getWindow().getScaledWidth());
+        ctx.takeScreenshot("camera-22-flat-sideways-moving");
+        ctx.getInput().releaseKey(GLFW.GLFW_KEY_S);
+        check.accept(wide.getWidth() > wide.getHeight() && shutter.x() > width * 0.8, "taken from the lower right corner (" + shutter + " of " + width + ")");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+        ctx.waitTicks(25);
+        TwoClients.settled(ctx);
+    }
+
     private void thirdPerson() throws Exception {
         ctx.setScreen(() -> null);
         ctx.runOnClient(c -> { HeldPhoneController.get().hold().forceStore(); c.options.setPerspective(Perspective.THIRD_PERSON_BACK); c.options.hudHidden = true; });
@@ -296,6 +316,7 @@ final class CameraCheck {
         click("tab:Photo");
         Path window = ctx.takeScreenshot("camera-12-third-person");
         BufferedImage photo = photo("third person", () -> click("Shutter"));
+        flatInTheCorner();
         ctx.runOnClient(c -> c.options.setPerspective(Perspective.FIRST_PERSON));
         ctx.waitTicks(10);
         BufferedImage first = photo("first person again", () -> click("Shutter"));
