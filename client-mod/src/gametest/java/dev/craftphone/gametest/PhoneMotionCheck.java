@@ -22,7 +22,8 @@ import java.util.function.Consumer;
  * is, and when. Catches stops in the middle, jumps and hitches.
  */
 final class PhoneMotionCheck {
-    private record Sample(long nanos, float top, float side) { // the top edge, and how far left and right edge are apart from the middle
+    /** When (without the waiting for the test tool), the top edge, how far left and right edge are apart from the middle, and all the waiting so far. */
+    private record Sample(long nanos, float top, float side, long waited) {
         float to(Sample o) { return Math.max(Math.abs(top - o.top), Math.abs(side - o.side)); }
     }
 
@@ -30,7 +31,10 @@ final class PhoneMotionCheck {
     /** A single hitch can come from the PC; in most rounds means it is ours. */
     private static final double TYPICAL_GAP_MS = 20, FIRST_GAP_MS = 30;
     private static final double TAKE_OUT_GAP_MS = 12, TAKE_OUT_LEAP = 0.015;
-    private static boolean recording, registered;
+    private static volatile boolean recording;
+    private static boolean registered;
+    private static final long LATE_NANOS = 8_000_000;
+    private static volatile long lastPicture, waited; // nanoseconds
     private double longestMs; // of all pictures since the key was pressed
     private float biggestLeap; // the most its speed changed from one picture to the next, in windows per picture
 
@@ -56,8 +60,11 @@ final class PhoneMotionCheck {
         ctx.runOnClient(c -> {
             if (!registered) HudElementRegistry.addLast(Identifier.of("craftphone-gametest", "motion"), (d, t) -> {
                 float[] b = PhoneLayer.bounds();
-                if (recording) SAMPLES.add(new Sample(System.nanoTime(), b == null ? Float.NaN : b[1] / c.getWindow().getScaledHeight(), b == null ? 0 : (b[2] - b[0]) / c.getWindow().getScaledHeight()));
+                long now = System.nanoTime(), held = waited;
+                lastPicture = now;
+                if (recording) SAMPLES.add(new Sample(now - held, b == null ? Float.NaN : b[1] / c.getWindow().getScaledHeight(), b == null ? 0 : (b[2] - b[0]) / c.getWindow().getScaledHeight(), held));
             });
+            if (!registered) watchTestTool(Thread.currentThread());
             registered = true;
             Settings s = PhoneOS.get().settings();
             s.liveScreen = true; s.smoothEdges = true; s.reducedMotion = false; s.animationSpeed = 1;
@@ -104,6 +111,24 @@ final class PhoneMotionCheck {
         ctx.waitTicks(3);
     }
 
+    /**
+     * Fabric's test tool lets the game, its world and the test go on only together, at every tick. Now and then that takes it
+     * 20 ms, which no player ever waits: a late picture counts without the time the game stood in there.
+     */
+    private static void watchTestTool(Thread render) {
+        Thread watch = new Thread(() -> {
+            for (long last = System.nanoTime(); ; ) {
+                java.util.concurrent.locks.LockSupport.parkNanos(1_000_000);
+                long now = System.nanoTime();
+                if (recording && now - lastPicture > LATE_NANOS && java.util.Arrays.stream(render.getStackTrace()).anyMatch(e -> e.getClassName().endsWith(".ThreadingImpl") && e.getMethodName().equals("enterPhase")))
+                    waited += now - Math.max(last, lastPicture);
+                last = now;
+            }
+        }, "test tool watch");
+        watch.setDaemon(true);
+        watch.start();
+    }
+
     private static double median(List<Double> of) { return of.stream().sorted().skip((of.size() - 1) / 2).findFirst().orElse(Double.MAX_VALUE); }
 
     private static long gcMillis() {
@@ -121,6 +146,7 @@ final class PhoneMotionCheck {
         StringBuilder slow = new StringBuilder();
         for (int i = 1; i < all.size(); i++) { double g = (all.get(i).nanos() - all.get(i - 1).nanos()) / 1e6; if (g > 8) slow.append(String.format("%.0f ms at %.0f, ", g, (all.get(i - 1).nanos() - before) / 1e6)); }
         log.accept("MOTION slow pictures of " + what + ": " + slow);
+        if (!all.isEmpty()) log.accept(String.format("MOTION waited for the test tool during %s: %.0f ms", what, (all.get(all.size() - 1).waited() - all.get(0).waited()) / 1e6));
         check.accept(state() == end, what + ": reached " + end);
         longestMs = 0;
         for (int i = 1; i < all.size(); i++) longestMs = Math.max(longestMs, (all.get(i).nanos() - all.get(i - 1).nanos()) / 1e6);
@@ -141,8 +167,9 @@ final class PhoneMotionCheck {
             float step = seen.get(i).to(seen.get(i - 1));
             way += step;
             float up = seen.get(i - 1).top() - seen.get(i).top(); // not its width: that leaps when a corner comes into the window
-            if (!Float.isNaN(lastUp)) biggestLeap = Math.max(biggestLeap, Math.abs(up - lastUp));
-            lastUp = up;
+            boolean heldUp = seen.get(i).waited() != seen.get(i - 1).waited(); // then it moved on for longer than one picture
+            if (!Float.isNaN(lastUp) && !heldUp) biggestLeap = Math.max(biggestLeap, Math.abs(up - lastUp));
+            lastUp = heldUp ? Float.NaN : up;
             biggest = Math.max(biggest, Math.abs(up));
             long gap = seen.get(i).nanos() - seen.get(i - 1).nanos();
             if (gap > worst) { worst = gap; worstAt = seen.get(i - 1).nanos(); }

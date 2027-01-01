@@ -69,7 +69,7 @@ final class GamesCheck {
 
     private void tiles() {
         click("game:2048");
-        int[] keys = {GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_DOWN, GLFW.GLFW_KEY_RIGHT, GLFW.GLFW_KEY_DOWN};
+        int[] keys = {GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_DOWN, GLFW.GLFW_KEY_RIGHT, GLFW.GLFW_KEY_UP}; // all four: without one the board can jam at once
         for (int i = 0; i < 60; i++) { ctx.getInput().pressKey(keys[i % keys.length]); ctx.waitTick(); }
         check.accept(ctx.computeOnClient(c -> app().score2048()) > 50, "2048 is played with the arrow keys");
         ctx.waitTicks(10);
