@@ -369,11 +369,12 @@ public final class PhoneDisplay {
         Gfx.round(ui.ctx, area, 10, Theme.alpha(t.surface(), 0xF4));
         Rect inner = area.inset(8);
         int half = (inner.w() - 4) / 2;
-        ui.toggle(new Rect(inner.x(), inner.y(), half, 18), "DND", os.settings().doNotDisturb,
+        boolean narrow = half < 56; // no room for a name beside its switch: one below the other
+        ui.toggle(new Rect(inner.x(), inner.y(), narrow ? inner.w() : half, 18), "DND", os.settings().doNotDisturb,
                 () -> { os.settings().doNotDisturb = !os.settings().doNotDisturb; os.saveSettings(); });
-        ui.toggle(new Rect(inner.x() + half + 4, inner.y(), half, 18), "Sound", os.settings().notificationSound,
+        ui.toggle(narrow ? new Rect(inner.x(), inner.y() + 22, inner.w(), 18) : new Rect(inner.x() + half + 4, inner.y(), half, 18), "Sound", os.settings().notificationSound,
                 () -> { os.settings().notificationSound = !os.settings().notificationSound; os.saveSettings(); });
-        int y = inner.y() + 26;
+        int y = inner.y() + (narrow ? 48 : 26);
         List<Notification> all = os.notifications().all();
         ui.text("Notifications", inner.x(), y, t.text());
         if (!all.isEmpty()) ui.button(new Rect(inner.right() - 46, y - 3, 46, 13), "Clear", () -> os.notifications().clear());
