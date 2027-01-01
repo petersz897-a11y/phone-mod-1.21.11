@@ -227,13 +227,14 @@ public final class BrowserUi implements BrowserEngine.Listener {
         // bottom toolbar
         Rect bar = new Rect(a.x(), a.bottom() - 16, a.w(), 16);
         Gfx.round(ui.ctx, bar, 0, th.surface());
-        int n = 5, w = (bar.w() - 4) / n;
-        // Symbols, so five fit on a phone: home, tabs (count), bookmark, full screen, menu. Game tests click them by label.
-        String[] labels = {"\u2302", String.valueOf(engine.tabs().size()), "\u2606", "\u21F2", "\u2261"};
+        int n = 6, w = (bar.w() - 4) / n;
+        // Symbols, so six fit on a phone: home, tabs (count), bookmark, turning your view, full screen, menu. Game tests click them by label.
+        String[] labels = {"\u2302", String.valueOf(engine.tabs().size()), "\u2606", PhoneScreen.TURN, "\u21F2", "\u2261"};
         Runnable[] acts = {
                 () -> { WebTab v = engine.visible(); if (v != null) engine.navigate(v, home()); else open(home(), true); },
                 () -> toggle(Panel.TABS),
                 this::bookmark,
+                PhoneScreen::turnView,
                 () -> fullScreen(true, false),
                 () -> toggle(Panel.MENU)};
         for (int i = 0; i < n; i++) ui.button(new Rect(bar.x() + 2 + i * w, bar.y() + 1, w - 2, 14), labels[i], acts[i]);

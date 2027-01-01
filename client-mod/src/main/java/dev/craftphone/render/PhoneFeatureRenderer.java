@@ -74,7 +74,7 @@ public final class PhoneFeatureRenderer extends FeatureRenderer<PlayerEntityRend
     //? end
         if (state.invisible) return;
         Holding h = holding(state);
-        if (h == null) return;
+        if (h == null || h.local() && CameraFeed.selfie()) return; // a camera doesn't see itself
         m.push();
         getContextModel().setArmAngle(state, h.arm(), m);
         boolean left = h.arm() == Arm.LEFT;

@@ -118,6 +118,7 @@ final class CameraCheck {
         Path open = ctx.takeScreenshot("camera-01-viewfinder");
         photos(open);
         looking();
+        selfie();
         sideways();
         video();
         thirdPerson();
@@ -177,6 +178,43 @@ final class CameraCheck {
         check.accept(ctx.computeOnClient(c -> !((PhoneScreen) c.currentScreen).lookingAround() && Math.hypot(c.mouse.getX() - pointer[0], c.mouse.getY() - pointer[1]) < 2), "another right click brings the pointer back to where it was");
     }
 
+    /** The front camera shows the player's face, and the player's own view stays as it is. */
+    private void selfie() throws Exception {
+        click(PhoneScreen.TURN);
+        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen s && s.lookingAround()), "the eye button lets the mouse turn the view");
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        ctx.waitTicks(20); // its hint goes with the next picture
+        BufferedImage before = ImageIO.read(ctx.takeScreenshot("camera-16-before-selfie").toFile());
+        BufferedImage back = photo("back camera", () -> click("Shutter"));
+        FrameTimes.Result speed = FrameTimes.measure(ctx, 60);
+        click("\u21BB");
+        check.accept(ctx.computeOnClient(c -> app().front()), "the button turns the camera round");
+        ctx.waitTicks(20);
+        BufferedImage window = ImageIO.read(ctx.takeScreenshot("camera-17-selfie").toFile());
+        BufferedImage selfie = photo("selfie", () -> click("Shutter"));
+        log.accept("SELFIE speed: back camera " + speed + ", front camera " + FrameTimes.measure(ctx, 60));
+        ctx.runOnClient(c -> c.player.setInvisible(true));
+        ctx.waitTicks(5);
+        BufferedImage nobody = photo("selfie of nobody", () -> click("Shutter"));
+        ctx.runOnClient(c -> c.player.setInvisible(false));
+        CameraFrame whole = new CameraFrame(0, 0, selfie.getWidth(), selfie.getHeight(), selfie.getWidth(), selfie.getHeight());
+        double player = differs(selfie, nobody, whole), turned = differs(selfie, back, whole);
+        check.accept(player > 0.1, String.format("the player is in the selfie (%.0f%% of it)", player * 100));
+        check.accept(turned > 0.1, String.format("which the back camera doesn't show (%.0f%% differ)", turned * 100));
+        int side = window.getWidth() / 5, h = window.getHeight() * 3 / 4; // beside the phone and above the hotbar
+        double own = differs(window.getSubimage(window.getWidth() - side, 0, side, h), before.getSubimage(window.getWidth() - side, 0, side, h), new CameraFrame(0, 0, side, h, side, h));
+        check.accept(own < 0.02 && ctx.computeOnClient(c -> c.options.getPerspective()) == Perspective.FIRST_PERSON, String.format("the player's own view stays as it is (%.1f%% differ)", own * 100));
+        click(PhoneScreen.TURN);
+        for (int i = 0; i < 10; i++) { ctx.getInput().moveCursor(20, 8); ctx.waitTick(); }
+        ctx.waitTicks(8);
+        ctx.takeScreenshot("camera-18-selfie-turned");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_F);
+        check.accept(!ctx.computeOnClient(c -> app().front()), "F turns it back, also while the mouse turns the view");
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        ctx.runOnClient(c -> c.player.setPitch(12));
+        ctx.waitTicks(5);
+    }
+
     private void sideways() throws Exception {
         click("\u21F2");
         ctx.waitTicks(30);
@@ -203,6 +241,13 @@ final class CameraCheck {
         for (int i = 0; i < 40; i++) { ctx.getInput().moveCursor(6, i < 20 ? 2 : -2); ctx.waitTick(); }
         ctx.takeScreenshot("camera-07-filming");
         ctx.getInput().releaseKey(GLFW.GLFW_KEY_S);
+        long filmed = r.stats().framesWritten(), again = r.stats().duplicated();
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_F);
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("camera-19-filming-selfie");
+        long more = r.stats().framesWritten() - filmed, repeats = r.stats().duplicated() - again;
+        check.accept(app().front() && more > 20 && repeats < more / 2, "turned round, the camera films on (" + more + " pictures, " + repeats + " repeated)");
+        ctx.getInput().pressKey(GLFW.GLFW_KEY_F);
         double far = ctx.computeOnClient(c -> Math.hypot(c.player.getX() - x, c.player.getZ() - z));
         check.accept(far > 2, String.format("walking while filming (%.1f blocks)", far));
         ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT); // the shutter ends it

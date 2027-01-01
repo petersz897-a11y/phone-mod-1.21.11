@@ -47,7 +47,8 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - Needs FFmpeg on the PC (not bundled). 4K needs a graphics card that can encode it. A recording is called "native 4K" only when the game really renders 3840x2160.
 - "Game audio: this game only" does not contain sound from web pages in the phone's browser. It does contain voices from a voice chat mod.
 - The Camera films with at most 1080 pixels on the short side. An upright picture is a 9:16 part of your window, so it is as sharp as the window: 608x1080 in a window 1080 pixels high.
-- The Camera has no selfie camera: that would mean drawing the world a second time. Its pictures were tested with the shader packs Photon and Eclipse, not with others.
+- For the front camera the game draws the world a second time, so it runs slower while the Camera shows you. The back camera costs nothing extra.
+- The Camera's pictures were tested with the shader packs Photon and Eclipse, not with others.
 - While the Camera films, the red REC mark shows in the corner of your window too, as with every recording. It is not in the video.
 - F1 hides Minecraft's whole overlay, the red REC mark too.
 - Consent for recording a call is enforced by the server's signals and by the mod. A modified client could record anyway, like any screen recorder.

@@ -1,5 +1,6 @@
 package dev.craftphone.mixin;
 
+import dev.craftphone.render.CameraFeed;
 import dev.craftphone.render.PhoneFeatureRenderer;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.entity.model.BipedEntityModel;
@@ -39,5 +40,9 @@ public abstract class BipedEntityModelMixin {
         arm.pitch = (h.open() ? -1.25f : -1.0f) + Math.max(-0.4f, Math.min(0.4f, head.pitch * 0.5f));
         arm.yaw = (right ? -0.35f : 0.35f) + head.yaw * 0.3f;
         arm.roll = 0;
+        if (h.local() && CameraFeed.selfie()) { // stretched out towards the camera, which is the phone
+            arm.pitch = -1.45f + head.pitch;
+            arm.yaw = head.yaw + (right ? -0.1f : 0.1f);
+        }
     }
 }

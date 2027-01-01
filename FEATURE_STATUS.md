@@ -98,7 +98,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 |---|---|---|
 | Record the game, the game with phone, the phone only or the video call only; 720p to 4K at 30 or 60 fps | Tested, 3840x2160 at 60 fps with NVENC | files checked with ffprobe |
 | Game sound (this game only, or everything you hear), microphone, call sound; one track or several | Tested on this PC | `reports/aec.md`, `reports/recording.md` |
-| Camera app: viewfinder on the phone, photos and videos without HUD, hand and phone, zoom, upright or wide, looking around and walking while filming | Tested | game test: the photo compared with the bare view pixel by pixel, the video checked with ffprobe |
+| Camera app: viewfinder on the phone, photos and videos without HUD, hand and phone, front camera for selfies, zoom, upright or wide, looking around and walking while filming | Tested | game test: the photo compared with the bare view pixel by pixel, the video checked with ffprobe |
 | Pause, crash recovery, library with thumbnails, storage limits | Tested | unit + game tests |
 | Consent before a call is recorded, withdrawal at any time | Tested with two clients in a voice call; not in a video call or with three people | live test |
 

@@ -123,7 +123,7 @@ public final class Gfx {
         part(ctx, SPRITES, x, y, size, size, column * 16, row * 16, 16, tint);
     }
 
-    private static final java.util.List<String> SYMBOLS = java.util.List.of("<", ">", "x", "R", "\u2302", "\u2606", "\u21F2", "\u2261");
+    private static final java.util.List<String> SYMBOLS = java.util.List.of("<", ">", "x", "R", "\u2302", "\u2606", "\u21F2", "\u2261", "\u25CE", "\u21BB");
 
     /** Draws the smooth symbol for a button's one-character label; false when it has none. */
     public static boolean symbol(DrawContext ctx, String label, int cx, int cy, int size, int color) {

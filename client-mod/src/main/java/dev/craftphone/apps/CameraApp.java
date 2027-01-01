@@ -9,6 +9,7 @@ import dev.craftphone.render.CameraFeed;
 import dev.craftphone.render.CameraFrame;
 import dev.craftphone.ui.Gfx;
 import dev.craftphone.ui.PhoneDisplay;
+import dev.craftphone.ui.PhoneScreen;
 import dev.craftphone.ui.Rect;
 import dev.craftphone.ui.Theme;
 import dev.craftphone.ui.Ui;
@@ -34,11 +35,12 @@ import java.util.concurrent.CompletableFuture;
  */
 public final class CameraApp extends PhoneApp {
     private static final int VIDEO_SHORT_SIDE = 1080; // as phones film, and no trouble for any encoder; photos have every pixel there is
+    private static final String FLIP = "\u21BB";
     private static final double[] ZOOMS = {1, 2, 4};
     private static final long FLASH_MS = 160, NOTE_MS = 6000;
     private static final int WHITE = 0xFFFFFFFF, RED = 0xFFFF3B30, SHADE = 0x90000000;
 
-    private boolean video, wide, filmedWide, saving, reviewing, lastIsVideo;
+    private boolean video, front, wide, filmedWide, saving, reviewing, lastIsVideo;
     private double zoom = 1;
     private long flashAt, noteAt;
     private String note;
@@ -55,6 +57,7 @@ public final class CameraApp extends PhoneApp {
     public Identifier lastPicture() { return last; }
     public String note() { return note; }
     public boolean saving() { return saving; }
+    public boolean front() { return front; }
 
     @Override public void onOpen() {
         reviewing = false;
@@ -77,10 +80,16 @@ public final class CameraApp extends PhoneApp {
     @Override public boolean clickedLookingAround() { shutter(); return true; }
 
     @Override public boolean keyPressed(KeyInput input) {
-        if (input.key() != GLFW.GLFW_KEY_ENTER || reviewing) return false;
-        shutter();
+        if (reviewing) return false;
+        switch (input.key()) {
+            case GLFW.GLFW_KEY_ENTER -> shutter();
+            case GLFW.GLFW_KEY_F -> flip(); // also while the mouse turns the view and there is no pointer
+            default -> { return false; }
+        }
         return true;
     }
+
+    private void flip() { front = !front; }
 
     private void shutter() {
         if (video) film(); else photo();
@@ -167,7 +176,7 @@ public final class CameraApp extends PhoneApp {
         follow();
         boolean side = a.w() > a.h();
         Recorder r = recording();
-        CameraFeed.ask(filming != null ? filmedWide : wide, zoom, video ? VIDEO_SHORT_SIDE : 0); // a video keeps its shape when the phone is turned
+        CameraFeed.ask(filming != null ? filmedWide : wide, front, zoom, video ? VIDEO_SHORT_SIDE : 0); // a video keeps its shape when the phone is turned
         Rect view = side ? new Rect(a.x() + 13, a.y(), a.h() * 16 / 9, a.h()) : new Rect(a.x(), a.y(), a.w(), Math.min(a.h(), a.w() * 16 / 9));
         var picture = CameraFeed.picture();
         if (picture != null) {
@@ -204,6 +213,8 @@ public final class CameraApp extends PhoneApp {
         ui.ctx.fill(a.x(), a.bottom() - 62, a.right(), a.bottom(), SHADE);
         zoomButton(ui, new Rect(a.cx() - 13, a.bottom() - 78, 26, 13));
         if (r == null) ui.tabs("camera", new Rect(a.cx() - 38, a.bottom() - 58, 76, 13), new String[]{"Photo", "Video"}, video ? 1 : 0, this::mode);
+        ui.button(new Rect(a.x() + 8, a.bottom() - 60, 20, 16), PhoneScreen.TURN, PhoneScreen::turnView);
+        ui.button(new Rect(a.right() - 28, a.bottom() - 60, 20, 16), FLIP, this::flip);
         lastButton(ui, new Rect(a.x() + 12, cy - 12, 24, 24));
         shutterButton(ui, a.cx(), cy, r);
         if (r == null) ui.button(new Rect(a.right() - 34, cy - 10, 20, 20), "\u21F2", () -> wide = true);
@@ -213,6 +224,8 @@ public final class CameraApp extends PhoneApp {
         int x = (view.right() + a.right()) / 2;
         zoomButton(ui, new Rect(view.right() - 32, a.bottom() - 18, 26, 13));
         if (r == null) ui.tabs("camera", new Rect(view.x() + 6, a.bottom() - 18, 76, 13), new String[]{"Photo", "Video"}, video ? 1 : 0, this::mode);
+        ui.button(new Rect(view.x() + 6, a.y() + 6, 20, 16), PhoneScreen.TURN, PhoneScreen::turnView);
+        ui.button(new Rect(view.right() - 26, a.y() + 6, 20, 16), FLIP, this::flip);
         lastButton(ui, new Rect(x - 12, a.y() + 14, 24, 24));
         shutterButton(ui, x, a.cy(), r);
         if (r == null) ui.button(new Rect(x - 10, a.bottom() - 36, 20, 20), "\u21F2", () -> wide = false);

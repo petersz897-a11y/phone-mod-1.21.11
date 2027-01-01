@@ -33,6 +33,13 @@ def reload(d, line):
     d.polygon([(x * K, y * K) for x, y in ((14.5, 1.5), (22.5, 7), (14.5, 12.5))], fill=255)
 
 
+def flip(d, line):
+    for turn in 0, 180:
+        at = lambda a, r: (16 + r * math.cos(math.radians(a + turn)), 16 + r * math.sin(math.radians(a + turn)))
+        line(*[at(a, 10) for a in range(200, 321, 6)])
+        d.polygon([(x * K, y * K) for x, y in (at(318, 4.5), at(318, 15.5), at(354, 10.5))], fill=255)
+
+
 SYMBOLS = [
     lambda d, line: line((20, 7), (11, 16), (20, 25)),  # <
     lambda d, line: line((12, 7), (21, 16), (12, 25)),  # >
@@ -42,6 +49,9 @@ SYMBOLS = [
     star,
     lambda d, line: (line((18, 6), (26, 6), (26, 14)), line((26, 6), (18, 14)), line((14, 26), (6, 26), (6, 18)), line((6, 26), (14, 18))),  # full screen
     lambda d, line: (line((7, 9), (25, 9)), line((7, 16), (25, 16)), line((7, 23), (25, 23))),  # menu
+    lambda d, line: (d.arc([x * K for x in (1.5, 8, 30.5, 37)], 218, 322, fill=255, width=round(W * K)), d.arc([x * K for x in (1.5, -5, 30.5, 24)], 38, 142, fill=255, width=round(W * K)),
+                     d.ellipse([x * K for x in (11.5, 11.5, 20.5, 20.5)], fill=255)),  # an eye: turn your view
+    flip,
 ]
 
 if __name__ == '__main__':

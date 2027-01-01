@@ -250,6 +250,12 @@ final class OnlineCheck {
                 video("TikTok");
                 shot("online-20-tiktok");
                 feed("TikTok");
+                check.accept(TwoClients.click(ctx, PhoneScreen.TURN) && ctx.computeOnClient(c -> ((PhoneScreen) c.currentScreen).lookingAround()), "TikTok: the eye button lets the mouse turn the view");
+                float yaw = ctx.computeOnClient(c -> c.player.getYaw());
+                for (int i = 0; i < 10; i++) { ctx.getInput().moveCursor(20, 0); ctx.waitTick(); }
+                check.accept(Math.abs(ctx.computeOnClient(c -> c.player.getYaw()) - yaw) > 5, "TikTok: and it does");
+                ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+                ctx.waitTicks(3);
                 shot("online-21-tiktok-after-scrolling");
             }
             if (open("twitch", "twitch.tv")) {
@@ -346,10 +352,11 @@ final class OnlineCheck {
             b.eval("(()=>{window.cpV=[...document.querySelectorAll('video')].find(x=>x.videoWidth);return cpV.play().then(()=>1)})()");
             double far = walked(GLFW.GLFW_KEY_S);
             check.accept(far > 2, String.format("%s: walking after a tap on the page (%.1f blocks)", what, far));
-            ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+            if (what.equals("Shorts")) check.accept(TwoClients.click(ctx, PhoneScreen.TURN), "Shorts: the eye button is under the video");
+            else ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
             ctx.waitTicks(3);
         }
-        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen s && s.lookingAround()), what + (tap ? ": a right click lets the mouse turn the view" : ": the mouse turns the view at once"));
+        check.accept(ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen s && s.lookingAround()), what + (tap ? ": then the mouse turns the view" : ": the mouse turns the view at once"));
         double t0 = number(b.eval("cpV.currentTime"));
         float yaw = ctx.computeOnClient(c -> c.player.getYaw());
         double[] from = ctx.computeOnClient(c -> new double[]{c.player.getX(), c.player.getZ()});

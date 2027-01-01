@@ -5,6 +5,7 @@
   "client": [
     "ArmedEntityRenderStateMixin",
     "BipedEntityModelMixin",
+    "CameraMixin",
     "GameRendererMixin",
     "GlyphAtlasTextureMixin",
     "GlyphGuiElementRenderStateMixin",

@@ -144,6 +144,13 @@ public final class PhoneScreen extends Screen {
     /** The mouse turns the player's view instead of moving a pointer over the phone. */
     public boolean lookingAround() { return free; }
 
+    /** Label of the button that does the same as a right click: from now on the mouse turns the player's view. */
+    public static final String TURN = "\u25CE";
+
+    public static void turnView() {
+        if (net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof PhoneScreen s) s.lookAround(true);
+    }
+
     /** Switches between the two. The pointer comes back where it was. */
     public void lookAround(boolean on) {
         if (on == free || on && client.player == null) return;
