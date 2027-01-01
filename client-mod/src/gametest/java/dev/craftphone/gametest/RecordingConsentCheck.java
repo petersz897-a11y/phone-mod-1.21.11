@@ -84,7 +84,7 @@ final class RecordingConsentCheck {
         ctx.waitTicks(60);
         ctx.runOnClient(c -> { RecordingStudio.stop(); RecordingStudio.settings().gameAudio = false; PhoneOS.get().settings().callVolume = volume; PhoneOS.get().calls().settingsChanged(); });
         check.accept(TwoClients.waitFor(ctx, () -> withGame.result() != null, 600), "A stopped the recording");
-        hears(check, withGame, "the game's sound");
+        if (!GameSoundCheck.MUTED) hears(check, withGame, "the game's sound");
         for (Recorder done : new Recorder[]{early, r, withGame}) delete(done.result());
         cameraA(ctx, sync, check);
     }

@@ -186,11 +186,14 @@ final class RecordingCheck {
         check.accept(off.size() >= 4 && off.stream().allMatch(o -> Math.abs(o) <= 50), "A/V in sync within 50 ms over " + off.size() + " flashes");
 
         // ---- game sound: the right moment, and nothing from other programs ----
-        settings(d -> { d.mode = "FULL"; d.preset = "HQ_1080"; d.encoder = "h264_nvenc"; d.fps = 60; d.gameAudio = true; });
         RecordingStudio.testTracks = null;
-        r = start();
-        GameSoundCheck sound = new GameSoundCheck(ctx, r);
-        sound.verify(ff, stop(r), check, log);
+        if (GameSoundCheck.MUTED) log.accept("SKIP game sound in a recording: the game is muted");
+        else {
+            settings(d -> { d.mode = "FULL"; d.preset = "HQ_1080"; d.encoder = "h264_nvenc"; d.fps = 60; d.gameAudio = true; });
+            r = start();
+            GameSoundCheck sound = new GameSoundCheck(ctx, r);
+            sound.verify(ff, stop(r), check, log);
+        }
 
         // ---- (d): pause / resume gives one continuous file ----
         settings(d -> { d.mode = "FULL"; d.preset = "HQ_1080"; d.encoder = "h264_nvenc"; d.fps = 60; });

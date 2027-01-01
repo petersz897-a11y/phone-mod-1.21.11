@@ -24,6 +24,8 @@ import java.util.function.Consumer;
  */
 final class GameSoundCheck {
     private static final int RATE = 48000, NOTES = 6;
+    /** The game is muted in the volume mixer, so that the tests disturb nobody: Windows then hands over silence. */
+    static final boolean MUTED = System.getenv("CRAFTPHONE_TEST_MUTED") != null;
     static final double TONE = 3137; // Hz, between the harmonics of the note
     private static final double FRAME_MS = 1000 / 60.0;
 
