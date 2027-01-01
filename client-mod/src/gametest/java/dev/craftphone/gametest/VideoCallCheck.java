@@ -43,6 +43,16 @@ final class VideoCallCheck {
 
     VideoFeed feed(long uid) { return ctx.computeOnClient(c -> { VideoCall v = VideoCalls.get().current(); return v == null ? null : v.feeds().get(uid); }); }
 
+    /** The pattern is nowhere black; the picture lies across the middle of the phone. */
+    private void seen(java.nio.file.Path window, String what) {
+        java.awt.image.BufferedImage image;
+        try { image = javax.imageio.ImageIO.read(window.toFile()); } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        int h = image.getHeight(), all = 0, bright = 0;
+        for (int y = h * 36 / 100; y < h * 44 / 100; y++)
+            for (int x = image.getWidth() / 2 - h * 12 / 100; x < image.getWidth() / 2 + h * 12 / 100; x++) { all++; if ((image.getRGB(x, y) >> 8 & 0xFF) > 0x30) bright++; }
+        check.accept(bright > all * 9 / 10, what + " (" + bright * 100 / all + "% of it)");
+    }
+
     /** Frames from uid arrive and the pattern counter advances (not a frozen picture). */
     boolean patternLive(long uid, String who) {
         boolean arrived = TwoClients.waitFor(ctx, () -> { VideoCall v = VideoCalls.get().current(); VideoFeed f = v == null ? null : v.feeds().get(uid);
@@ -181,7 +191,7 @@ final class VideoCallCheck {
         log.accept("A<->B stats: " + describe(bId));
         check.accept(s.recvWidth() > 0 && s.recvFps() > 5 && s.recvCodec() != null, "A's stats report receiving resolution, fps and codec: " + s.recvWidth() + "x" + s.recvHeight() + "@" + Math.round(s.recvFps()) + " " + s.recvCodec());
         check.accept(s.sendWidth() > 0 && s.sendCodec() != null, "A's stats report sending " + s.sendWidth() + "x" + s.sendHeight() + "@" + Math.round(s.sendFps()) + " " + s.sendCodec() + " (" + s.encoder() + ")");
-        ctx.takeScreenshot("craftphone-two-a-10-video-call");
+        seen(ctx.takeScreenshot("craftphone-two-a-10-video-call"), "B's picture is on the screen, not only received");
         double fpsPhoneOpen = averageFps(3);
         sync.put("a-v1-live", "1");
         check.accept(sync.await(ctx, "b-v1-live", 1200) != null, "B receives A's moving pattern");
