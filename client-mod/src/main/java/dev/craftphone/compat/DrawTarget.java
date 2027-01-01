@@ -8,6 +8,8 @@ import net.minecraft.client.gl.Framebuffer;
 public final class DrawTarget {
     private DrawTarget() {}
     private static Framebuffer current;
+    /** While the flat phone is drawn; only 1.21.5 needs it (RenderLayerMixin). */
+    public static boolean withoutDepth;
 
     /** Null: the game's own. Render thread only; always set back in a finally block. */
     public static void set(Framebuffer target) {

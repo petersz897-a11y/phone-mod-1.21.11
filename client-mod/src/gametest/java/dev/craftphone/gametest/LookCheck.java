@@ -4,14 +4,19 @@ import dev.craftphone.net.BackendClient;
 import dev.craftphone.net.LocalServer;
 import dev.craftphone.os.PhoneClock;
 import dev.craftphone.os.PhoneOS;
+import dev.craftphone.record.RecordingRegions;
 import dev.craftphone.ui.PhoneScreen;
 import dev.craftphone.ui.Rect;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import org.lwjgl.glfw.GLFW;
 
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.LocalTime;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import javax.imageio.ImageIO;
 
 /** Icons, the 12-hour clock and, with -PserverDir, an account server that nobody started. */
 final class LookCheck {
@@ -28,10 +33,36 @@ final class LookCheck {
         ctx.runOnClient(c -> { PhoneOS.get().unlock(""); PhoneOS.get().goHome(); });
         ctx.waitTicks(20);
         ctx.takeScreenshot("craftphone-95-icons");
+        shade();
         clock();
         if (ctx.computeOnClient(c -> LocalServer.installed())) server();
         else log.accept("SKIP the server that starts by itself (needs -PserverDir=<folder with craftphone-backend.jar>)");
         ctx.setScreen(() -> null);
+    }
+
+    /** Without notifications the lower half of the shade is empty, so anything bright there is the home screen below. */
+    private void shade() {
+        ctx.runOnClient(c -> PhoneOS.get().notifications().clear());
+        clickStatusBar();
+        BufferedImage window;
+        try { window = ImageIO.read(ctx.takeScreenshot("craftphone-95-shade").toFile()); } catch (IOException e) { throw new UncheckedIOException(e); }
+        int h = window.getHeight(), bright = 0;
+        for (int y = h * 52 / 100; y < h * 80 / 100; y++)
+            for (int x = window.getWidth() / 2 - h * 18 / 100; x < window.getWidth() / 2 + h * 18 / 100; x++)
+                if ((window.getRGB(x, y) >> 8 & 0xFF) > 0x70) bright++;
+        check.accept(bright == 0, "nothing of the home screen shows through the notification shade (" + bright + " bright pixels)");
+        clickStatusBar();
+    }
+
+    private void clickStatusBar() {
+        double[] at = ctx.computeOnClient(c -> {
+            Rect r = RecordingRegions.phone2d();
+            double k = c.getWindow().getScaleFactor();
+            return new double[]{(r.cx() + 20) * k, (r.y() + 4) * k};
+        });
+        ctx.getInput().setCursorPos(at[0], at[1]);
+        ctx.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(20);
     }
 
     private void clock() {

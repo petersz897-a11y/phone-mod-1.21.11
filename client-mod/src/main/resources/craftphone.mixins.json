@@ -28,6 +28,7 @@
     "old.InGameHudMixin",
     "old.KeyBindingMixin",
     "old.NativeImageAccessor",
+    "old.RenderLayerMixin",
     "old.ScreenMixin",
     "old.SpecialGuiElementRegistryMixin",
     "old.TextureManagerMixin",
