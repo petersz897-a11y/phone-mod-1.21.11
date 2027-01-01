@@ -47,9 +47,10 @@ final class LookCheck {
         BufferedImage window;
         try { window = ImageIO.read(ctx.takeScreenshot("craftphone-95-shade").toFile()); } catch (IOException e) { throw new UncheckedIOException(e); }
         int h = window.getHeight(), bright = 0;
-        for (int y = h * 52 / 100; y < h * 80 / 100; y++)
-            for (int x = window.getWidth() / 2 - h * 18 / 100; x < window.getWidth() / 2 + h * 18 / 100; x++)
-                if ((window.getRGB(x, y) >> 8 & 0xFF) > 0x70) bright++;
+        for (int[] rows : new int[][]{{118, 140}, {223, 233}, {317, 330}, {520, 800}}) // above, between and below the switches and the text; thousandths of the height
+            for (int y = h * rows[0] / 1000; y < h * rows[1] / 1000; y++)
+                for (int x = window.getWidth() / 2 - h * 18 / 100; x < window.getWidth() / 2 + h * 18 / 100; x++)
+                    if ((window.getRGB(x, y) >> 8 & 0xFF) > 0x70) bright++;
         check.accept(bright == 0, "nothing of the home screen shows through the notification shade (" + bright + " bright pixels)");
         clickStatusBar();
     }
