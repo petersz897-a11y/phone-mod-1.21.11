@@ -1,5 +1,26 @@
 # Testing
 
+## 1.6.0 (2027-01-03)
+
+PC: RTX 4080 SUPER, Windows 11, normal Fabric. The test games were muted, so the checks that listen to the game's sound in a recording were left out.
+
+| Suite | Command (in `client-mod`) | Result |
+|---|---|---|
+| The whole test | `.\gradlew.bat prodClientGameTest --rerun` with `CRAFTPHONE_TEST_MUTED=1` | 1.21.11: all 582 passed |
+| Two players: messages, calls, video calls, recording with permission, games, gifts | `.\gradlew.bat runClientGameTest -PgametestOnly=live "-PtestBackend=<url>" -PnoWebcam` | 1.21.11: all 236 passed |
+| What was redrawn: home, lock screen, shade, games, settings | the whole test with `-PgametestOnly=look` | all passed on each of the 24 versions, 31 to 33 checks |
+| The phone's model with every case and what hangs on it, on every phone model | the same with `-PgametestOnly=model` | 93 passed on each of the 24 versions |
+| App Store and its games | the same with `-PgametestOnly=store` | 68 passed on each of the 24 versions |
+| Mod: unit tests | `.\gradlew.bat test --rerun` | 301 run, 0 failed (5 need a switch or a camera and are skipped) |
+
+What failed first:
+
+- 1.19 to 1.19.2 did not compile: these versions have a matrix class of Minecraft's own. Fixed.
+- Thin lines beside some letters, seen in enlarged pictures: the gaps between the letters in the font's picture held leftovers from the graphics card's memory. The picture is now emptied first.
+- On 15 versions, the check that the held phone is where it should be. It looks for a dark page there and found 14% instead of more than 15%: the new wallpapers are brighter. The phone was in the right place in the pictures. The check now opens a dark page and finds 84 to 85%; its limit is the same. Only the test was changed.
+
+Not tested: playing in Lunar Client itself (only installed there); the whole test and two players on the versions before 1.21.11; the game's sound in recordings; shader packs with this version.
+
 ## 1.5.0 (2027-01-02)
 
 PC: RTX 4080 SUPER, Windows 11, normal Fabric. The test games were muted, so the checks that listen to the game's sound in a recording were left out. They ran on a desktop of their own while somebody played Minecraft on the same graphics card (about 95% busy).

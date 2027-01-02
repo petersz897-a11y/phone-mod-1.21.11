@@ -109,12 +109,14 @@ final class PhoneModelCheck {
         // In the hand as played, then raised.
         style("classic", 0, "none");
         ctx.waitTicks(4);
-        onScreen("held", ctx.takeScreenshot("craftphone-45-held-classic"));
+        ctx.takeScreenshot("craftphone-45-held-classic");
+        onScreen("held");
         ctx.getInput().pressKey(HeldPhoneController.get().interactKey());
         waitFor(() -> ctx.computeOnClient(c -> c.currentScreen instanceof PhoneScreen), 20);
         ctx.waitTicks(6);
         check.accept(ctx.computeOnClient(c -> LiveScreen.physical()), "raised phone still in physical mode with the new model");
-        onScreen("raised", ctx.takeScreenshot("craftphone-46-raised-classic"));
+        ctx.takeScreenshot("craftphone-46-raised-classic");
+        onScreen("raised");
         ctx.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
         waitFor(() -> state() == PhoneHold.State.HELD, 20);
 
@@ -184,8 +186,11 @@ final class PhoneModelCheck {
         for (PhoneCosmetics.Model m : PhoneCosmetics.MODELS) for (String k : new String[]{"skin", "dog"}) { style(m.id(), 3, k); shot("craftphone-49-case-" + k + "-on-" + m.id(), 200); }
     }
 
-    /** The dark home page is really in the picture where the phone should be: with shaders it once was somewhere else. */
-    private void onScreen(String how, java.nio.file.Path picture) {
+    /** A dark page (Settings: the wallpapers are bright) is really in the picture where the phone should be: with shaders it once was somewhere else. */
+    private void onScreen(String how) {
+        ctx.runOnClient(c -> { PhoneOS.get().open("settings"); PhoneOS.get().touch(); });
+        ctx.waitTicks(20);
+        java.nio.file.Path picture = ctx.takeScreenshot("craftphone-46-dark-page-" + how);
         float[] b = ctx.computeOnClient(c -> dev.craftphone.render.PhoneLayer.bounds());
         double k = ctx.computeOnClient(c -> (double) c.getWindow().getScaleFactor());
         try {
@@ -198,8 +203,10 @@ final class PhoneModelCheck {
                 if (Math.max(p >> 16 & 255, Math.max(p >> 8 & 255, p & 255)) < 80) dark++;
             }
             check.accept(dark > all * 0.15, // some shader packs make the page glow; elsewhere it was 4%
-                     "the " + how + " phone is seen where it should be (" + dark * 100 / all + "% of its place is dark home page)");
+                     "the " + how + " phone is seen where it should be (" + dark * 100 / all + "% of its place is the dark page)");
         } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        ctx.runOnClient(c -> { PhoneOS.get().goHome(); PhoneOS.get().touch(); });
+        ctx.waitTicks(20);
     }
 
     /** Frame cost of the held phone (mesh, plus the live screen when on) against the phone in the pocket. */
