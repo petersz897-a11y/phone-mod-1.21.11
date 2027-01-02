@@ -102,6 +102,7 @@ final class PhoneModelCheck {
             style("classic", Integer.parseInt(k[1]), k[0]);
             shot("craftphone-44-case-" + k[0], 200);
         }
+        cases();
         closeUp(false);
         check.accept(ctx.computeOnClient(c -> HeldPhoneRenderer.inspectYaw == 0), "inspection turn reset");
 
@@ -167,6 +168,20 @@ final class PhoneModelCheck {
 
         measure();
         log.accept("phone model checks done");
+    }
+
+    /** Every case with its own picture or the player's skin: from behind, and what stands out of it from the front and the side. */
+    private void cases() {
+        ctx.runOnClient(c -> PhoneOS.get().settings().heldScale = 0.8f); // ears need room
+        for (PhoneCosmetics.Case k : PhoneCosmetics.CASES) {
+            if (!k.picture() && !k.skin()) continue;
+            style("classic", 9, k.id());
+            if (k.picture()) waitFor(() -> ctx.computeOnClient(c -> dev.craftphone.render.PhoneTextures.casePicture(k.id()) != null), 60);
+            shot("craftphone-49-case-" + k.id() + "-back", 180);
+            shot("craftphone-49-case-" + k.id() + "-front", 20);
+            shot("craftphone-49-case-" + k.id() + "-side", 235);
+        }
+        for (PhoneCosmetics.Model m : PhoneCosmetics.MODELS) for (String k : new String[]{"skin", "dog"}) { style(m.id(), 3, k); shot("craftphone-49-case-" + k + "-on-" + m.id(), 200); }
     }
 
     /** The dark home page is really in the picture where the phone should be: with shaders it once was somewhere else. */

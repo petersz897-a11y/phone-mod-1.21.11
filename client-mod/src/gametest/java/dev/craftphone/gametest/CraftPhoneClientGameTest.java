@@ -67,6 +67,11 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
                 log("RESULT: ALL CHECKS PASSED (look checks only)");
                 return;
             }
+            if ("store".equals(System.getProperty("craftphone.gametestOnly"))) { // the App Store: games and cases
+                new StoreCheck(ctx, this::check, this::log).run();
+                log("RESULT: ALL CHECKS PASSED (store checks only)");
+                return;
+            }
             if ("tour".equals(System.getProperty("craftphone.gametestOnly"))) { // pictures of every app, to look at
                 new GamesCheck(ctx, this::check).alone();
                 new GamesCheck(ctx, this::check).tour();
@@ -186,6 +191,7 @@ public class CraftPhoneClientGameTest implements FabricClientGameTest {
         themes(ctx);
         new LookCheck(ctx, this::check, this::log).run();
         new GamesCheck(ctx, this::check).alone();
+        new StoreCheck(ctx, this::check, this::log).run();
         inWorld(ctx);
         if (Boolean.getBoolean("craftphone.browserTest")) new OnlineCheck(ctx, this::check, this::log).run();
         if (Boolean.getBoolean("craftphone.browserTest")) new BrowserCheck(ctx, this::check, this::log).run();

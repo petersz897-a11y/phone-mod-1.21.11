@@ -1,6 +1,6 @@
 # Known issues and limits
 
-Details and measurements are in `reports/`. Everything here is true for version 1.4.0.
+Details and measurements are in `reports/`. Everything here is true for version 1.5.0.
 
 ## Never tried, so unknown
 - **Real webcams in a call.** Video calls were tested with a generated picture. The one webcam that could be opened on the test PC delivered only black pictures.
@@ -42,6 +42,12 @@ Details and measurements are in `reports/`. Everything here is true for version 
 - The names in `[Steve@Server]` are what that server says. The relay can't check them.
 - Deleting a message helps only until the player has seen it, and it can't be edited.
 - Text only: no calls, gifts, groups or pictures. After a crash a player may see one message twice.
+
+## App Store and cases
+- The App Store shows what is in the folder `store/` on this project's main branch on GitHub. There are only games made for the phone, not games from other stores.
+- Opening the App Store asks GitHub for the list, so GitHub sees your IP address, as with any website. Nothing else is sent.
+- Games need the phone's browser: Edge or Chrome on the PC, or the Chromium that the Browser app offers to download. They have no sound. A round that you leave waits for two minutes; after that the page is closed and the next round starts anew. Best scores stay.
+- Other players see your phone without its case. Tall ears can reach over the top of the window when the phone is open and large.
 
 ## Recording Studio
 - Needs FFmpeg on the PC (not bundled). 4K needs a graphics card that can encode it. A recording is called "native 4K" only when the game really renders 3840x2160.

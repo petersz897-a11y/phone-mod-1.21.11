@@ -1,4 +1,4 @@
-# Feature status (1.4.0, 2027-01-02)
+# Feature status (1.5.0, not released yet)
 
 All of this is in the file for every Minecraft version from 1.19 to 1.21.11; how each one was tested is in [TESTING.md](TESTING.md).
 
@@ -101,6 +101,13 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 | Camera app: viewfinder on the phone, photos and videos without HUD, hand and phone, front camera for selfies, zoom, upright or wide, looking around and walking while filming | Tested | game test: the photo compared with the bare view pixel by pixel, the video checked with ffprobe |
 | Pause, crash recovery, library with thumbnails, storage limits | Tested | unit + game tests |
 | Consent before a call is recorded, withdrawal at any time | Tested with two clients in a voice call; not in a video call or with three people | live test |
+
+## App Store and cases (1.5.0)
+| Feature | Status | Evidence |
+|---|---|---|
+| Games: list, download with size and SHA-256 check, update, remove, icon on the home screen | Tested with the folder `store/` handed out by the test | game test `-PgametestOnly=store`, unit tests |
+| Eight games played in Edge, best scores kept, pause when left, no Internet | Tested | the same test; `node store/check.mjs` plays each for six minutes of game time |
+| 13 cases with their own look, one with the player's skin | Tested in the player's own hand; other players see a phone without a case | game test `-PgametestOnly=model`, unit tests |
 
 ## In-phone browser (0.6.0)
 | Feature | Status | Evidence |

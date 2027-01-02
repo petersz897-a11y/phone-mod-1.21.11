@@ -15,8 +15,18 @@ public final class PhoneCosmetics {
      */
     public record Model(String id, String name, float width, float height, float depth, float bezel, float radius, boolean rugged) {}
 
-    /** pattern: grayscale texture generated at runtime and tinted with the body colour. */
-    public record Case(String id, String name, String pattern) {}
+    /**
+     * pattern: grayscale texture generated at runtime and tinted with the body colour. Or, with an edge colour, a case of its own
+     * colours: its back is the picture cases/(id).png (icons/cases.py), and PhoneCaseMesh knows what stands out of it.
+     */
+    public record Case(String id, String name, String pattern, int edge) {
+        Case(String id, String name, String pattern) { this(id, name, pattern, 0); }
+        Case(String id, String name, int edge) { this(id, name, "plain", edge); }
+
+        public boolean picture() { return edge != 0; }
+        /** Carries the figure of the player's own Minecraft skin. */
+        public boolean skin() { return id.equals("skin"); }
+    }
 
     public record Colour(String name, int argb) {}
 
@@ -30,6 +40,19 @@ public final class PhoneCosmetics {
 
     public static final List<Case> CASES = List.of(
             new Case("none", "No case", "plain"),
+            new Case("skin", "Your skin", "plain"),
+            new Case("dog", "Dog", 0xFFC48A52),
+            new Case("frog", "Frog", 0xFF4E9F3D),
+            new Case("cat", "Cat", 0xFF8D97A8),
+            new Case("panda", "Panda", 0xFFEDEFF2),
+            new Case("bunny", "Bunny", 0xFFF7F1F4),
+            new Case("axolotl", "Axolotl", 0xFFF7AFC8),
+            new Case("bee", "Bee", 0xFFF6BE2C),
+            new Case("shark", "Shark", 0xFF5B7F9C),
+            new Case("watermelon", "Watermelon", 0xFF2E7D3C),
+            new Case("galaxy", "Galaxy", 0xFF241A4D),
+            new Case("lava", "Lava", 0xFF2A1C1A),
+            new Case("blossom", "Cherry blossom", 0xFFF3B9CC),
             new Case("carbon", "Carbon fibre", "carbon"),
             new Case("leather", "Leather", "leather"),
             new Case("grid", "Grid", "grid"),

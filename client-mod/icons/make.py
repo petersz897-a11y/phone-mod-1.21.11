@@ -4,7 +4,7 @@ Every icon is a 24x24 drawing on a full square; the phone cuts the rounded shape
 has to be installed. Output: src/main/resources/assets/craftphone/icons/<app>.png, 256x256.
 The marks of Google, YouTube, Twitch, TikTok and Discord belong to their owners and only label the apps that open those sites.
 """
-import base64, math, os, pathlib, subprocess, sys, tempfile
+import base64, math, os, pathlib, shutil, subprocess, sys, tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE.parent / 'src/main/resources/assets/craftphone/icons'
@@ -55,6 +55,7 @@ def mark(d, size, c='#fff', dx=0, dy=0):
 
 # app: (top colour, bottom colour, drawing)
 ICONS = {
+    'store': ('#3FA9FF', '#0B5CE8', line('M8.6 9V7.400a3.400 3.400 0 0 1 6.800 0V9', 1.7) + f'<path d="M5.300 8.300h13.400l.9 9.700a2 2 0 0 1-2 2.200H6.400a2 2 0 0 1-2-2.200z" {W}/>' + line('M12 10.900v5.600M9.400 14.100l2.600 2.600 2.600-2.600', 1.7, '#0F66EA')),
     'messages': ('#67E36F', '#1FB53C', f'<path d="M12 5.2c-4.5 0-8 2.85-8 6.4 0 2.1 1.2 3.95 3.1 5.1-.1 1-.6 1.95-1.4 2.7 1.6-.05 3.05-.55 4.2-1.55.67.1 1.38.15 2.1.15 4.5 0 8-2.85 8-6.4s-3.5-6.4-8-6.4z" {W}/>'),
     'phone': ('#6BE673', '#1DB23A', f'<path transform="rotate(-45 12 12) translate(0 .6)" d="M3.2 13.9c-.5-1.5-.2-3 1-4C6.2 8.3 9 7.6 12 7.6s5.8.7 7.8 2.3c1.2 1 1.5 2.5 1 4l-.35 1c-.25.75-1 1.15-1.8 1l-2.4-.5c-.75-.15-1.25-.75-1.3-1.5l-.1-1.6c-1.8-.5-3.9-.5-5.7 0l-.1 1.6c-.05.75-.55 1.35-1.3 1.5l-2.4.5c-.8.15-1.55-.25-1.8-1z" {W}/>'),
     'friends': ('#5AB6FF', '#0A6CF0', f'<g fill="#fff"><g opacity=".62"><circle cx="16.2" cy="9.6" r="2.6"/><path d="M15.2 13.4c3.3-.5 5.9 1.4 5.9 4.1 0 .5-.4.9-.9.9h-4z"/></g><circle cx="9.4" cy="8.8" r="3.3"/><path d="M9.4 13.2c-3.8 0-6.5 2-6.5 4.5 0 .6.5 1 1.1 1h10.8c.6 0 1.1-.4 1.1-1 0-2.5-2.7-4.5-6.5-4.5z"/></g>'),
@@ -97,11 +98,14 @@ def svg(name):
 
 def shoot(html, png, w, h):
     edge = next(p for p in (pathlib.Path(os.environ[v]) / 'Microsoft/Edge/Application/msedge.exe' for v in ('ProgramFiles(x86)', 'ProgramFiles')) if p.exists())
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+    t = tempfile.mkdtemp()
+    try:
         page = pathlib.Path(t) / 'page.html'
         page.write_text(f'<!doctype html><meta charset="utf-8"><style>*{{margin:0}}svg{{display:block;float:left}}</style>{html}', 'utf-8')
         subprocess.run([str(edge), '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', f'--user-data-dir={t}/profile',
                         f'--window-size={w},{h}', f'--screenshot={png}', page.as_uri()], check=True, capture_output=True, timeout=60)
+    finally:
+        shutil.rmtree(t, ignore_errors=True)  # Edge may still be closing
 
 
 if __name__ == '__main__':

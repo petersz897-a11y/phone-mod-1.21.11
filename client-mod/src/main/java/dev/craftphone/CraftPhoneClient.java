@@ -43,6 +43,7 @@ public final class CraftPhoneClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         PhoneOS.init();
+        dev.craftphone.store.GameStore.init();
         //? if >=1.21.9
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
         //? else

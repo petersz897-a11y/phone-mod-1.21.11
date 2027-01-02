@@ -30,7 +30,7 @@ final class PhoneSettingsSection {
         Gfx.circle(ui.ctx, x + 9, y + 8, 4, colour.argb());
         y += 19;
         ui.button(new Rect(x, y, w, 16), "Case: " + PhoneCosmetics.phoneCase(s.phoneCase).name(),
-                () -> { s.phoneCase = PhoneCosmetics.next(PhoneCosmetics.CASES, PhoneCosmetics.Case::id, s.phoneCase); os.saveSettings(); });
+                () -> os.open("store", StoreApp.CASES));
         y += 19;
         ui.button(new Rect(x, y, w, 16), "Wallpaper: " + PhoneCosmetics.wallpaper(s.wallpaper).name(),
                 () -> { s.wallpaper = PhoneCosmetics.next(PhoneCosmetics.WALLPAPERS, PhoneCosmetics.Wallpaper::id, s.wallpaper); os.saveSettings(); });

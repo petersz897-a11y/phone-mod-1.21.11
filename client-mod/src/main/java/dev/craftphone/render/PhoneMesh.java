@@ -20,8 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * frame tint when drawn; the others are final. Pure maths (no Minecraft classes), unit-tested.
  */
 public final class PhoneMesh {
-    /** One render layer and texture each. Over the screen: MASK (punch-hole), and CORNERS where the screen is painted as a rectangle. */
-    public enum Mat { CASE, FRAME, PLAIN, LENS, MASK, CORNERS }
+    /** One render layer and texture each. LOGO: hidden by a case. Over the screen: MASK (punch-hole), and CORNERS where the screen is painted as a rectangle. */
+    public enum Mat { CASE, FRAME, PLAIN, LENS, LOGO, MASK, CORNERS }
 
     /** Floats per vertex: x y z, u v, nx ny nz. */
     public static final int STRIDE = 8;
@@ -178,9 +178,9 @@ public final class PhoneMesh {
         if (!model.rugged()) b.plate(back.at(mx + q * 1.1f, my - q * 1.1f, bh + 0.0002f), cs * 0.035f, cs * 0.035f, 3, 0, Mat.PLAIN, BLACK); // microphone
         // Logo: a small brushed-metal ring with a dot beside it (an abstract mark, no brand).
         float gr = w * 0.045f, ly = -model.height() * 0.06f;
-        b.sweep(back.at(0, ly, 0.0003f), Outline.roundedRect(gr, gr, gr, 5, 0), List.of(new Ring(0, 0, 0, 1, gray(0.95f), Mat.FRAME, 0),
-                new Ring(-gr * 0.28f, 0, 0, 1, gray(0.95f), Mat.FRAME, 0)), 0, null, 0, null, 0);
-        b.plate(back.at(gr * 0.95f, ly + gr * 0.95f, 0.0003f), gr * 0.22f, gr * 0.22f, 2, 0, Mat.FRAME, gray(1f));
+        b.sweep(back.at(0, ly, 0.0003f), Outline.roundedRect(gr, gr, gr, 5, 0), List.of(new Ring(0, 0, 0, 1, gray(0.95f), Mat.LOGO, 0),
+                new Ring(-gr * 0.28f, 0, 0, 1, gray(0.95f), Mat.LOGO, 0)), 0, null, 0, null, 0);
+        b.plate(back.at(gr * 0.95f, ly + gr * 0.95f, 0.0003f), gr * 0.22f, gr * 0.22f, 2, 0, Mat.LOGO, gray(1f));
         if (model.rugged()) {
             float sr = w * 0.018f, in = model.radius() * 0.75f;
             for (int i = 0; i < 4; i++) {
@@ -297,6 +297,31 @@ public final class PhoneMesh {
             return new Outline(pts, hw);
         }
 
+        /** An upright ellipse with n points. Its hw is the radius of its sharpest bend: it can be made smaller by that much. */
+        static Outline ellipse(float rx, float ry, int n) {
+            List<float[]> pts = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                float c = (float) Math.cos(2 * Math.PI * i / n), s = (float) Math.sin(2 * Math.PI * i / n), l = (float) Math.hypot(c / rx, s / ry);
+                add(pts, rx * c, ry * s, c / rx / l, s / ry / l, 0);
+            }
+            return new Outline(pts, Math.min(rx, ry) * Math.min(rx, ry) / Math.max(rx, ry));
+        }
+
+        /** A convex shape around the origin with corners rounded by r; its corners x, y, x, y ... anticlockwise. Its hw is r. */
+        static Outline polygon(float r, float... c) {
+            int n = c.length / 2, seg = 4;
+            float[] edge = new float[n]; // the direction each edge faces
+            for (int i = 0; i < n; i++) { int j = (i + 1) % n; edge[i] = (float) Math.atan2(c[2 * i] - c[2 * j], c[2 * j + 1] - c[2 * i + 1]); }
+            List<float[]> pts = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                float from = edge[(i + n - 1) % n], turn = edge[i] - from;
+                if (turn < 0) turn += (float) (2 * Math.PI);
+                float in = r / (float) Math.cos(turn / 2), middle = from + turn / 2, x = c[2 * i] - in * (float) Math.cos(middle), y = c[2 * i + 1] - in * (float) Math.sin(middle);
+                for (int k = 0; k <= seg; k++) { float nx = (float) Math.cos(from + turn * k / seg), ny = (float) Math.sin(from + turn * k / seg); add(pts, x + r * nx, y + r * ny, nx, ny, 0); }
+            }
+            return new Outline(pts, r);
+        }
+
         private static float ease(float t) { return 1 - t * t * (3 - 2 * t); }
 
         private static void add(List<float[]> pts, float x, float y, float nx, float ny, float bump) {
@@ -308,7 +333,7 @@ public final class PhoneMesh {
         }
     }
 
-    private static final class Builder {
+    static final class Builder {
         final FloatList[] v = new FloatList[Mat.values().length];
         final IntList[] c = new IntList[Mat.values().length];
         final float phoneW;
@@ -392,14 +417,14 @@ public final class PhoneMesh {
             add(mat, q, 0.5f, 0.5f, n, colour);
         }
 
-        private void add(Mat mat, float[] p, float u, float vv, float[] n, int colour) {
+        void add(Mat mat, float[] p, float u, float vv, float[] n, int colour) {
             FloatList l = v[mat.ordinal()];
             l.add(p[0]); l.add(p[1]); l.add(p[2]); l.add(u); l.add(vv); l.add(n[0]); l.add(n[1]); l.add(n[2]);
             c[mat.ordinal()].add(colour);
         }
     }
 
-    private static final class FloatList {
+    static final class FloatList {
         float[] a = new float[256];
         int n;
 
@@ -408,7 +433,7 @@ public final class PhoneMesh {
         float[] toArray() { return Arrays.copyOf(a, n); }
     }
 
-    private static final class IntList {
+    static final class IntList {
         int[] a = new int[64];
         int n;
 

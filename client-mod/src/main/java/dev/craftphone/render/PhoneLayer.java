@@ -185,9 +185,11 @@ public final class PhoneLayer {
         float fw = windowW, fh = windowH;
         Matrix4f mvp = handProjection().mul(RenderSystem.getModelViewMatrix()).mul(pose);
         float hw = model.width() / 2 + 0.008f, hh = model.height() / 2 + 0.008f, hd = model.depth() / 2 + 0.012f; // buttons, camera module
+        PhoneCaseMesh parts = PhoneCaseMesh.of(PhoneCosmetics.phoneCase(PhoneOS.get().settings().phoneCase), model, false); // ears
+        hw += parts.out;
         float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
         for (int i = 0; i < 8; i++) {
-            Vector4f v = new Vector4f((i & 1) == 0 ? -hw : hw, (i & 2) == 0 ? -hh : hh, (i & 4) == 0 ? -hd : hd, 1).mul(mvp);
+            Vector4f v = new Vector4f((i & 1) == 0 ? -hw : hw, (i & 2) == 0 ? -hh : hh + parts.up, (i & 4) == 0 ? -hd : hd, 1).mul(mvp);
             if (v.w <= 0.01f) return false;
             float x = (v.x / v.w * 0.5f + 0.5f) * fw, y = (0.5f - v.y / v.w * 0.5f) * fh;
             x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);

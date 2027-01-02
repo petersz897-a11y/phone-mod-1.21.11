@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Brick Bash</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#10131c}canvas{display:block;width:100vw;height:100vh;touch-action:none;user-select:none}</style>
+<body><script>
+'use strict';
+// What every game shares: a canvas 360 units wide, finger / mouse / arrow keys, score, best score, pause and the start page.
+// A game calls play({id, title, colour, help, start, step(dt), draw, down, move, up, key, calm}) and uses g to draw.
+const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
+document.body.append(canvas);
+const W = 360;
+let H = 700, game, state = 'ready', score = 0, best = 0, unit = 1, closedAt = 0, note = '', sparks = [], newBest = false, kept = 0;
+
+const rnd = (a, b) => a + Math.random() * (b - a), int = n => Math.floor(Math.random() * n), pick = a => a[int(a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function box(x, y, w, h, r, fill) { g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); }
+function ball(x, y, r, fill) { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+function shape(fill, ...p) { g.fillStyle = fill; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); }
+function text(s, x, y, size, fill = '#fff', align = 'center', weight = 700) { g.font = `${weight} ${size}px system-ui, "Segoe UI", sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = fill; g.fillText(s, x, y); }
+function sky(top, bottom) { const s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, top); s.addColorStop(1, bottom); g.fillStyle = s; g.fillRect(0, 0, W, H); }
+function burst(x, y, colour, n = 10, speed = 160) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.3), v = rnd(.3, 1) * speed; sparks.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: rnd(.3, .6), r: rnd(2, 4.5), colour}); } }
+function lines(s, x, y, size, width, fill) {
+    let row = '';
+    for (const word of s.split(' ')) {
+        if (row && g.measureText(row + ' ' + word).width > width) { text(row, x, y, size, fill, 'center', 500); y += size * 1.4; row = word; }
+        else row = row ? row + ' ' + word : word;
+        g.font = `500 ${size}px system-ui, "Segoe UI", sans-serif`;
+    }
+    text(row, x, y, size, fill, 'center', 500);
+}
+
+function saved(key, value) { // keeps working where nothing can be stored
+    try { if (value !== undefined) localStorage.setItem(game.id + '.' + key, value); return localStorage.getItem(game.id + '.' + key); } catch (e) { return null; }
+}
+function over(why) {
+    state = 'over';
+    note = why;
+    closedAt = performance.now();
+    newBest = score > best;
+    if (newBest) saved('best', best = score);
+}
+function begin() { score = 0; sparks = []; state = 'play'; game.start(); }
+/** Called by the phone when nobody is looking. */
+function phonePause() { if (state === 'play' && !game.calm) state = 'pause'; }
+
+function tapped() { // true when the tap belonged to one of the pages
+    if (state === 'play') return false;
+    if (state === 'pause') state = 'play';
+    else if (performance.now() - closedAt > 500) begin();
+    return true;
+}
+function at(e) { return [e.clientX / unit, e.clientY / unit]; }
+let held = false;
+canvas.addEventListener('pointerdown', e => { e.preventDefault(); if (tapped()) return; held = true; game.down?.(...at(e)); });
+addEventListener('pointermove', e => { if (state === 'play') game.move?.(...at(e), held); });
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => { if (held && state === 'play') game.up?.(...at(e)); held = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+    const k = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'go'}[e.key];
+    if (!k) return;
+    e.preventDefault();
+    if (!e.repeat && tapped()) return;
+    if (state === 'play') game.key?.(k);
+});
+addEventListener('visibilitychange', () => { if (document.hidden) phonePause(); });
+
+function fit() {
+    const d = devicePixelRatio || 1;
+    unit = Math.max(1, innerWidth) / W;
+    H = Math.max(1, innerHeight) / unit;
+    canvas.width = Math.round(innerWidth * d);
+    canvas.height = Math.round(innerHeight * d);
+    if (state === 'play' && game?.calm !== true) state = 'pause';
+}
+addEventListener('resize', fit);
+
+function page(title, small, hint) {
+    g.fillStyle = 'rgba(8,10,18,.62)';
+    g.fillRect(0, 0, W, H);
+    const y = H / 2 - 100;
+    box(28, y, W - 56, 200, 26, 'rgba(24,28,42,.96)');
+    text(title, W / 2, y + 44, 29);
+    g.font = '500 15px system-ui, "Segoe UI", sans-serif';
+    lines(small, W / 2, y + 80, 15, W - 104, '#B9C0D2');
+    box(W / 2 - 84, y + 140, 168, 42, 21, game.colour);
+    text(hint, W / 2, y + 162, 17, '#fff');
+}
+let last = 0;
+function frame(t) {
+    const dt = Math.min(.034, (t - last) / 1000);
+    last = t;
+    if (state === 'play') game.step(dt);
+    if (score > Math.max(best, kept)) saved('best', kept = score); // at once: the phone may be closed in the middle of a round
+    g.setTransform(canvas.width / W, 0, 0, canvas.width / W, 0, 0);
+    game.draw(t / 1000);
+    for (const s of sparks) { s.t -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 300 * dt; g.globalAlpha = clamp(s.t * 3, 0, 1); ball(s.x, s.y, s.r, s.colour); }
+    g.globalAlpha = 1;
+    sparks = sparks.filter(s => s.t > 0);
+    box(10, 10, 26 + String(score).length * 12, 30, 15, 'rgba(0,0,0,.35)');
+    text(score, 23, 26, 19, '#fff', 'left');
+    text('Best ' + Math.max(best, score), W - 14, 26, 14, 'rgba(255,255,255,.85)', 'right', 600);
+    if (state === 'ready') page(game.title, game.help, 'Tap to play');
+    if (state === 'pause') page('Paused', 'Your game waited for you.', 'Go on');
+    if (state === 'over') page(note, newBest ? `New best score: ${score}!` : `Score ${score}. Best ${best}.`, 'Play again');
+    requestAnimationFrame(frame);
+}
+function play(it) {
+    game = it;
+    best = Number(saved('best')) || 0;
+    fit();
+    game.start();
+    requestAnimationFrame(t => { last = t; frame(t); });
+}
+
+const COLOURS = ['#FF5D5D', '#FF9F43', '#FFD93D', '#5BD96A', '#4DA3FF', '#B47CFF'], BW = 48, BH = 18, TOP = 64;
+let paddle, goal, wide, balls, bricks, gifts, lives, level;
+const width = () => wide > 0 ? 112 : 74, floor = () => H - 64;
+function serve() { balls = [{x: paddle, y: floor() - 12, vx: rnd(-90, 90), vy: -1, stuck: .7}]; }
+function build() {
+    bricks = [];
+    const rows = Math.min(8, 4 + level);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < 7; x++) {
+        if (level % 3 === 2 && (x + y) % 3 === 0 || level % 3 === 0 && x === 3) continue; // other patterns later
+        bricks.push({x: 12 + x * BW, y: TOP + y * (BH + 4), colour: COLOURS[y % 6], hits: level > 1 && y === 0 ? 2 : 1});
+    }
+    gifts = []; wide = 0; serve();
+}
+play({
+    id: 'bricks', title: 'Brick Bash', colour: '#4D7CFF', help: 'Move the bat with your finger, the mouse or the arrow keys. Clear the wall.',
+    start() { paddle = goal = W / 2; lives = 3; level = 1; build(); },
+    step(dt) {
+        wide -= dt;
+        paddle += (goal - paddle) * Math.min(1, dt * 22);
+        const half = width() / 2, speed = Math.min(520, 290 + level * 22);
+        for (const b of balls) {
+            if (b.stuck > 0) { b.stuck -= dt; b.x = paddle; b.y = floor() - 12; continue; }
+            const l = Math.hypot(b.vx, b.vy) || 1;
+            b.vx *= speed / l; b.vy *= speed / l;
+            for (let s = 0; s < 3; s++) { // small steps, so that it never jumps through a brick
+                b.x += b.vx * dt / 3; b.y += b.vy * dt / 3;
+                if (b.x < 8 && b.vx < 0 || b.x > W - 8 && b.vx > 0) b.vx *= -1;
+                if (b.y < 52 && b.vy < 0) b.vy *= -1;
+                if (b.vy > 0 && b.y > floor() - 8 && b.y < floor() + 10 && Math.abs(b.x - paddle) < half + 6) { const a = clamp((b.x - paddle) / half, -1, 1) * 1.05; b.vx = Math.sin(a) * speed; b.vy = -Math.cos(a) * speed; }
+                const hit = bricks.find(k => b.x > k.x - 7 && b.x < k.x + BW - 4 + 7 && b.y > k.y - 7 && b.y < k.y + BH + 7);
+                if (!hit) continue;
+                const dx = Math.min(b.x - hit.x + 7, hit.x + BW + 3 - b.x), dy = Math.min(b.y - hit.y + 7, hit.y + BH + 7 - b.y);
+                if (dx < dy) b.vx = Math.abs(b.vx) * (b.x < hit.x + BW / 2 ? -1 : 1); else b.vy = Math.abs(b.vy) * (b.y < hit.y + BH / 2 ? -1 : 1);
+                if (--hit.hits > 0) continue;
+                bricks.splice(bricks.indexOf(hit), 1);
+                score += 10;
+                burst(hit.x + BW / 2, hit.y + BH / 2, hit.colour, 7, 130);
+                if (Math.random() < .11) gifts.push({x: hit.x + BW / 2, y: hit.y, kind: pick(['wide', 'ball', 'ball'])});
+            }
+            if (Math.abs(b.vy) < 60) b.vy = b.vy < 0 ? -60 : 60; // never for ever from side to side
+        }
+        balls = balls.filter(b => b.y < H + 20);
+        for (const i of gifts) {
+            i.y += 130 * dt;
+            if (i.y > floor() - 10 && i.y < floor() + 14 && Math.abs(i.x - paddle) < half + 12) {
+                i.y = H + 99; score += 5; burst(i.x, floor(), '#FFE27A', 12);
+                if (i.kind === 'wide') wide = 12; else { const b = balls[0] || {x: paddle, y: floor() - 20}; balls.push({x: b.x, y: b.y, vx: -100, vy: -300}, {x: b.x, y: b.y, vx: 130, vy: -300}); }
+            }
+        }
+        gifts = gifts.filter(i => i.y < H + 20);
+        if (!bricks.length) { score += 50; level++; build(); }
+        else if (!balls.length) { if (--lives) serve(); else over('The wall won'); }
+    },
+    draw() {
+        sky('#1B2350', '#0D1029');
+        for (const k of bricks) { box(k.x, k.y, BW - 4, BH, 5, k.hits > 1 ? '#C9CFDC' : k.colour); box(k.x + 3, k.y + 2, BW - 10, 4, 2, 'rgba(255,255,255,.35)'); }
+        for (const i of gifts) { box(i.x - 15, i.y - 9, 30, 18, 9, i.kind === 'wide' ? '#35C6C0' : '#FF7AB8'); text(i.kind === 'wide' ? '<->' : '+2', i.x, i.y + 1, 12); }
+        const half = width() / 2;
+        box(paddle - half, floor(), half * 2, 13, 6.5, '#E9EEFF'); box(paddle - half + 8, floor() + 3, half * 2 - 16, 3, 1.5, '#9DB2FF');
+        for (const b of balls) { ball(b.x, b.y, 7.5, '#fff'); ball(b.x - 2, b.y - 2, 2.5, '#BFD0FF'); }
+        for (let i = 0; i < lives; i++) ball(W / 2 - 16 + i * 16, 26, 5, '#FF6B81');
+        text('Level ' + level, W / 2, H - 22, 14, 'rgba(255,255,255,.55)', 'center', 600);
+    },
+    down(x) { goal = x; for (const b of balls) b.stuck = 0; }, move(x) { goal = clamp(x, 30, W - 30); },
+    key(k) { if (k === 'left' || k === 'right') goal = clamp(goal + (k === 'left' ? -52 : 52), 30, W - 30); else for (const b of balls) b.stuck = 0; }
+});
+</script></body></html>

@@ -434,6 +434,11 @@ public final class BrowserEngine {
             catch (RuntimeException bad) { LOG.warn("[PhoneOS] Ignored a bad browser event: {}", bad.toString()); }
         }
         long now = System.currentTimeMillis();
+        for (WebTab t : tabs.values()) if (t.game && t.live) {
+            boolean away = t != visible || !playerIsUsingPhone() || now - lastDrawn > ON_SCREEN_MILLIS;
+            if (away && !t.paused) eval(t, "window.phonePause&&phonePause()", r -> {});
+            t.paused = away;
+        }
         boolean anyLive = tabs.values().stream().anyMatch(t -> t.live);
         if (state == State.READY && anyLive && lastDrawn > 0 && now - lastDrawn > suspendMillis
                 && tabs.values().stream().noneMatch(t -> t.live && t.microphone != null)) suspendAll(); // a voice call goes on in the pocket

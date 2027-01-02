@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Every built-in app. Adding an app is one line here plus its class. */
+/** Every app on the phone. Adding a built-in one is one line here plus its class; games from the App Store come and go. */
 public final class AppRegistry {
     private static final Map<String, AppInfo> APPS = new LinkedHashMap<>();
 
@@ -19,6 +19,7 @@ public final class AppRegistry {
         add(new AppInfo("profile", "Account", "@", 0xFF5E5CE6, Category.COMMUNICATION, null, AccountApp::new));
         add(new AppInfo("gifts", "Gifts", "★", 0xFFFF375F, Category.COMMUNICATION, "Account", GiftsApp::new));
         add(new AppInfo("games", "Games", "#", 0xFF5B3FE0, Category.ENTERTAINMENT, null, dev.craftphone.apps.games.GamesApp::new));
+        add(new AppInfo("store", "App Store", "A", 0xFF1B7BF5, Category.ENTERTAINMENT, null, StoreApp::new));
         add(new AppInfo("browser", "Browser", "◎", 0xFF0A84FF, Category.SYSTEM, "Internet", BrowserApp::new));
         add(new AppInfo("google", "Google", "G", 0xFFFFFFFF, Category.SYSTEM, "Internet", () -> WebLauncherApp.google()));
         add(new AppInfo("youtube", "YouTube", "▶", 0xFFFF0000, Category.ENTERTAINMENT, "Internet", () -> WebLauncherApp.youtube()));
@@ -43,7 +44,9 @@ public final class AppRegistry {
 
     private AppRegistry() {}
 
-    private static void add(AppInfo info) { APPS.put(info.id(), info); }
+    public static void add(AppInfo info) { APPS.put(info.id(), info); }
+
+    public static void remove(String id) { APPS.remove(id); }
 
     public static AppInfo byId(String id) { return id == null ? null : APPS.get(id); }
 

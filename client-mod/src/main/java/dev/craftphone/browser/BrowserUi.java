@@ -49,6 +49,9 @@ public final class BrowserUi implements BrowserEngine.Listener {
         engine.setListener(this);
     }
 
+    /** The browser's own pages; games from the App Store run in the same program. */
+    private List<WebTab> tabs() { return engine.tabs().stream().filter(t -> !t.game).toList(); }
+
     public PageView page() { return page; }
     public boolean fullScreen() { return full; }
 
@@ -70,7 +73,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
     public void open(String url, boolean newTab) {
         if (!WebPolicy.loadable(url)) { notice("Only web addresses open here."); return; }
         panel = Panel.NONE;
-        WebTab t = engine.visible();
+        WebTab t = shown();
         boolean desktop = WebPolicy.wantsDesktop(url, engine.usesPcBrowser());
         if (t == null || newTab) {
             WebTab n = engine.openTab(url, false);
@@ -83,7 +86,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
 
     /** Opens a site's app: back to its tab if there is one, else a new tab. */
     public void openSite(String url, boolean atHome) {
-        WebTab open = engine.tabs().stream().filter(t -> !t.privateTab && WebPolicy.sameSite(t.url, url)).findFirst().orElse(null);
+        WebTab open = tabs().stream().filter(t -> !t.privateTab && WebPolicy.sameSite(t.url, url)).findFirst().orElse(null);
         if (open == null) { open(url, true); return; }
         engine.show(open);
         panel = Panel.NONE;
@@ -107,7 +110,20 @@ public final class BrowserUi implements BrowserEngine.Listener {
 
     private void notice(String text) { notice = text; noticeAt = System.currentTimeMillis(); }
 
-    public void closeAll() { engine.closeAll(); }
+    public void closeAll() { tabs().forEach(engine::closeTab); }
+
+    private WebTab last; // the page shown last, to come back to after a game
+
+    /** The visible page, never a game. */
+    private WebTab shown() {
+        WebTab t = engine.visible();
+        if (t != null && t.game) {
+            List<WebTab> mine = tabs();
+            t = mine.contains(last) ? last : mine.isEmpty() ? null : mine.get(mine.size() - 1);
+            if (t != null) engine.show(t);
+        }
+        return last = t;
+    }
 
     public boolean back() {
         if (full) { fullScreen(false, false); return true; }
@@ -144,6 +160,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
 
     // ---- events from the helper (client thread) ----
     @Override public void onEvent(String ev, WebTab tab, JsonObject e) {
+        if (tab != null && tab.game) return;
         switch (ev) {
             case "popup" -> {
                 String url = e.get("url").getAsString(), target = e.has("target") ? e.get("target").getAsString() : null;
@@ -185,8 +202,8 @@ public final class BrowserUi implements BrowserEngine.Listener {
     public void render(Ui ui, Rect a) {
         this.ui = ui;
         Theme th = ui.theme;
-        WebTab t = engine.visible();
-        if (t == null && engine.tabs().isEmpty()) { engine.openTab(home(), false); t = engine.visible(); }
+        WebTab t = shown();
+        if (t == null && tabs().isEmpty()) { engine.openTab(home(), false); t = engine.visible(); }
         if (ui.focused() != address && t != null && !t.url.equals(address.get())) address.set(t.url);
 
         if (full && (engine.state() == BrowserEngine.State.FAILED || engine.state() == BrowserEngine.State.CRASHED || t == null || t.crashed != null || t.error != null)) full = false; // upright, with the reason and what to do
@@ -229,7 +246,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
         Gfx.round(ui.ctx, bar, 0, th.surface());
         int n = 6, w = (bar.w() - 4) / n;
         // Symbols, so six fit on a phone: home, tabs (count), bookmark, turning your view, full screen, menu. Game tests click them by label.
-        String[] labels = {"\u2302", String.valueOf(engine.tabs().size()), "\u2606", PhoneScreen.TURN, "\u21F2", "\u2261"};
+        String[] labels = {"\u2302", String.valueOf(tabs().size()), "\u2606", PhoneScreen.TURN, "\u21F2", "\u2261"};
         Runnable[] acts = {
                 () -> { WebTab v = engine.visible(); if (v != null) engine.navigate(v, home()); else open(home(), true); },
                 () -> toggle(Panel.TABS),
@@ -343,11 +360,11 @@ public final class BrowserUi implements BrowserEngine.Listener {
                     if (site != null) y = item(ui, x, y, w, on ? "Microphone: allowed" : "Microphone: off", () -> engine.microphone(t, on ? null : site));
                 }
                 y = item(ui, x, y, w, "Search: " + BrowserApp.engineName(BrowserApp.store().get().engine), app::nextEngine);
-                y = item(ui, x, y, w, "Close all tabs", () -> { engine.closeAll(); panel = Panel.NONE; });
+                y = item(ui, x, y, w, "Close all tabs", () -> { closeAll(); panel = Panel.NONE; });
                 if (!engine.usesPcBrowser() && engine.hasPcBrowser()) item(ui, x, y, w, "Use this PC's browser", () -> { panel = Panel.NONE; app.useOwnChromium(false); });
             }
             case TABS -> {
-                for (WebTab t : engine.tabs()) {
+                for (WebTab t : tabs()) {
                     Rect row = new Rect(x, y, w, 22);
                     if (t == engine.visible()) Gfx.round(ui.ctx, row.inset(-1), 6, th.accent());
                     ui.row(row, (t.privateTab ? "[Private] " : "") + t.label(), t.url, null, () -> { engine.show(t); panel = Panel.NONE; });

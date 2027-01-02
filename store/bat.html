@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Cave Bat</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#10131c}canvas{display:block;width:100vw;height:100vh;touch-action:none;user-select:none}</style>
+<body><script>
+'use strict';
+// What every game shares: a canvas 360 units wide, finger / mouse / arrow keys, score, best score, pause and the start page.
+// A game calls play({id, title, colour, help, start, step(dt), draw, down, move, up, key, calm}) and uses g to draw.
+const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
+document.body.append(canvas);
+const W = 360;
+let H = 700, game, state = 'ready', score = 0, best = 0, unit = 1, closedAt = 0, note = '', sparks = [], newBest = false, kept = 0;
+
+const rnd = (a, b) => a + Math.random() * (b - a), int = n => Math.floor(Math.random() * n), pick = a => a[int(a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function box(x, y, w, h, r, fill) { g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); }
+function ball(x, y, r, fill) { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+function shape(fill, ...p) { g.fillStyle = fill; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); }
+function text(s, x, y, size, fill = '#fff', align = 'center', weight = 700) { g.font = `${weight} ${size}px system-ui, "Segoe UI", sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = fill; g.fillText(s, x, y); }
+function sky(top, bottom) { const s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, top); s.addColorStop(1, bottom); g.fillStyle = s; g.fillRect(0, 0, W, H); }
+function burst(x, y, colour, n = 10, speed = 160) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.3), v = rnd(.3, 1) * speed; sparks.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: rnd(.3, .6), r: rnd(2, 4.5), colour}); } }
+function lines(s, x, y, size, width, fill) {
+    let row = '';
+    for (const word of s.split(' ')) {
+        if (row && g.measureText(row + ' ' + word).width > width) { text(row, x, y, size, fill, 'center', 500); y += size * 1.4; row = word; }
+        else row = row ? row + ' ' + word : word;
+        g.font = `500 ${size}px system-ui, "Segoe UI", sans-serif`;
+    }
+    text(row, x, y, size, fill, 'center', 500);
+}
+
+function saved(key, value) { // keeps working where nothing can be stored
+    try { if (value !== undefined) localStorage.setItem(game.id + '.' + key, value); return localStorage.getItem(game.id + '.' + key); } catch (e) { return null; }
+}
+function over(why) {
+    state = 'over';
+    note = why;
+    closedAt = performance.now();
+    newBest = score > best;
+    if (newBest) saved('best', best = score);
+}
+function begin() { score = 0; sparks = []; state = 'play'; game.start(); }
+/** Called by the phone when nobody is looking. */
+function phonePause() { if (state === 'play' && !game.calm) state = 'pause'; }
+
+function tapped() { // true when the tap belonged to one of the pages
+    if (state === 'play') return false;
+    if (state === 'pause') state = 'play';
+    else if (performance.now() - closedAt > 500) begin();
+    return true;
+}
+function at(e) { return [e.clientX / unit, e.clientY / unit]; }
+let held = false;
+canvas.addEventListener('pointerdown', e => { e.preventDefault(); if (tapped()) return; held = true; game.down?.(...at(e)); });
+addEventListener('pointermove', e => { if (state === 'play') game.move?.(...at(e), held); });
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => { if (held && state === 'play') game.up?.(...at(e)); held = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+    const k = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'go'}[e.key];
+    if (!k) return;
+    e.preventDefault();
+    if (!e.repeat && tapped()) return;
+    if (state === 'play') game.key?.(k);
+});
+addEventListener('visibilitychange', () => { if (document.hidden) phonePause(); });
+
+function fit() {
+    const d = devicePixelRatio || 1;
+    unit = Math.max(1, innerWidth) / W;
+    H = Math.max(1, innerHeight) / unit;
+    canvas.width = Math.round(innerWidth * d);
+    canvas.height = Math.round(innerHeight * d);
+    if (state === 'play' && game?.calm !== true) state = 'pause';
+}
+addEventListener('resize', fit);
+
+function page(title, small, hint) {
+    g.fillStyle = 'rgba(8,10,18,.62)';
+    g.fillRect(0, 0, W, H);
+    const y = H / 2 - 100;
+    box(28, y, W - 56, 200, 26, 'rgba(24,28,42,.96)');
+    text(title, W / 2, y + 44, 29);
+    g.font = '500 15px system-ui, "Segoe UI", sans-serif';
+    lines(small, W / 2, y + 80, 15, W - 104, '#B9C0D2');
+    box(W / 2 - 84, y + 140, 168, 42, 21, game.colour);
+    text(hint, W / 2, y + 162, 17, '#fff');
+}
+let last = 0;
+function frame(t) {
+    const dt = Math.min(.034, (t - last) / 1000);
+    last = t;
+    if (state === 'play') game.step(dt);
+    if (score > Math.max(best, kept)) saved('best', kept = score); // at once: the phone may be closed in the middle of a round
+    g.setTransform(canvas.width / W, 0, 0, canvas.width / W, 0, 0);
+    game.draw(t / 1000);
+    for (const s of sparks) { s.t -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 300 * dt; g.globalAlpha = clamp(s.t * 3, 0, 1); ball(s.x, s.y, s.r, s.colour); }
+    g.globalAlpha = 1;
+    sparks = sparks.filter(s => s.t > 0);
+    box(10, 10, 26 + String(score).length * 12, 30, 15, 'rgba(0,0,0,.35)');
+    text(score, 23, 26, 19, '#fff', 'left');
+    text('Best ' + Math.max(best, score), W - 14, 26, 14, 'rgba(255,255,255,.85)', 'right', 600);
+    if (state === 'ready') page(game.title, game.help, 'Tap to play');
+    if (state === 'pause') page('Paused', 'Your game waited for you.', 'Go on');
+    if (state === 'over') page(note, newBest ? `New best score: ${score}!` : `Score ${score}. Best ${best}.`, 'Play again');
+    requestAnimationFrame(frame);
+}
+function play(it) {
+    game = it;
+    best = Number(saved('best')) || 0;
+    fit();
+    game.start();
+    requestAnimationFrame(t => { last = t; frame(t); });
+}
+
+const GAP = 168, SPACE = 196, THICK = 58;
+let y, vy, walls, way, flap, lamps;
+function wall(x) { const room = H - 140 - GAP, before = walls[walls.length - 1]; const top = before ? clamp(before.top + rnd(-170, 170), 50, room + 50) : H / 2 - GAP / 2; return {x, top, passed: false, lamp: Math.random() < .5}; }
+function rock(x, from, to, seed) { // a dripstone from the roof or the floor, its tip at "to"
+    const d = Math.sign(to - from), w = THICK / 2;
+    shape('#3B3150', x - w - 6, from, x - w, to - d * 46, x - w * .55, to - d * 16, x - 5, to, x + 5, to, x + w * .6, to - d * 20, x + w, to - d * 50, x + w + 6, from);
+    shape('#55476F', x - w + 4, from, x - w + 8, to - d * 50, x - w * .4, to - d * 22, x - 4, to - d * 6, x - w * .2, to - d * 60, x - w * .3, from);
+}
+play({
+    id: 'bat', title: 'Cave Bat', colour: '#8A5CF6', help: 'Tap, or press the up arrow, to flap. Fly between the stones.',
+    start() { y = H * .45; vy = -120; way = 0; flap = 0; walls = []; for (let i = 0; i < 4; i++) walls.push(wall(W + 130 + i * SPACE)); },
+    step(dt) {
+        const speed = Math.min(235, 135 + score * 2);
+        way += speed * dt; flap += dt;
+        vy += 980 * dt; y += vy * dt;
+        for (const w of walls) {
+            w.x -= speed * dt;
+            if (!w.passed && w.x < 96) { w.passed = true; score++; if (w.lamp) { score++; burst(w.x, w.top + GAP / 2, '#FFD76A', 10); } }
+            if (Math.abs(w.x - 100) < THICK / 2 + 8 && (y < w.top + 9 || y > w.top + GAP - 9)) end();
+        }
+        if (walls[0].x < -60) { walls.shift(); walls.push(wall(walls[walls.length - 1].x + SPACE)); }
+        if (y > H - 26 || y < 6) end();
+    },
+    draw(t) {
+        sky('#1B1430', '#3A2350');
+        for (let i = 0; i < 7; i++) { const x = ((i * 74 - way * .3) % 518 + 518) % 518 - 60, h = 60 + i * 37 % 90; shape('#2A1F42', x, H, x + 34, H - 130 - h, x + 68, H); shape('#2A1F42', x + 20, 0, x + 50, 60 + h, x + 80, 0); }
+        for (const w of walls) {
+            rock(w.x, 0, w.top); rock(w.x, H, w.top + GAP);
+            if (w.lamp && !w.passed) { const ly = w.top + GAP / 2 + Math.sin(t * 3 + w.x) * 4; ball(w.x, ly, 15, 'rgba(255,215,106,.22)'); ball(w.x, ly, 8, '#FFD76A'); ball(w.x - 2, ly - 2, 3, '#FFF6D0'); }
+        }
+        g.fillStyle = '#241A38'; g.fillRect(0, H - 18, W, 18);
+        const up = Math.cos(Math.min(1, flap * 4) * Math.PI) * 14;
+        g.save(); g.translate(100, y); g.rotate(clamp(vy / 900, -.4, .7));
+        for (const s of [-1, 1]) shape('#6D4BC4', s * 6, -3, s * 20, -8 - up, s * 33, -2 - up * .8, s * 27, 4 - up * .4, s * 20, 2 - up * .2, s * 14, 8, s * 6, 8);
+        shape('#8D69E8', -9, -6, -8, -19, -1, -10); shape('#8D69E8', 9, -6, 8, -19, 1, -10);
+        ball(0, 0, 12.5, '#8D69E8'); ball(4, -2, 3.6, '#fff'); ball(-5, -2, 3.6, '#fff'); ball(5, -2, 1.9, '#1A1030'); ball(-4, -2, 1.9, '#1A1030'); shape('#fff', -3, 5, 0, 5, -1.5, 9); shape('#fff', 1, 5, 4, 5, 2.5, 9);
+        g.restore();
+    },
+    down() { vy = -330; flap = 0; }, key(k) { if (k === 'up' || k === 'go') this.down(); }
+});
+function end() { if (state !== 'play') return; burst(100, y, '#8D69E8', 20, 220); over(score > 20 ? 'Great flight!' : 'Bonk!'); }
+</script></body></html>

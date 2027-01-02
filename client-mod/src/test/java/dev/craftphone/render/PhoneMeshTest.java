@@ -27,20 +27,48 @@ class PhoneMeshTest {
     @Test void windingMatchesNormals() {
         for (PhoneCosmetics.Model model : PhoneCosmetics.MODELS) {
             PhoneMesh mesh = PhoneMesh.of(model);
-            for (PhoneMesh.Mat mat : PhoneMesh.Mat.values()) {
-                float[] v = mesh.vertices(mat);
-                for (int q = 0; q < v.length; q += 4 * S) {
-                    double[] face = faceNormal(v, q);
-                    for (int k = 0; k < 4; k++) {
-                        int i = q + k * S;
-                        double nx = v[i + 5], ny = v[i + 6], nz = v[i + 7];
-                        assertEquals(1, Math.sqrt(nx * nx + ny * ny + nz * nz), 1e-4, "unit normal");
-                        if (face != null) assertTrue(face[0] * nx + face[1] * ny + face[2] * nz > 0.05,
-                                model.id() + " " + mat + " quad " + q / (4 * S) + " faces against its normal: " + java.util.Arrays.toString(java.util.Arrays.copyOfRange(v, q, q + 4 * S)));
-                    }
-                }
+            for (PhoneMesh.Mat mat : PhoneMesh.Mat.values()) windingMatchesNormals(mesh.vertices(mat), model.id() + " " + mat);
+            for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) for (boolean slim : new boolean[]{true, false}) windingMatchesNormals(PhoneCaseMesh.of(c, model, slim).vertices, model.id() + " " + c.id());
+        }
+    }
+
+    private static void windingMatchesNormals(float[] v, String what) {
+        for (int q = 0; q < v.length; q += 4 * S) {
+            double[] face = faceNormal(v, q);
+            for (int k = 0; k < 4; k++) {
+                int i = q + k * S;
+                double nx = v[i + 5], ny = v[i + 6], nz = v[i + 7];
+                assertEquals(1, Math.sqrt(nx * nx + ny * ny + nz * nz), 1e-4, "unit normal");
+                if (face != null) assertTrue(face[0] * nx + face[1] * ny + face[2] * nz > 0.05,
+                        what + " quad " + q / (4 * S) + " faces against its normal: " + java.util.Arrays.toString(java.util.Arrays.copyOfRange(v, q, q + 4 * S)));
             }
         }
+    }
+
+    /** Ears may stand out of the case, but never over the screen, the camera or the buttons. */
+    @Test void whatStandsOutOfACaseIsInNobodysWay() {
+        for (PhoneCosmetics.Model model : PhoneCosmetics.MODELS) for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) {
+            PhoneCaseMesh parts = PhoneCaseMesh.of(c, model, false);
+            PhoneMesh phone = PhoneMesh.of(model);
+            float[] v = parts.vertices;
+            String what = model.id() + " " + c.id();
+            assertTrue(v.length / S < 6000, what + ": " + v.length / S + " vertices");
+            assertEquals(v.length / S, parts.colours.length);
+            float w = model.width(), h = model.height(), front = model.depth() / 2, camera = w * (model.rugged() ? 0.57f : 0.49f);
+            for (int i = 0; i < v.length; i += S) {
+                float x = v[i], y = v[i + 1], z = v[i + 2];
+                if (Math.abs(x) < phone.displayHalfW && Math.abs(y) < phone.displayHalfH) assertTrue(z < front, what + " covers the screen");
+                if (x > w / 2 - camera && x < w * 0.43f && y > h / 2 - camera && y < h / 2 - 0.07f * w) assertTrue(z > -front, what + " covers the camera");
+                if (Math.abs(x) > w / 2) assertTrue(y > h * 0.29f, what + " covers a button at " + y / h);
+            }
+            assertEquals(c.skin() || java.util.Set.of("dog", "frog", "cat", "panda", "bunny", "axolotl", "bee", "shark").contains(c.id()), v.length > 0, what);
+        }
+    }
+
+    @Test void everyCaseWithItsOwnColoursHasAPicture() {
+        assertEquals(13, PhoneCosmetics.CASES.stream().filter(c -> c.picture() || c.skin()).count());
+        for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) if (c.picture()) assertNotNull(getClass().getResource("/assets/craftphone/textures/gui/cases/" + c.id() + ".png"), c.id());
+        assertNotNull(getClass().getResource("/assets/craftphone/textures/gui/cases/previews.png"));
     }
 
     /** From the front and from behind: what is skipped faces away, what faces the eye stays, and it is worth it. */

@@ -1,5 +1,6 @@
 package dev.craftphone.ui;
 
+import dev.craftphone.hold.PhoneCosmetics;
 import dev.craftphone.render.PhoneTextures;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
@@ -121,6 +122,29 @@ public final class Gfx {
     /** One of the 16x16 pictures for the games (icons/games.py), by its column and row on the sheet. */
     public static void sprite(DrawContext ctx, int column, int row, int x, int y, int size, int tint) {
         part(ctx, SPRITES, x, y, size, size, column * 16, row * 16, 16, tint);
+    }
+
+    private static final int CASE_COLUMNS = 4, CASE_VIEW = 250, CASE_X = 75, CASE_Y = 42; // the sheet of small pictures, see icons/cases.py
+
+    /** The back of the phone in a case, small, in a square. */
+    public static void phoneCase(DrawContext ctx, PhoneCosmetics.Case c, int x, int y, int size, int body) {
+        if (c.picture()) {
+            int i = PhoneCosmetics.CASES.stream().filter(PhoneCosmetics.Case::picture).toList().indexOf(c), part = DISC / CASE_COLUMNS;
+            Identifier sheet = PhoneTextures.casePreviews();
+            if (sheet != null) part(ctx, sheet, x, y, size, size, i % CASE_COLUMNS * part, i / CASE_COLUMNS * part, part, 0xFFFFFFFF);
+            return;
+        }
+        float k = (float) size / CASE_VIEW; // the same proportions: a phone of 100 x 200
+        int w = Math.round(100 * k), h = 2 * w, left = Math.round(CASE_X * k), top = Math.round(CASE_Y * k);
+        push(ctx, x + left, y + top, 1);
+        round(ctx, 0, 0, w, h, Math.max(2, w / 8), 0xFF000000 | body);
+        Identifier pattern = PhoneTextures.get(c.pattern());
+        part(ctx, pattern, 1, 1, w - 2, w - 2, 0, 0, DISC, body);
+        part(ctx, pattern, 1, w - 1, w - 2, w, 0, 0, DISC, body);
+        if (c.skin()) SkinFaces.drawFigure(ctx, w / 2f, h * 0.49f, w * 0.72f / 16);
+        int camera = Math.round(w * 0.42f), edge = Math.max(1, Math.round(w * 0.07f));
+        round(ctx, edge, edge, camera, camera, Math.max(1, camera / 3), 0xFF1B1E24);
+        pop(ctx);
     }
 
     private static final java.util.List<String> SYMBOLS = java.util.List.of("<", ">", "x", "R", "\u2302", "\u2606", "\u21F2", "\u2261", "\u25CE", "\u21BB");

@@ -134,8 +134,7 @@ final class BrowserCheck {
     double[] pageToWindow(int px, int py) {
         TwoClients.settled(ctx);
         return ctx.computeOnClient(c -> {
-            BrowserApp app = (BrowserApp) PhoneOS.get().currentApp();
-            Rect r = app.web().page().rect();
+            Rect r = PhoneOS.get().currentApp() instanceof dev.craftphone.apps.StoreGameApp game ? game.page().rect() : ((BrowserApp) PhoneOS.get().currentApp()).web().page().rect();
             WebTab t = engine().visible();
             double s = c.getWindow().getScaleFactor();
             double x = r.x() + (px + 0.5) * r.w() / (double) t.viewW(), y = r.y() + (py + 0.5) * r.h() / (double) t.viewH();

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0 - not released yet
+**New**
+- App Store. Eight games to download: Garden Snake, Brick Bash, Cave Bat, Dig Site, Sky Hop, Gem Match, Stack Up and Space Rocks. A game you get has its own icon on the home screen, plays without Internet and keeps your best score; remove it and it is gone. The store's list and games come from this project on GitHub, and the phone only keeps a file that is exactly the one in the list. Games run in the phone's browser, locked in: they can't go online or see your files.
+- Cases, in the App Store too: Dog, Frog, Cat, Panda, Bunny, Axolotl, Bee, Shark, Watermelon, Galaxy, Lava, Cherry blossom, and Your skin, which has a figure of your own Minecraft skin on its back. The animals have real ears, eyes, gills, feelers or a fin that stand out of the phone.
+
+**Changed**
+- Settings > Phone > Case opens the cases in the App Store, where you see them all.
+
 ## 1.4.0 - 2027-01-02
 **New**
 - Selfies: the Camera has a button that turns it round to show you, for photos and videos. F does the same, also while the mouse turns your view. Your own view stays as it is.

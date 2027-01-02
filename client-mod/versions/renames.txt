@@ -230,6 +230,7 @@
 <1.19.1 | EditBoxWidget | TextFieldWidget
 <1.19.1 | s.getUuidOrNull() | s.getProfile().getId()
 <1.19.1 | ? ours : id), false); | ? ours : id));
+<1.19.1 | getSession().getUuidOrNull() | getSession().getProfile().getId()
 # From here on: 26.1 and newer. The source has been translated to Minecraft's own names before these are applied.
 >=26.1 | GuiGraphics | GuiGraphicsExtractor
 >=26.1 | net.minecraft.client.gui.render.state. | net.minecraft.client.renderer.state.gui.

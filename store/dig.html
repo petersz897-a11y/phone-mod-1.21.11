@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Dig Site</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#10131c}canvas{display:block;width:100vw;height:100vh;touch-action:none;user-select:none}</style>
+<body><script>
+'use strict';
+// What every game shares: a canvas 360 units wide, finger / mouse / arrow keys, score, best score, pause and the start page.
+// A game calls play({id, title, colour, help, start, step(dt), draw, down, move, up, key, calm}) and uses g to draw.
+const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
+document.body.append(canvas);
+const W = 360;
+let H = 700, game, state = 'ready', score = 0, best = 0, unit = 1, closedAt = 0, note = '', sparks = [], newBest = false, kept = 0;
+
+const rnd = (a, b) => a + Math.random() * (b - a), int = n => Math.floor(Math.random() * n), pick = a => a[int(a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function box(x, y, w, h, r, fill) { g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); }
+function ball(x, y, r, fill) { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+function shape(fill, ...p) { g.fillStyle = fill; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); }
+function text(s, x, y, size, fill = '#fff', align = 'center', weight = 700) { g.font = `${weight} ${size}px system-ui, "Segoe UI", sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = fill; g.fillText(s, x, y); }
+function sky(top, bottom) { const s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, top); s.addColorStop(1, bottom); g.fillStyle = s; g.fillRect(0, 0, W, H); }
+function burst(x, y, colour, n = 10, speed = 160) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.3), v = rnd(.3, 1) * speed; sparks.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: rnd(.3, .6), r: rnd(2, 4.5), colour}); } }
+function lines(s, x, y, size, width, fill) {
+    let row = '';
+    for (const word of s.split(' ')) {
+        if (row && g.measureText(row + ' ' + word).width > width) { text(row, x, y, size, fill, 'center', 500); y += size * 1.4; row = word; }
+        else row = row ? row + ' ' + word : word;
+        g.font = `500 ${size}px system-ui, "Segoe UI", sans-serif`;
+    }
+    text(row, x, y, size, fill, 'center', 500);
+}
+
+function saved(key, value) { // keeps working where nothing can be stored
+    try { if (value !== undefined) localStorage.setItem(game.id + '.' + key, value); return localStorage.getItem(game.id + '.' + key); } catch (e) { return null; }
+}
+function over(why) {
+    state = 'over';
+    note = why;
+    closedAt = performance.now();
+    newBest = score > best;
+    if (newBest) saved('best', best = score);
+}
+function begin() { score = 0; sparks = []; state = 'play'; game.start(); }
+/** Called by the phone when nobody is looking. */
+function phonePause() { if (state === 'play' && !game.calm) state = 'pause'; }
+
+function tapped() { // true when the tap belonged to one of the pages
+    if (state === 'play') return false;
+    if (state === 'pause') state = 'play';
+    else if (performance.now() - closedAt > 500) begin();
+    return true;
+}
+function at(e) { return [e.clientX / unit, e.clientY / unit]; }
+let held = false;
+canvas.addEventListener('pointerdown', e => { e.preventDefault(); if (tapped()) return; held = true; game.down?.(...at(e)); });
+addEventListener('pointermove', e => { if (state === 'play') game.move?.(...at(e), held); });
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => { if (held && state === 'play') game.up?.(...at(e)); held = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+    const k = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'go'}[e.key];
+    if (!k) return;
+    e.preventDefault();
+    if (!e.repeat && tapped()) return;
+    if (state === 'play') game.key?.(k);
+});
+addEventListener('visibilitychange', () => { if (document.hidden) phonePause(); });
+
+function fit() {
+    const d = devicePixelRatio || 1;
+    unit = Math.max(1, innerWidth) / W;
+    H = Math.max(1, innerHeight) / unit;
+    canvas.width = Math.round(innerWidth * d);
+    canvas.height = Math.round(innerHeight * d);
+    if (state === 'play' && game?.calm !== true) state = 'pause';
+}
+addEventListener('resize', fit);
+
+function page(title, small, hint) {
+    g.fillStyle = 'rgba(8,10,18,.62)';
+    g.fillRect(0, 0, W, H);
+    const y = H / 2 - 100;
+    box(28, y, W - 56, 200, 26, 'rgba(24,28,42,.96)');
+    text(title, W / 2, y + 44, 29);
+    g.font = '500 15px system-ui, "Segoe UI", sans-serif';
+    lines(small, W / 2, y + 80, 15, W - 104, '#B9C0D2');
+    box(W / 2 - 84, y + 140, 168, 42, 21, game.colour);
+    text(hint, W / 2, y + 162, 17, '#fff');
+}
+let last = 0;
+function frame(t) {
+    const dt = Math.min(.034, (t - last) / 1000);
+    last = t;
+    if (state === 'play') game.step(dt);
+    if (score > Math.max(best, kept)) saved('best', kept = score); // at once: the phone may be closed in the middle of a round
+    g.setTransform(canvas.width / W, 0, 0, canvas.width / W, 0, 0);
+    game.draw(t / 1000);
+    for (const s of sparks) { s.t -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 300 * dt; g.globalAlpha = clamp(s.t * 3, 0, 1); ball(s.x, s.y, s.r, s.colour); }
+    g.globalAlpha = 1;
+    sparks = sparks.filter(s => s.t > 0);
+    box(10, 10, 26 + String(score).length * 12, 30, 15, 'rgba(0,0,0,.35)');
+    text(score, 23, 26, 19, '#fff', 'left');
+    text('Best ' + Math.max(best, score), W - 14, 26, 14, 'rgba(255,255,255,.85)', 'right', 600);
+    if (state === 'ready') page(game.title, game.help, 'Tap to play');
+    if (state === 'pause') page('Paused', 'Your game waited for you.', 'Go on');
+    if (state === 'over') page(note, newBest ? `New best score: ${score}!` : `Score ${score}. Best ${best}.`, 'Play again');
+    requestAnimationFrame(frame);
+}
+function play(it) {
+    game = it;
+    best = Number(saved('best')) || 0;
+    fit();
+    game.start();
+    requestAnimationFrame(t => { last = t; frame(t); });
+}
+
+const COLS = 9, SIZE = 38, LEFT = 9, TOP = 54, NUMBERS = ['', '#3D7BE0', '#2E9E4F', '#E0483D', '#7A3DC9', '#B8642A', '#1F9DA8', '#33363F', '#8A8F9C'];
+let rows, field, level, fresh, flagging, timer, pressed, long, left, done;
+const cell = (x, y) => x >= 0 && y >= 0 && x < COLS && y < rows ? field[y * COLS + x] : null;
+const around = c => { const out = []; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) if (x || y) { const n = cell(c.x + x, c.y + y); if (n) out.push(n); } return out; };
+const traps = () => Math.min(Math.floor(COLS * rows * .22), 9 + level * 3);
+function lay() { rows = Math.floor((H - TOP - 66) / SIZE); field = []; for (let y = 0; y < rows; y++) for (let x = 0; x < COLS; x++) field.push({x, y, trap: false, open: false, flag: false, n: 0}); fresh = true; done = 0; left = traps(); pressed = null; }
+function open(c) {
+    if (c.flag || c.open) return;
+    if (fresh) { // the first dig is always safe, with room around it
+        fresh = false;
+        const near = new Set([c, ...around(c)]), rest = field.filter(f => !near.has(f));
+        for (let i = traps(); i > 0; i--) rest.splice(int(rest.length), 1)[0].trap = true;
+        for (const f of field) f.n = around(f).filter(a => a.trap).length;
+    }
+    if (c.trap) { for (const f of field) if (f.trap) f.open = true; burst(...mid(c), '#FF7A3D', 26, 240); over('Boom!'); return; }
+    for (const todo = [c]; todo.length;) { const f = todo.pop(); if (f.open || f.flag) continue; f.open = true; score++; if (!f.n) todo.push(...around(f)); }
+    if (field.every(f => f.open || f.trap)) { score += 20 + level * 5; done = 1.4; for (let i = 0; i < 5; i++) burst(rnd(60, 300), rnd(150, H - 150), pick(['#FFD447', '#5BD96A', '#4DA3FF']), 14, 200); }
+}
+const mid = c => [LEFT + c.x * SIZE + SIZE / 2, TOP + c.y * SIZE + SIZE / 2];
+function flag(c) { if (!c.open && (c.flag || left > 0)) { c.flag = !c.flag; left += c.flag ? -1 : 1; } }
+play({
+    id: 'dig', title: 'Dig Site', colour: '#C9782E', calm: true, help: 'Dig up every safe tile. A number tells how many traps touch it. Hold a tile to mark it.',
+    start() { level = 1; flagging = false; lay(); },
+    step(dt) { if (done > 0 && (done -= dt) <= 0) { level++; lay(); } if (pressed && !long && (timer += dt) > .35) { long = true; flag(pressed); } },
+    draw() {
+        sky('#7A5230', '#4A2F1C');
+        for (const c of field) {
+            const x = LEFT + c.x * SIZE + 1.5, y = TOP + c.y * SIZE + 1.5, s = SIZE - 3, [mx, my] = mid(c);
+            if (c.open) {
+                box(x, y, s, s, 6, '#E8D3AE');
+                if (c.trap) { ball(mx, my, 10, '#2B2B33'); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; shape('#2B2B33', mx + Math.cos(a) * 15, my + Math.sin(a) * 15, mx + Math.cos(a + .35) * 9, my + Math.sin(a + .35) * 9, mx + Math.cos(a - .35) * 9, my + Math.sin(a - .35) * 9); } ball(mx - 3, my - 3, 3, '#8E93A3'); }
+                else if (c.n) text(c.n, mx, my + 1, 21, NUMBERS[c.n]);
+            } else {
+                box(x, y, s, s, 6, c === pressed ? '#8C5B33' : '#9C6A3C'); box(x, y, s, s - 5, 6, c === pressed ? '#A56F42' : '#BE8750'); ball(x + 10, y + 10, 2, '#A06F41'); ball(x + 24, y + 20, 2.4, '#A06F41');
+                if (c.flag) { g.fillStyle = '#4A2F1C'; g.fillRect(mx - 6, my - 12, 3, 22); shape('#F0443A', mx - 3, my - 12, mx + 11, my - 6, mx - 3, my); }
+            }
+        }
+        const y = H - 54;
+        box(12, y, 160, 42, 14, flagging ? '#5A3A22' : '#2F9E5A'); text('Dig', 92, y + 22, 18);
+        box(188, y, 160, 42, 14, flagging ? '#D9463C' : '#5A3A22'); text('Mark  ' + left, 268, y + 22, 18);
+        text(done > 0 ? 'All clear!' : 'Level ' + level, W / 2, 26, 15, done > 0 ? '#FFE27A' : 'rgba(255,255,255,.8)');
+    },
+    down(x, y) { if (y > H - 60) { flagging = x > W / 2; return; } if (done > 0) return; pressed = cell(Math.floor((x - LEFT) / SIZE), Math.floor((y - TOP) / SIZE)); long = false; timer = 0; },
+    up(x, y) { const c = pressed; pressed = null; if (!c || long || done > 0 || cell(Math.floor((x - LEFT) / SIZE), Math.floor((y - TOP) / SIZE)) !== c) return; if (flagging) flag(c); else open(c); }
+});
+</script></body></html>

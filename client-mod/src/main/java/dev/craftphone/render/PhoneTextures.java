@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.textures.TextureFormat;
+import dev.craftphone.store.GameStore;
 import dev.craftphone.ui.Theme;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.AbstractTexture;
@@ -16,6 +17,8 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
@@ -61,6 +64,24 @@ public final class PhoneTextures {
     public static Identifier icon(String app) {
         CompletableFuture<int[]> pixels = ICONS.computeIfAbsent(app, a -> CompletableFuture.supplyAsync(() -> iconPixels(a)));
         return pixels.isDone() && pixels.join() != null ? texture("icon_" + app, pixels::join) : null;
+    }
+
+    /** After a new one was downloaded for it. Render thread only. */
+    public static void forgetIcon(String app) {
+        ICONS.remove(app);
+        Identifier old = CACHE.remove("icon_" + app);
+        if (old != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(old);
+    }
+
+    /** The back of a case with its own colours; null while its file is still being read. */
+    public static Identifier casePicture(String id) { return picture("cases/" + id); }
+
+    /** The small pictures of those cases to choose from, in one (icons/cases.py); null while the file is still being read. */
+    public static Identifier casePreviews() { return picture("cases/previews"); }
+
+    private static Identifier picture(String file) {
+        CompletableFuture<int[]> pixels = ICONS.computeIfAbsent("/" + file, a -> CompletableFuture.supplyAsync(() -> read("textures/gui/" + file + ".png")));
+        return pixels.isDone() && pixels.join() != null ? texture(file, pixels::join) : null;
     }
 
     /** The white symbols of the buttons (icons/symbols.py); null while the file is still being read. */
@@ -111,7 +132,7 @@ public final class PhoneTextures {
 
     /** The icon's square picture, cut to a shape whose sides run into its corners without a visible seam (a superellipse). */
     static int[] iconPixels(String app) {
-        int[] px = read("icons/" + app + ".png");
+        int[] px = app.startsWith(GameStore.APP) ? downloaded(GameStore.icon(app.substring(GameStore.APP.length()))) : read("icons/" + app + ".png");
         if (px == null) return null;
         int n = (int) Math.sqrt(px.length);
         double c = n / 2.0, half = c - 1; // one clear pixel around it, so that its edges are smooth too
@@ -121,6 +142,22 @@ public final class PhoneTextures {
             px[y * n + x] = (int) Math.round(255 * Math.max(0, Math.min(1, inside))) << 24 | px[y * n + x] & 0xFFFFFF;
         }
         return px;
+    }
+
+    private static final int MAX_ICON = 512;
+
+    /** A game's icon from the store: square, and a power of two wide as textures need it. */
+    private static int[] downloaded(Path file) {
+        if (!Files.isRegularFile(file)) return null;
+        try {
+            BufferedImage img = ImageIO.read(file.toFile());
+            int n = img == null ? 0 : img.getWidth();
+            if (n == 0 || n != img.getHeight() || n > MAX_ICON || Integer.bitCount(n) != 1) throw new IOException("not a square icon");
+            return img.getRGB(0, 0, n, n, null, 0, n);
+        } catch (IOException e) {
+            LoggerFactory.getLogger("PhoneOS").warn("[PhoneOS] No picture {}: {}", file, e.toString());
+            return null;
+        }
     }
 
     /** The pixels of a square picture in the mod's assets, or null. */

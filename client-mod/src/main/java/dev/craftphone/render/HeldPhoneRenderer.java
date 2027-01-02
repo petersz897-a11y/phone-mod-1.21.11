@@ -6,6 +6,7 @@ import dev.craftphone.hold.PhoneCosmetics;
 import dev.craftphone.hold.PhoneHold;
 import dev.craftphone.os.PhoneOS;
 import dev.craftphone.os.Settings;
+import dev.craftphone.ui.SkinFaces;
 import dev.craftphone.ui.Theme;
 import dev.craftphone.ui.Ui;
 import net.minecraft.client.MinecraftClient;
@@ -145,7 +146,7 @@ public final class HeldPhoneRenderer {
         boolean texture = awake && content != null && LiveScreen.holds(content);
         if (snap != null && content == LiveScreenPolicy.Content.OFF) snap = ScreenPainter.withMode(snap, ScreenPainter.Mode.OFF);
         else if (snap != null && content == LiveScreenPolicy.Content.PREVIEW) snap = ScreenPainter.privacySafe(snap);
-        draw(m, q, light, model, PhoneCosmetics.colour(s.phoneColour).argb(), PhoneCosmetics.phoneCase(s.phoneCase).pattern(), texture ? null : snap,
+        draw(m, q, light, model, PhoneCosmetics.colour(s.phoneColour).argb(), PhoneCosmetics.phoneCase(s.phoneCase), texture ? null : snap,
                 firstPerson ? eye(m) : null);
         PhoneMesh mesh = PhoneMesh.of(model);
         float hw = mesh.displayHalfW, hh = mesh.displayHalfH, z = mesh.screenZ; // the display has the UI's aspect: no stretching
@@ -173,14 +174,17 @@ public final class HeldPhoneRenderer {
         ScreenPainter.Snapshot logo = new ScreenPainter.Snapshot(screenOn ? ScreenPainter.Mode.LOGO : ScreenPainter.Mode.OFF, "", "",
                 t.wallpaperTop(), t.wallpaperBottom(), t.accent(), Ui.contrastOn(t.wallpaperTop()), List.of(), List.of(), "", "", 0,
                 "", "", false, 0, 1, 1, 0, 0, 1);
-        draw(m, q, light, PhoneCosmetics.MODELS.get(0), PhoneCosmetics.COLOURS.get(0).argb(), "plain", logo, null);
+        draw(m, q, light, PhoneCosmetics.MODELS.get(0), PhoneCosmetics.COLOURS.get(0).argb(), PhoneCosmetics.CASES.get(0), logo, null);
     }
 
     /** Makes the model and its pictures now, instead of when the phone is first seen. */
     static void prepare() {
         Settings s = PhoneOS.get().settings();
-        PhoneMesh.of(PhoneCosmetics.model(s.phoneModel));
-        PhoneTextures.get(PhoneCosmetics.phoneCase(s.phoneCase).pattern());
+        PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
+        PhoneCosmetics.Case c = PhoneCosmetics.phoneCase(s.phoneCase);
+        PhoneMesh.of(model);
+        PhoneCaseMesh.of(c, model, false);
+        if (c.picture()) PhoneTextures.casePicture(c.id()); else PhoneTextures.get(c.pattern());
         PhoneTextures.get("white");
         PhoneTextures.metal();
         PhoneTextures.lens();
@@ -193,12 +197,23 @@ public final class HeldPhoneRenderer {
 
     /** eye: from where the phone is seen, in phone space, to leave out what faces away; null when that is not known. */
     private static void draw(MatrixStack m, OrderedRenderCommandQueue q, int light, PhoneCosmetics.Model model, int bodyColour,
-                            String pattern, ScreenPainter.Snapshot snap, Vector3f eye) {
+                            PhoneCosmetics.Case phoneCase, ScreenPainter.Snapshot snap, Vector3f eye) {
         PhoneMesh mesh = PhoneMesh.of(model);
         int frame = model.rugged() ? ScreenPainterColors.mix(bodyColour, 0xFF1E2024, 0.65f) : ScreenPainterColors.mix(bodyColour, 0xFFE9EBEF, 0.55f);
         // Opaque layers only: translucent ones may be drawn before the solid parts and vanish behind them.
-        submit(m, q, mesh, PhoneMesh.Mat.CASE, PhoneTextures.get(pattern), bodyColour, light, eye);
-        submit(m, q, mesh, PhoneMesh.Mat.FRAME, PhoneTextures.metal(), frame, light, eye);
+        if (phoneCase.picture()) { // one picture over the whole back, and the case's colour round the sides
+            Identifier picture = PhoneTextures.casePicture(phoneCase.id()); // null for the moment it is being read
+            submit(m, q, mesh.vertices(PhoneMesh.Mat.CASE), mesh.colours(PhoneMesh.Mat.CASE), RenderLayers.entitySolid(picture == null ? PhoneTextures.get("white") : picture),
+                    picture == null ? phoneCase.edge() : -1, model.width() / model.height(), light, eye);
+            submit(m, q, mesh, PhoneMesh.Mat.FRAME, PhoneTextures.get("white"), phoneCase.edge(), light, eye);
+        } else {
+            submit(m, q, mesh, PhoneMesh.Mat.CASE, PhoneTextures.get(phoneCase.pattern()), bodyColour, light, eye);
+            submit(m, q, mesh, PhoneMesh.Mat.FRAME, PhoneTextures.metal(), frame, light, eye);
+        }
+        SkinFaces.Skin skin = phoneCase.skin() ? SkinFaces.own() : null;
+        if (!phoneCase.picture() && skin == null) submit(m, q, mesh, PhoneMesh.Mat.LOGO, PhoneTextures.metal(), frame, light, eye);
+        PhoneCaseMesh parts = PhoneCaseMesh.of(phoneCase, model, skin != null && skin.slim());
+        submit(m, q, parts.vertices, parts.colours, skin == null ? RenderLayers.entitySolid(PhoneTextures.get("white")) : RenderLayers.entityCutout(skin.texture()), -1, 1, light, eye);
         submit(m, q, mesh, PhoneMesh.Mat.PLAIN, PhoneTextures.get("white"), -1, light, eye);
         submit(m, q, mesh, PhoneMesh.Mat.LENS, PhoneTextures.lens(), -1, light, eye);
         float maskLift = 0;
@@ -212,14 +227,18 @@ public final class HeldPhoneRenderer {
     }
 
     private static void submit(MatrixStack m, OrderedRenderCommandQueue q, PhoneMesh mesh, PhoneMesh.Mat mat, Identifier texture, int tint, int light, Vector3f eye) {
-        float[] v = mesh.vertices(mat);
+        submit(m, q, mesh.vertices(mat), mesh.colours(mat), RenderLayers.entitySolid(texture), tint, 1, light, eye);
+    }
+
+    /** @param tall how much of the texture's height a phone's width is; 1 where it isn't one picture over the whole back */
+    private static void submit(MatrixStack m, OrderedRenderCommandQueue q, float[] v, int[] colours, net.minecraft.client.render.RenderLayer layer, int tint, float tall, int light, Vector3f eye) {
         if (v.length == 0) return;
-        int[] colours = mesh.colours(mat);
-        q.submitCustom(m, RenderLayers.entitySolid(texture), (e, vc) -> {
+        float shift = 0.5f - 0.5f * tall;
+        q.submitCustom(m, layer, (e, vc) -> {
             //? if >=1.21
             for (int i = 0, k = 0; k < colours.length; i += PhoneMesh.STRIDE, k++) {
                 if (eye != null && (k & 3) == 0 && PhoneMesh.facesAway(v, i, eye.x, eye.y, eye.z)) { i += 3 * PhoneMesh.STRIDE; k += 3; continue; }
-                vc.vertex(e, v[i], v[i + 1], v[i + 2]).color(tint == -1 ? colours[k] : multiply(colours[k], tint)).texture(v[i + 3], v[i + 4])
+                vc.vertex(e, v[i], v[i + 1], v[i + 2]).color(tint == -1 ? colours[k] : multiply(colours[k], tint)).texture(v[i + 3], v[i + 4] * tall + shift)
                         .overlay(OverlayTexture.DEFAULT_UV).light(light).normal(e, v[i + 5], v[i + 6], v[i + 7]);
             }
             //? else
@@ -233,7 +252,7 @@ public final class HeldPhoneRenderer {
             //-     p.transformPosition(v[i], v[i + 1], v[i + 2], at);
             //-     p.transformDirection(v[i + 5], v[i + 6], v[i + 7], n).mul(unit);
             //-     vc.vertex(at.x, at.y, at.z, (c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, (c >>> 24) / 255f,
-            //-             v[i + 3], v[i + 4], OverlayTexture.DEFAULT_UV, light, n.x, n.y, n.z);
+            //-             v[i + 3], v[i + 4] * tall + shift, OverlayTexture.DEFAULT_UV, light, n.x, n.y, n.z);
             //- }
             //? end
         });
