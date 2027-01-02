@@ -18,6 +18,7 @@ What failed first:
 - The store on a small phone had "Remove" below the edge of the page, and a game ignored a tap in its first half second. Both are fixed.
 - On ten versions and in the first whole test, the check that the arrow keys steer the snake. It waited 0.4 seconds, too short for a game that slows down while the graphics card is busy. It now waits up to five seconds and no longer takes "game over" for an answer. All passed afterwards.
 - The first run with two players: finishing a video took 22 seconds, and the other player's test stopped waiting. In the 24 runs for 1.4.0 it took about one second, and the recorder is the same. The second run passed, with the other game still open.
+- The unit test with three people in a video call failed four times in a row while the other game kept the graphics card busy (too few pictures per second), and passed once that game was closed.
 
 Not tested: playing in Lunar Client itself (only installed there); the whole test and two players on the versions before 1.21.11; the game's sound in recordings.
 
