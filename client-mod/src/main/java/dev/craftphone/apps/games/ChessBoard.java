@@ -95,7 +95,7 @@ final class ChessBoard implements Board {
         ui.onClick(a, this::unselect);
         int big = size * 3 / 2;
         Rect box = new Rect(a.cx() - 2 * big - 3, a.cy() - big / 2 - 3, 4 * big + 6, big + 6);
-        Gfx.round(ui.ctx, box, 6, ui.theme.surface());
+        Gfx.glass(ui.ctx, box, 8, ui.theme.surface());
         for (int i = 0; i < CHOICES.length(); i++) {
             char c = CHOICES.charAt(i);
             Rect r = new Rect(box.x() + 3 + i * big, box.y() + 3, big, big);

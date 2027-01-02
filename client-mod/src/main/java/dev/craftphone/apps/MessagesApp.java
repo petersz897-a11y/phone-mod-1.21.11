@@ -378,7 +378,7 @@ public final class MessagesApp extends PhoneApp {
             if (bubble.bottom() > list.y() && bubble.y() < list.bottom()) {
                 int bg = mine ? (failed ? Theme.mix(t.danger(), t.card(), 0.4f) : t.accent()) : t.card();
                 int fg = mine && !failed ? Ui.contrastOn(t.accent()) : t.text();
-                Gfx.round(ui.ctx, bubble, 6, waiting != null && !failed ? Theme.alpha(bg, 0xA0) : bg);
+                Gfx.round(ui.ctx, bubble, 8, waiting != null && !failed ? Theme.alpha(bg, 0xA0) : bg);
                 int ty = y + 3;
                 if (name != null) { ui.fit(name, bx + 5, ty, w, t.accent()); ty += 10; }
                 if (reply != null) { ui.fit(reply, bx + 5, ty, w, Theme.alpha(fg, 0x99)); ty += 10; }
@@ -453,7 +453,7 @@ public final class MessagesApp extends PhoneApp {
         Outbox.Item i = refused;
         Rect p = new Rect(a.x() + 20, a.cy() - 48, a.w() - 40, 96);
         Gfx.shadow(ui.ctx, p, 8, 0x50);
-        Gfx.round(ui.ctx, p, 8, ui.theme.surface());
+        Gfx.glass(ui.ctx, p, 10, ui.theme.surface());
         ui.onClick(a, () -> refused = null);
         ui.wrapped(i.refused, p.x() + 8, p.y() + 6, p.w() - 16, ui.theme.muted());
         Rect b = new Rect(p.x() + 5, p.bottom() - 56, p.w() - 10, 15);
@@ -470,7 +470,7 @@ public final class MessagesApp extends PhoneApp {
         int n = editable ? 5 : mine || player != null ? 4 : 3;
         Rect p = new Rect(a.x() + 20, a.cy() - n * 9 - 6, a.w() - 40, n * 18 + 10);
         Gfx.shadow(ui.ctx, p, 8, 0x50);
-        Gfx.round(ui.ctx, p, 8, ui.theme.surface());
+        Gfx.glass(ui.ctx, p, 10, ui.theme.surface());
         Rect b = new Rect(p.x() + 5, p.y() + 5, p.w() - 10, 15);
         long id = d.get("id").getAsLong();
         String text = d.has("unreadable") ? "" : AccountApp.str(d, "body");

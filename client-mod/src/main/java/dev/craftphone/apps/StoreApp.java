@@ -58,7 +58,7 @@ public final class StoreApp extends PhoneApp {
         int y = list.y() - gameScroll.offset(), top = y;
         for (Game g : all) {
             Rect r = new Rect(list.x() + 8, y, list.w() - 16, 36);
-            Gfx.round(ui.ctx, r, 7, ui.lit(r));
+            Gfx.round(ui.ctx, r, 8, ui.lit(r));
             icon(ui, g, r.x() + 5, r.y() + 5, 26);
             int x = r.x() + 36, room = r.right() - 42 - x;
             boolean narrow = room < NAME; // a small phone: the button goes under the name

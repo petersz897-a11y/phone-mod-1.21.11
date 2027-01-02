@@ -24,10 +24,15 @@ public final class CalculatorApp extends PhoneApp {
         Gfx.round(ui.ctx, display, 8, t.card());
         int hy = display.y() + 4;
         for (String h : history) { ui.right(ui.trim(h, display.w() - 10), display.right() - 6, hy, Theme.alpha(t.muted(), 0x90)); hy += 9; if (hy > display.y() + 14) break; }
-        ui.right(ui.trim(expr.isEmpty() ? "0" : expr, display.w() - 10), display.right() - 6, display.y() + 22, t.muted());
+        if (result.isEmpty()) { // what is being typed, as large as it fits
+            String typed = expr.isEmpty() ? "0" : expr;
+            float k = Math.max(1, Math.min(2.4f, (display.w() - 14f) / ui.font.getWidth(typed)));
+            typed = ui.trim(typed, (int) ((display.w() - 10) / k));
+            ui.scaled(typed, display.right() - 7 - Math.round(ui.font.getWidth(typed) * k), display.bottom() - 6 - Math.round(8 * k), k, t.text());
+        } else ui.right(ui.trim(expr, display.w() - 10), display.right() - 7, display.y() + 22, t.muted());
         String shown = result.isEmpty() ? "" : (error ? result : "= " + result);
-        float scale = ui.font.getWidth(shown) * 1.6f < display.w() - 12 ? 1.6f : 1f;
-        ui.scaled(shown, display.right() - 6 - Math.round(ui.font.getWidth(shown) * scale), display.y() + 36, scale, error ? t.danger() : t.text());
+        float scale = Math.max(1, Math.min(2f, (display.w() - 14f) / Math.max(1, ui.font.getWidth(shown))));
+        ui.scaled(shown, display.right() - 7 - Math.round(ui.font.getWidth(shown) * scale), display.bottom() - 5 - Math.round(8 * scale), scale, error ? t.danger() : t.text());
 
         int cols = 4, rows = 5, gap = 4;
         int top = display.bottom() + 8;
@@ -39,8 +44,8 @@ public final class CalculatorApp extends PhoneApp {
             boolean op = "÷×-+=".contains(k);
             int bg = op ? t.accent() : k.equals("C") ? Theme.mix(t.card(), t.danger(), 0.35f) : t.card();
             ui.sink(r);
-            Gfx.round(ui.ctx, r, Math.min(8, kh / 2), ui.lit(r, bg, Theme.mix(bg, 0xFFFFFFFF, 0.12f)));
-            ui.centered(k, r.cx(), r.cy() - 4, op ? Ui.contrastOn(t.accent()) : t.text());
+            Gfx.round(ui.ctx, r, Math.min(kw, kh) / 2, ui.lit(r, bg, Theme.mix(bg, 0xFFFFFFFF, 0.12f)));
+            ui.scaledCentered(k, r.cx(), r.cy() - 5, 1.25f, op ? Ui.contrastOn(t.accent()) : t.text());
             Gfx.pop(ui.ctx);
             ui.onClick(r, () -> press(k));
         }

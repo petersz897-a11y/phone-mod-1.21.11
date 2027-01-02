@@ -61,8 +61,9 @@ public final class CalendarApp extends PhoneApp {
             LocalDate date = month.atDay(d);
             Rect r = new Rect(body.x() + 8 + (slot % 7) * cw, top + 11 + (slot / 7) * ch, cw - 1, ch - 1);
             boolean sel = date.equals(selected), today = date.equals(LocalDate.now());
-            if (sel) Gfx.round(ui.ctx, r, 4, ui.theme.accent());
-            else if (ui.hovered(r)) Gfx.round(ui.ctx, r, 4, ui.theme.surfaceHover());
+            Rect spot = new Rect(r.cx() - ch / 2, r.y(), ch, r.h());
+            if (sel) Gfx.round(ui.ctx, spot, ch / 2, ui.theme.accent());
+            else if (ui.hovered(r)) Gfx.round(ui.ctx, spot, ch / 2, ui.theme.surfaceHover());
             ui.scaledCentered(String.valueOf(d), r.cx(), r.y() + 3, 0.85f, sel ? Ui.contrastOn(ui.theme.accent()) : today ? ui.theme.accent() : ui.theme.text());
             String ds = date.toString();
             if (events.stream().anyMatch(e -> e.date.equals(ds))) Gfx.circle(ui.ctx, r.cx(), r.bottom() - 1, 1, sel ? 0xFFFFFFFF : ui.theme.accent());

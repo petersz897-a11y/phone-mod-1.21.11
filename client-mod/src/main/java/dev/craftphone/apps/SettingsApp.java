@@ -22,7 +22,7 @@ public final class SettingsApp extends PhoneApp {
             {"security", "Lock & privacy", "PIN, sleep, previews"},
             {"notifications", "Notifications", "Sound, toasts, do not disturb"},
             {"account", "Account server", "Where PhoneOS accounts live"},
-            {"audio", "Calls & audio", "Microphone, speaker, volume, push-to-talk"},
+            {"audio", "Calls & audio", "Microphone, volume, talk key"},
             {"camera", "Camera & video", "Cameras, quality, test, video overlay"},
             {"phone", "Physical phone", "Model, colour, case, position, opening"},
             {"privacy", "Privacy & status", "Who finds you, status, Minecraft link"},
@@ -89,7 +89,7 @@ public final class SettingsApp extends PhoneApp {
         Settings s = os.settings();
         int y = c.y();
         ui.muted("Theme", c.x() + 2, y); y += 11;
-        int cols = 2, w = (c.w() - 4) / cols;
+        int cols = c.w() < 130 ? 1 : 2, w = (c.w() - 4 * (cols - 1)) / cols; // the names need their room
         for (int i = 0; i < Themes.ALL.size(); i++) {
             Theme t = Themes.ALL.get(i);
             Rect r = new Rect(c.x() + (i % cols) * (w + 4), y + (i / cols) * 30, w, 27);
@@ -101,12 +101,12 @@ public final class SettingsApp extends PhoneApp {
             ui.fit(t.name(), r.x() + 24, r.cy() - 4, r.w() - 27, sel ? Ui.contrastOn(ui.theme.accent()) : ui.theme.text());
             ui.onClick(r, () -> { s.themeId = t.id(); os.saveSettings(); });
         }
-        y += ((Themes.ALL.size() + 1) / 2) * 30 + 4;
+        y += (Themes.ALL.size() + cols - 1) / cols * 30 + 4;
         ui.muted("Accent colour", c.x() + 2, y); y += 11;
         int sz = Math.min(14, (c.w() - 20) / (Themes.ACCENTS.length + 1));
         Rect none = new Rect(c.x(), y, sz, sz);
         Gfx.round(ui.ctx, none, sz / 2, ui.theme.card());
-        ui.centered("-", none.cx(), none.y() + 3, ui.theme.text());
+        ui.centered("-", none.cx(), none.cy() - 4, ui.theme.text());
         ui.onClick(none, () -> { s.accentOverride = 0; os.saveSettings(); });
         for (int i = 0; i < Themes.ACCENTS.length; i++) {
             int col = Themes.ACCENTS[i];
@@ -117,7 +117,7 @@ public final class SettingsApp extends PhoneApp {
         }
         y += sz + 8;
         String[] sizes = {"Small", "Medium", "Large"};
-        ui.button(new Rect(c.x(), y, c.w(), 18), "Phone size: " + sizes[s.phoneSize] + " (reopen to apply)", () -> { s.phoneSize = (s.phoneSize + 1) % 3; os.saveSettings(); });
+        ui.button(new Rect(c.x(), y, c.w(), 18), "Size: " + sizes[s.phoneSize] + " (reopen)", () -> { s.phoneSize = (s.phoneSize + 1) % 3; os.saveSettings(); });
         y += 21;
         ui.toggle(new Rect(c.x(), y, c.w(), 18), "Reduced motion", s.reducedMotion, () -> { s.reducedMotion = !s.reducedMotion; os.saveSettings(); });
         y += 21;

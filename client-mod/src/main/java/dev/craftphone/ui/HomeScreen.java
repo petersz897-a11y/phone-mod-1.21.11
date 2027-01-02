@@ -225,7 +225,7 @@ public final class HomeScreen {
 
         // Dock.
         boolean dockTarget = drop != null && drop.kind == Kind.DOCK;
-        Gfx.glass(ui.ctx, dockR, 12, dockTarget ? Theme.alpha(drop.valid ? t.accent() : t.danger(), 0x70) : Theme.alpha(t.surface(), 0x78));
+        Gfx.glass(ui.ctx, dockR, 12, dockTarget ? Theme.alpha(drop.valid ? t.accent() : t.danger(), 0x70) : Theme.alpha(t.card(), 0x78));
         List<String> dockShown = new ArrayList<>(m.dock);
         dockShown.remove(dragId);
         dockDisplay = new ArrayList<>(dockShown);
@@ -281,10 +281,16 @@ public final class HomeScreen {
         return HomeLayout.wrapLabel(name, (int) Math.ceil((width - 1) / HomeLayout.labelScale(name, width - 1, fm)), fm);
     }
 
-    private static void drawLabel(Ui ui, String name, int width, Rect icon, int color) {
+    /** @param shadow a soft one, for names on the wallpaper */
+    private static void drawLabel(Ui ui, String name, int width, Rect icon, int color, boolean shadow) {
         TextEditor.Measure fm = s -> ui.font.getWidth(s);
         List<String> lines = label(name, width, fm);
         float scale = HomeLayout.labelScale(name, width - 1, fm);
+        if (shadow && Ui.contrastOn(color) != 0xFFFFFFFF) for (int i = 0; i < lines.size(); i++) {
+            Gfx.push(ui.ctx, 0.4f, 0.6f, 1);
+            ui.scaledCentered(lines.get(i), icon.cx(), icon.bottom() + 2 + i * HomeLayout.LABEL_LINE, scale, 0x90000000);
+            Gfx.pop(ui.ctx);
+        }
         for (int i = 0; i < lines.size(); i++) ui.scaledCentered(lines.get(i), icon.cx(), icon.bottom() + 2 + i * HomeLayout.LABEL_LINE, scale, color);
     }
 
@@ -329,7 +335,7 @@ public final class HomeScreen {
             drawIcon(ui, "grid:" + sl.id(), info, icon);
             name = info.name();
         }
-        drawLabel(ui, name, metrics.cellW(), icon, fg);
+        drawLabel(ui, name, metrics.cellW(), icon, fg, true);
         Gfx.pop(ui.ctx);
     }
 
@@ -594,7 +600,7 @@ public final class HomeScreen {
         folderPanel = new Rect(area.cx() - pw / 2, Math.max(area.y() + 20, area.cy() - ph / 2), pw, ph);
         Gfx.push(ui.ctx, folderPanel, 0.8f + 0.2f * shown);
         Gfx.shadow(ui.ctx, folderPanel, 10, 0x50);
-        Gfx.round(ui.ctx, folderPanel, 10, Theme.alpha(t.surface(), 0xFF));
+        Gfx.glass(ui.ctx, folderPanel, 12, t.surface());
         ui.onClick(folderPanel, () -> {}); // swallow clicks inside the panel
         Rect nameR = new Rect(folderPanel.x() + 8, folderPanel.y() + 7, pw - 16, 15);
         ui.input(nameR, folderName);
@@ -610,7 +616,7 @@ public final class HomeScreen {
             Rect cell = new Rect(x0 + (i % cols) * cw, y0 + (i / cols) * metrics.rowH(), cw, metrics.rowH());
             Rect icon = iconIn(cell);
             drawIcon(ui, "folder:" + id, info, icon);
-            drawLabel(ui, info.name(), cw, icon, t.text());
+            drawLabel(ui, info.name(), cw, icon, t.text(), false);
             appsOut.put(id, icon);
             places.put(id, icon);
             register(ui, id, openFolder, cell);
@@ -637,7 +643,7 @@ public final class HomeScreen {
             Rect row = new Rect(list.x(), y, list.w(), 20);
             if (row.bottom() > list.y() && row.y() < list.bottom()) {
                 Gfx.push(ui.ctx, row, 1 - 0.03f * ui.press("all:" + a.id()));
-                Gfx.round(ui.ctx, row, 6, Theme.mix(Theme.alpha(t.surface(), 0xA0), t.surfaceHover(), ui.hover("all:" + a.id(), row)));
+                Gfx.round(ui.ctx, row, 8, Theme.mix(Theme.alpha(t.surface(), 0xA0), t.surfaceHover(), ui.hover("all:" + a.id(), row)));
                 icon(ui, a, row.x() + 3, row.y() + 2, 16);
                 places.put(a.id(), new Rect(row.x() + 3, row.y() + 2, 16, 16));
                 ui.text(ui.trim(a.name(), row.w() - 26), row.x() + 23, row.y() + 6, t.text());
@@ -669,7 +675,7 @@ public final class HomeScreen {
         Rect panel = new Rect(area.x() + 14, area.cy() - (opts.size() * 19 + 46) / 2, area.w() - 28, opts.size() * 19 + 46);
         Gfx.push(ui.ctx, panel, 0.88f + 0.12f * ui.ease("open:menu", 0, 1));
         Gfx.shadow(ui.ctx, panel, 10, 0x50);
-        Gfx.round(ui.ctx, panel, 10, ui.theme.surface());
+        Gfx.glass(ui.ctx, panel, 10, ui.theme.surface());
         ui.onClick(panel, () -> {});
         ui.text(ui.trim(title, panel.w() - 20), panel.x() + 10, panel.y() + 8, ui.theme.text());
         Rect b = new Rect(panel.x() + 8, panel.y() + 22, panel.w() - 16, 16);

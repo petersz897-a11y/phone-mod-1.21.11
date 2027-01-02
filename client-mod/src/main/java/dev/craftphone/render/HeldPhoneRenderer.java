@@ -84,7 +84,8 @@ public final class HeldPhoneRenderer {
         float x = lerp(open, f * restX + s.heldX, 0), y = lerp(open, restY + s.heldY, openY) - (1 - raise) * 0.75f, z = lerp(open, -HELD_Z + s.heldZ, -RAISED_Z);
         float rest = 1 - open, pocket = 1 - raise, midway = 4 * open * rest; // the wrist turns on the way, as a hand's does
         float toss = 4 * raise * pocket, flip = flip(raise);
-        m.translate(x + f * (0.10f * pocket - INWARDS * toss * rest), y + TOSS * toss * rest, z + TOWARDS * toss * rest);
+        heldAt = x + f * (0.10f * pocket - INWARDS * toss * rest);
+        m.translate(heldAt, y + TOSS * toss * rest, z + TOWARDS * toss * rest);
         m.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(f * (lerp(turn, -9, -4) * rest - 16 * pocket + 180 * flip)));
         m.multiply(RotationAxis.POSITIVE_X.rotationDegrees((-5 + s.heldTilt) * rest - 38 * pocket - 7 * midway));
         m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(f * (-2.5f * rest - 14 * pocket)));
@@ -235,6 +236,7 @@ public final class HeldPhoneRenderer {
     private static final double SWING_SECONDS = 1.15, SWING_DAMPING = 0.16, LONGEST_STEP = 0.05;
     private static final float FROM_MOVING = 70, FROM_TURNING = 0.22f, SWAY = 3.2f; // degrees a second it starts to swing with, per block or degree a second the phone gets faster
     private static final long START = System.nanoTime();
+    private static float heldAt; // how far to the right of the view's middle
     private static double swung, swinging, swungAt, lastX, lastYaw, lastSpeed, lastTurning;
 
     /** How large what hangs on the phone is: the phone lies on its side without it, there it would hang over the hotbar. */
@@ -273,7 +275,7 @@ public final class HeldPhoneRenderer {
         double now = (System.nanoTime() - START) / 1e9;
         if (PhoneOS.get().settings().reducedMotion) pet.pose(0, 0, 0);
         else {
-            swing(now, m.peek().getPositionMatrix().m30());
+            swing(now, heldAt);
             pet.pose(now, (float) (swung + SWAY * Math.sin(2 * Math.PI * now / 2.9)), SWAY * (float) Math.sin(2 * Math.PI * now / 3.7));
         }
         m.push();

@@ -52,10 +52,10 @@ public final class TodoApp extends PhoneApp {
         int y = list.y() - scroll.offset();
         for (Item i : new ArrayList<>(items)) {
             Rect r = new Rect(list.x() + 8, y, list.w() - 16, 20);
-            Gfx.round(ui.ctx, r, 5, ui.lit(r));
+            Gfx.round(ui.ctx, r, 8, ui.lit(r));
             Rect box = new Rect(r.x() + 5, r.y() + 5, 10, 10);
-            Gfx.round(ui.ctx, box, 3, i.done ? ui.theme.accent() : ui.theme.muted());
-            if (!i.done) Gfx.round(ui.ctx, box.inset(1), 2, ui.theme.card());
+            Gfx.round(ui.ctx, box, box.h() / 2, i.done ? ui.theme.accent() : ui.theme.muted());
+            if (!i.done) Gfx.round(ui.ctx, box.inset(1), box.h() / 2 - 1, ui.theme.card());
             ui.fit(i.text, r.x() + 20, r.y() + 6, r.w() - 40, i.done ? ui.theme.muted() : ui.theme.text());
             if (i.done) ui.ctx.fill(r.x() + 20, r.y() + 10, r.x() + 20 + Math.min(r.w() - 40, ui.font.getWidth(i.text)), r.y() + 11, ui.theme.muted());
             Rect del = new Rect(r.right() - 16, r.y() + 3, 13, 14);

@@ -29,7 +29,7 @@ public final class NotificationToast implements HudElement {
         int x = ctx.getScaledWindowWidth() - w - 6;
         float in = Math.min(1f, age / 150f), out = Math.min(1f, (SHOW_MS - age) / 250f);
         int y = 6 - Math.round((1f - Math.min(in, out)) * (h + 8));
-        Gfx.round(ctx, x, y, w, h, 7, Theme.alpha(t.surface(), 0xE8));
+        Gfx.glass(ctx, new Rect(x, y, w, h), 9, Theme.alpha(t.surface(), 0xE8));
         AppInfo app = AppRegistry.byId(n.appId());
         String title = (app == null ? "" : app.name() + " - ") + n.title();
         dev.craftphone.record.RecordingRegions.mark(dev.craftphone.record.RecordingRegions.Kind.NOTIFICATION, new Rect(x, y, w, h));

@@ -147,7 +147,7 @@ public final class FriendsApp extends PhoneApp {
             JsonObject req = e.getAsJsonObject(), u = req.getAsJsonObject("from");
             long id = req.get("id").getAsLong();
             Rect r = new Rect(list.x() + 8, y, list.w() - 16, 34);
-            Gfx.round(ui.ctx, r, 5, ui.theme.card());
+            Gfx.round(ui.ctx, r, 8, ui.theme.card());
             ui.fit(AccountApp.str(u, "displayName") + " @" + AccountApp.str(u, "username"), r.x() + 6, r.y() + 4, r.w() - 10, ui.theme.text());
             int bw = (r.w() - 16) / 2;
             ui.button(new Rect(r.x() + 5, r.y() + 16, bw, 13), "Accept", true, () -> act(os.backend().post("/api/v1/friends/requests/" + id + "/accept", null), "Friend added."));

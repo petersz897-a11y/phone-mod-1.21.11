@@ -167,12 +167,14 @@ public final class GamesApp extends PhoneApp {
     private int card(Ui ui, Rect body, int y, String type, String text) {
         boolean board = !type.equals("2048");
         Rect r = new Rect(body.x() + 8, y, body.w() - 16, board ? 56 : 38), icon = new Rect(r.x() + 5, r.y() + 5, 28, 28);
-        Gfx.round(ui.ctx, r, 7, ui.lit(r));
+        int back = ui.lit(r);
+        Gfx.round(ui.ctx, r, 8, back);
         if (board) {
             Gfx.sprite(ui.ctx, type.equals("chess") ? 3 : 2, 2, icon.x(), icon.y(), 28, 0xFFFFFFFF);
             Gfx.sprite(ui.ctx, type.equals("chess") ? 4 : 0, type.equals("chess") ? 0 : 2, icon.x() + 2, icon.y() + 2, 24, 0xFFFFFFFF);
+            Gfx.roundOff(ui.ctx, icon, 7, back);
         } else {
-            Gfx.round(ui.ctx, icon, 4, 0xFFF9D849);
+            Gfx.round(ui.ctx, icon, 7, 0xFFF9D849);
             ui.fit("2048", icon, 0xFF3A2A00);
         }
         int room = r.w() - 46;

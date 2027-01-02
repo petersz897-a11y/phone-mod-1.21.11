@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.0 - 2027-01-02
+**New**
+- The animal of a case now hangs from the phone: the whole animal, blocky and in 3D, on a little chain at the top left corner. The bee beats its wings, the others move too, and all of them swing when you walk or turn. Your skin hangs there as a small figure of you. The case itself is plain, in the animal's colours.
+- Painted wallpapers: hills, ocean, forest, northern lights, the Nether and the End.
+
+**Changed**
+- A new look for the whole phone: home screen, lock screen, app icons, lists, buttons, pop-ups and all themes. The home screen has no dark boxes on the picture any more.
+- Opening a page in an app slides it in, going back slides it out. Lists have a scroll bar that fades away.
+- The calculator shows what you type in large digits.
+
+**Fixed**
+- Thin lines beside some letters and digits on the phone.
+
 ## 1.5.0 - 2027-01-02
 **New**
 - App Store. Eight games to download: Garden Snake, Brick Bash, Cave Bat, Dig Site, Sky Hop, Gem Match, Stack Up and Space Rocks. A game you get has its own icon on the home screen, plays without Internet and keeps your best score; remove it and it is gone. The store's list and games come from this project on GitHub, and the phone only keeps a file that is exactly the one in the list. Games run in the phone's browser, locked in: they can't go online or see your files.

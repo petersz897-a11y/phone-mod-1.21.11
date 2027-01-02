@@ -57,7 +57,7 @@ public final class WeatherApp extends PhoneApp {
         for (WeatherService.Day d : f.days()) {
             if (y + 18 > c.bottom() - 12) break;
             Rect r = new Rect(c.x() + 8, y, c.w() - 16, 16);
-            Gfx.round(ui.ctx, r, 4, ui.theme.card());
+            Gfx.round(ui.ctx, r, 8, ui.theme.card());
             ui.text(LocalDate.parse(d.date()).getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.ENGLISH), r.x() + 6, r.y() + 4, ui.theme.text());
             ui.fit(WeatherService.describe(d.code()), r.x() + 34, r.y() + 4, r.w() - 90, ui.theme.muted());
             ui.right(Math.round(d.min()) + "° / " + Math.round(d.max()) + "°", r.right() - 6, r.y() + 4, ui.theme.text());

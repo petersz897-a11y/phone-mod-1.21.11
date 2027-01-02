@@ -71,7 +71,7 @@ public final class TextArea implements Ui.Focusable {
         area = r;
         boolean focus = ui.focused() == this;
         Theme t = ui.theme;
-        Gfx.round(ui.ctx, r, 5, focus ? Theme.mix(t.card(), t.accent(), 0.08f) : t.card());
+        Gfx.round(ui.ctx, r, 8, focus ? Theme.mix(t.card(), t.accent(), 0.08f) : t.card());
         int textW = r.w() - 2 * PAD - BAR_W - 2;
         editor.layout(textW, measure);
         visibleLines = Math.max(1, (r.h() - 2 * PAD) / LINE_H);

@@ -1,4 +1,4 @@
-# Feature status (1.5.0)
+# Feature status (1.6.0)
 
 All of this is in the file for every Minecraft version from 1.19 to 1.21.11; how each one was tested is in [TESTING.md](TESTING.md).
 
@@ -107,7 +107,7 @@ Labels: **Tested** = complete and tested; **Implemented** = built, not fully tes
 |---|---|---|
 | Games: list, download with size and SHA-256 check, update, remove, icon on the home screen | Tested with the folder `store/` handed out by the test | game test `-PgametestOnly=store`, unit tests |
 | Eight games played in Edge, best scores kept, pause when left, no Internet | Tested | the same test; `node store/check.mjs` plays each for six minutes of game time |
-| 13 cases with their own look, one with the player's skin | Tested in the player's own hand; other players see a phone without a case | game test `-PgametestOnly=model`, unit tests |
+| 13 cases in their animal's colours, each with a 3D figure that hangs from the corner, moves and swings, one of them the player's skin | Tested in the player's own hand; other players see a phone without a case | game test `-PgametestOnly=model`, unit tests |
 
 ## In-phone browser (0.6.0)
 | Feature | Status | Evidence |

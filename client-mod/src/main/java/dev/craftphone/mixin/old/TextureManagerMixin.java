@@ -5,6 +5,7 @@ import dev.craftphone.compat.GlDevice;
 import dev.craftphone.ui.PhoneFont;
 import net.minecraft.client.font.GlyphAtlasTexture;
 import net.minecraft.client.texture.AbstractTexture;
+import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.TextureManager;
 import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,7 +22,8 @@ abstract class TextureManagerMixin {
     @Inject(method = "registerTexture(Lnet/minecraft/util/Identifier;Lnet/minecraft/client/texture/AbstractTexture;)V", at = @At("TAIL"))
     private void craftphone$smooth(Identifier id, AbstractTexture texture, CallbackInfo ci) {
         if (!(texture instanceof GlyphAtlasTexture) || !id.getNamespace().equals("craftphone")) return;
-        GlDevice.smooth(texture, false);
+        GlDevice.smooth(texture, false); // leaves it bound
+        try (NativeImage empty = new NativeImage(NativeImage.Format.LUMINANCE, 256, 256, true)) { empty.upload(0, 0, 0, false); } // or leftovers in the gaps between the glyphs show beside the letters
         PhoneFont.SMOOTH_ATLASES.add(texture);
     }
     //? if <1.20

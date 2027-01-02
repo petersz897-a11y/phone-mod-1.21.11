@@ -43,7 +43,7 @@ final class Wallpapers {
             if (sun) {
                 double d = Math.hypot(u - sunX, v * ratio - sunY);
                 c = mix(c, halo, (float) (0.5 * Math.exp(-d * d / 0.09)));
-                c = mix(c, disc, (float) clamp((size - d) * n / 1.5 + 0.5) * 0.92f);
+                c = mix(c, disc, (float) clamp((size - d) * n / 1.5 + 0.5) * (light ? 0.9f : 0.7f));
             }
             if (scene.equals("aurora")) for (int k = 0; k < 3; k++) { // curtains of light
                 double at = 0.2 + 0.1 * k + 0.045 * Math.sin(u * 5 + k * 2.1) + 0.02 * Math.sin(u * 13 + k), up = (at - v) / (0.17 - 0.03 * k), down = (v - at) / 0.02;

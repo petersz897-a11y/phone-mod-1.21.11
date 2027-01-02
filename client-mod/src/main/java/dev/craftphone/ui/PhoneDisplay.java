@@ -363,7 +363,7 @@ public final class PhoneDisplay {
             String key = "recent:" + id;
             Gfx.push(ui.ctx, 0, ui.ease(key + "~y", y) - y, 1); // closes up when one is closed
             Gfx.push(ui.ctx, card, 1 - 0.04f * ui.press(key));
-            Gfx.round(ui.ctx, card, 7, Theme.mix(t.card(), t.surfaceHover(), ui.hover(key, card)));
+            Gfx.glass(ui.ctx, card, 9, Theme.alpha(Theme.mix(t.card(), t.surfaceHover(), ui.hover(key, card)), 0xD8));
             HomeScreen.icon(ui, info, card.x() + 4, card.y() + 4, 20);
             ui.text(info.name(), card.x() + 30, card.y() + 10, t.text());
             Rect x = new Rect(card.right() - 20, card.y() + 6, 16, 16);
@@ -377,7 +377,7 @@ public final class PhoneDisplay {
 
     private void renderShade(Rect area) {
         Theme t = os.theme();
-        Gfx.round(ui.ctx, area, 10, Theme.alpha(t.surface(), 0xF4));
+        Gfx.glass(ui.ctx, area, 12, t.surface());
         Rect inner = area.inset(8);
         int half = (inner.w() - 4) / 2;
         boolean narrow = half < 56; // no room for a name beside its switch: one below the other

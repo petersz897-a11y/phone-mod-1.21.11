@@ -335,7 +335,7 @@ public final class BrowserUi implements BrowserEngine.Listener {
 
     private void drawPanel(Ui ui, Rect r) {
         Theme th = ui.theme;
-        Gfx.round(ui.ctx, r, 6, Theme.alpha(th.surface(), 0xF6));
+        Gfx.glass(ui.ctx, r, 9, Theme.alpha(th.surface(), 0xF6));
         int x = r.x() + 6, w = r.w() - 12, y = r.y() + 5;
         switch (panel) {
             case MENU -> {

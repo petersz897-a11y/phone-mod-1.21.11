@@ -7,6 +7,8 @@ import dev.craftphone.ui.Ui;
 
 /** Shared title bar: optional back arrow, title, optional action on the right. Returns the body area. */
 public final class AppHeader {
+    private static final int SHORTEST_TITLE = 30; // below it only "Ch..." would be left, which says nothing
+
     private AppHeader() {}
 
     public static Rect draw(Ui ui, Rect a, String title, Runnable back, String action, Runnable onAction) {
@@ -37,7 +39,7 @@ public final class AppHeader {
         int room = a.right() - x - actionW - 10;
         float scale = back == null && ui.font.getWidth(title) * 1.5f <= room ? 1.5f : ui.font.getWidth(title) * 1.25f <= room ? 1.25f : 1f;
         if (scale > 1) ui.scaled(title, x, a.y() + (scale > 1.25f ? 5 : 6), scale, ui.theme.text());
-        else ui.fit(title, x, a.y() + 7, room, ui.theme.text());
+        else if (room >= SHORTEST_TITLE || ui.font.getWidth(title) * 0.7f <= room) ui.fit(title, x, a.y() + 7, room, ui.theme.text());
         return new Rect(a.x(), a.y() + 22, a.w(), a.h() - 22);
     }
 
