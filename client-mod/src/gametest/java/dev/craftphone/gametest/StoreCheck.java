@@ -142,8 +142,10 @@ final class StoreCheck {
 
     private void keys() {
         ctx.getInput().pressKey(GLFW.GLFW_KEY_UP);
-        ctx.waitTicks(8);
-        check.accept(browser.eval("dir[1]").contains("-1") || browser.eval("state").contains("over"), "the arrow keys steer the snake");
+        // The game moves at most a small step per frame it draws: a busy graphics card makes it slower.
+        boolean up = false;
+        for (int i = 0; i < 50 && !up; i++) { ctx.waitTicks(2); up = browser.eval("dir[1]").contains("-1"); }
+        check.accept(up, "the arrow keys steer the snake");
     }
 
     private void scoreIsKept(GameStore.Game g) {
