@@ -8,7 +8,7 @@
 const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
 document.body.append(canvas);
 const W = 360;
-let H = 700, game, state = 'ready', score = 0, best = 0, unit = 1, closedAt = 0, note = '', sparks = [], newBest = false, kept = 0;
+let H = 700, game, state = 'ready', score = 0, best = 0, unit = 1, closedAt = -1000, note = '', sparks = [], newBest = false, kept = 0;
 
 const rnd = (a, b) => a + Math.random() * (b - a), int = n => Math.floor(Math.random() * n), pick = a => a[int(a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -122,7 +122,7 @@ function rock(x, from, to, seed) { // a dripstone from the roof or the floor, it
 }
 play({
     id: 'bat', title: 'Cave Bat', colour: '#8A5CF6', help: 'Tap, or press the up arrow, to flap. Fly between the stones.',
-    start() { y = H * .45; vy = -120; way = 0; flap = 0; walls = []; for (let i = 0; i < 4; i++) walls.push(wall(W + 130 + i * SPACE)); },
+    start() { y = H * .45; vy = -330; way = 0; flap = 0; walls = []; for (let i = 0; i < 4; i++) walls.push(wall(W + 130 + i * SPACE)); },
     step(dt) {
         const speed = Math.min(235, 135 + score * 2);
         way += speed * dt; flap += dt;

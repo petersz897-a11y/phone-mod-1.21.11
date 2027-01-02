@@ -297,31 +297,6 @@ public final class PhoneMesh {
             return new Outline(pts, hw);
         }
 
-        /** An upright ellipse with n points. Its hw is the radius of its sharpest bend: it can be made smaller by that much. */
-        static Outline ellipse(float rx, float ry, int n) {
-            List<float[]> pts = new ArrayList<>();
-            for (int i = 0; i < n; i++) {
-                float c = (float) Math.cos(2 * Math.PI * i / n), s = (float) Math.sin(2 * Math.PI * i / n), l = (float) Math.hypot(c / rx, s / ry);
-                add(pts, rx * c, ry * s, c / rx / l, s / ry / l, 0);
-            }
-            return new Outline(pts, Math.min(rx, ry) * Math.min(rx, ry) / Math.max(rx, ry));
-        }
-
-        /** A convex shape around the origin with corners rounded by r; its corners x, y, x, y ... anticlockwise. Its hw is r. */
-        static Outline polygon(float r, float... c) {
-            int n = c.length / 2, seg = 4;
-            float[] edge = new float[n]; // the direction each edge faces
-            for (int i = 0; i < n; i++) { int j = (i + 1) % n; edge[i] = (float) Math.atan2(c[2 * i] - c[2 * j], c[2 * j + 1] - c[2 * i + 1]); }
-            List<float[]> pts = new ArrayList<>();
-            for (int i = 0; i < n; i++) {
-                float from = edge[(i + n - 1) % n], turn = edge[i] - from;
-                if (turn < 0) turn += (float) (2 * Math.PI);
-                float in = r / (float) Math.cos(turn / 2), middle = from + turn / 2, x = c[2 * i] - in * (float) Math.cos(middle), y = c[2 * i + 1] - in * (float) Math.sin(middle);
-                for (int k = 0; k <= seg; k++) { float nx = (float) Math.cos(from + turn * k / seg), ny = (float) Math.sin(from + turn * k / seg); add(pts, x + r * nx, y + r * ny, nx, ny, 0); }
-            }
-            return new Outline(pts, r);
-        }
-
         private static float ease(float t) { return 1 - t * t * (3 - 2 * t); }
 
         private static void add(List<float[]> pts, float x, float y, float nx, float ny, float bump) {

@@ -8,8 +8,8 @@
       "about": "A hungry snake in a big garden. Every apple makes it longer and faster, and now and then a golden star brings five points at once.",
       "controls": "Swipe where the snake should go, or click the game and use the arrow keys.",
       "colour": "#2FA84F",
-      "bytes": 9971,
-      "sha256": "093b9a6932b6448e86bad16dc2c6db209818345862c4fb27c7b3848a8a3c2480",
+      "bytes": 9975,
+      "sha256": "242ad5736ab60543b7cb8f2f697b14520d9b3eeb25b35d25510141394437c24b",
       "iconBytes": 10798,
       "iconSha256": "1af276845783e3a612c43e8a45c3a56015898ab7ce470b9496f38113c70ce4dd"
     },
@@ -20,8 +20,8 @@
       "about": "Knock down wall after wall. Catch what falls out of the bricks: a wider bat, or two more balls.",
       "controls": "The bat follows your finger or the mouse; the arrow keys work too. Click to launch the ball.",
       "colour": "#4D7CFF",
-      "bytes": 10813,
-      "sha256": "7cf7633e52159437b15a40739acbbbe10fe1c3803604b5c5bc3cc4f6b82ddef8",
+      "bytes": 10817,
+      "sha256": "b43ff5bc59367414f892fae24519bfb3098fb024aaa386eeb385b9bb7cde895d",
       "iconBytes": 6983,
       "iconSha256": "b9cd59596d9145e914eb2c7bffc8d826ddf0827f707a8c0e48955370ea851ace"
     },
@@ -32,8 +32,8 @@
       "about": "A little bat on its way home through a narrow cave. The lamps between the stones are worth an extra point.",
       "controls": "Click to flap, or use the up arrow. Keep a steady rhythm.",
       "colour": "#7A4BE0",
-      "bytes": 9397,
-      "sha256": "f0289a3bcb5984e46854e6428b24bd14dee7b48a4e13e81bf30832e2f385f73a",
+      "bytes": 9401,
+      "sha256": "c451d65443f98f2ab636cda9a58c8bb19960d1cf826e31a256cefe1c86b14f78",
       "iconBytes": 8841,
       "iconSha256": "76825b8b8c92f2a609620be54136b2e6c6862a3b0f74ca053988b19908f31822"
     },
@@ -44,8 +44,8 @@
       "about": "Traps are buried under the sand. Every number tells how many of them touch that tile. Clear the site and a harder one waits.",
       "controls": "Click a tile to dig. Hold it, or choose Mark below, to put a flag on a trap. The first dig is always safe.",
       "colour": "#C9782E",
-      "bytes": 10342,
-      "sha256": "7deb0bb4560c69db1e07b2b8f37857e3eb7a27bcbda820e4fe97810eec16b5bc",
+      "bytes": 10346,
+      "sha256": "fddf1e8ae07ae338e1c55fd2e15080d797eec05fff2388de8b0b74e2752a2375",
       "iconBytes": 8382,
       "iconSha256": "8e0b7899433bf03635a2f69001af352beed9967b64ddb8f371067ccd24d5e218"
     },
@@ -56,8 +56,8 @@
       "about": "Hop as high as you can. Blue steps move, brown ones break, and the yellow springs shoot you up.",
       "controls": "You hop by yourself. Steer with your finger, the mouse, or the arrow keys.",
       "colour": "#F2789F",
-      "bytes": 10024,
-      "sha256": "0693d4b3914924f543ce5a68a240408fbb7fb5e69279de589f8c656beaa33247",
+      "bytes": 10028,
+      "sha256": "5c061e495c149c1a0051492fec0c75488f06a297b923bded0ad314d9f86e1125",
       "iconBytes": 7180,
       "iconSha256": "7973bc5db848275d39ca9ea657271e30d9e512332a92979cfea111d738475abd"
     },
@@ -68,8 +68,8 @@
       "about": "Swap neighbours so that three or more gems of a kind meet. New ones fall from above, and every chain counts more. 25 moves, no hurry.",
       "controls": "Swipe a gem to its neighbour, or click one and then the other. If you wait, a possible move wiggles.",
       "colour": "#8B45D9",
-      "bytes": 12129,
-      "sha256": "d5fc500a6078e8db398bce4a113b53c7339445fb076d57a81264e8994b3cfe11",
+      "bytes": 12133,
+      "sha256": "b04a41550f88634aae6b130a6e7fc4fde1c9a6b76368b58ee361d96e3050538c",
       "iconBytes": 9503,
       "iconSha256": "ef4b8426356a5da763159c5719daeff7ee657ad4535d7da27487c5890dda65c3"
     },
@@ -80,8 +80,8 @@
       "about": "Drop each slab right on the last one. What sticks out falls off. Three perfect drops in a row make the tower wider again.",
       "controls": "Click to drop the slab, or press the down arrow.",
       "colour": "#2C9CDB",
-      "bytes": 9221,
-      "sha256": "8b1fa1867f2fd713d1047068bc1ea385da10af8afa063ebf70b41e6cfdf6bc4c",
+      "bytes": 9225,
+      "sha256": "d9d754b8884f7709e6fe22725e75fde38ffa33c7ae39763f566750c4775dca22",
       "iconBytes": 5130,
       "iconSha256": "7689251bb453f17fcdf39f2885fc4d2275815d4f170557b8c082ef80eea7f478"
     },
@@ -92,8 +92,8 @@
       "about": "Rocks come down faster and faster. Big ones break in two. Catch x3 for three shots at once and + for another life.",
       "controls": "Steer with your finger, the mouse, or the arrow keys. The ship shoots by itself.",
       "colour": "#D94F2B",
-      "bytes": 10674,
-      "sha256": "7589588e7aa8065f6239e6532fbfa5bf4557fd0764d7117ce26c19cd3d3f7032",
+      "bytes": 10678,
+      "sha256": "64b4b1ab698ae177db8e5b7a5c0ff4f6647f6d2b1f7241184e825ad6b9174ca8",
       "iconBytes": 8506,
       "iconSha256": "e3398ccfb29280bc3ba3b4c6fb13dcf4f3f49597a028bc90342ae0f666f47b1a"
     }

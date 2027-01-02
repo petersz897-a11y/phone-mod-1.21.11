@@ -17,7 +17,7 @@ public final class PhoneCosmetics {
 
     /**
      * pattern: grayscale texture generated at runtime and tinted with the body colour. Or, with an edge colour, a case of its own
-     * colours: its back is the picture cases/(id).png (icons/cases.py), and PhoneCaseMesh knows what stands out of it.
+     * colours: its back is the picture cases/(id).png (icons/cases.py), and PhoneCaseMesh builds what stands out of it.
      */
     public record Case(String id, String name, String pattern, int edge) {
         Case(String id, String name, String pattern) { this(id, name, pattern, 0); }
@@ -40,19 +40,19 @@ public final class PhoneCosmetics {
 
     public static final List<Case> CASES = List.of(
             new Case("none", "No case", "plain"),
-            new Case("skin", "Your skin", "plain"),
-            new Case("dog", "Dog", 0xFFC48A52),
-            new Case("frog", "Frog", 0xFF4E9F3D),
-            new Case("cat", "Cat", 0xFF8D97A8),
-            new Case("panda", "Panda", 0xFFEDEFF2),
-            new Case("bunny", "Bunny", 0xFFF7F1F4),
-            new Case("axolotl", "Axolotl", 0xFFF7AFC8),
-            new Case("bee", "Bee", 0xFFF6BE2C),
-            new Case("shark", "Shark", 0xFF5B7F9C),
-            new Case("watermelon", "Watermelon", 0xFF2E7D3C),
-            new Case("galaxy", "Galaxy", 0xFF241A4D),
-            new Case("lava", "Lava", 0xFF2A1C1A),
-            new Case("blossom", "Cherry blossom", 0xFFF3B9CC),
+            new Case("skin", "Your skin", 0xFF79B8F2),
+            new Case("dog", "Dog", 0xFFA06F40),
+            new Case("frog", "Frog", 0xFF549536),
+            new Case("cat", "Cat", 0xFF868994),
+            new Case("panda", "Panda", 0xFFE6E6E0),
+            new Case("bunny", "Bunny", 0xFFEAE4DE),
+            new Case("axolotl", "Axolotl", 0xFFF0A9C8),
+            new Case("bee", "Bee", 0xFFE8B02C),
+            new Case("creeper", "Creeper", 0xFF4C9C40),
+            new Case("melon", "Melon", 0xFF5C9528),
+            new Case("ender", "Enderman", 0xFF17141C),
+            new Case("magma", "Magma block", 0xFF4A2018),
+            new Case("cherry", "Cherry tree", 0xFFEBA3CA),
             new Case("carbon", "Carbon fibre", "carbon"),
             new Case("leather", "Leather", "leather"),
             new Case("grid", "Grid", "grid"),

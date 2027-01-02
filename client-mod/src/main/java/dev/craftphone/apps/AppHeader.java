@@ -57,7 +57,8 @@ public final class AppHeader {
     /** What an app shows while it has nothing: its icon, a title and a hint, in the middle. Returns where a button may follow. */
     public static int empty(Ui ui, Rect area, String line1, String line2) { return empty(ui, area, line1, line2, 0); }
 
-    private static int empty(Ui ui, Rect area, String line1, String line2, int below) {
+    /** @param below how much room something under the text needs */
+    static int empty(Ui ui, Rect area, String line1, String line2, int below) {
         int w = area.w() - 24, text = line2 == null ? 0 : ui.wrappedHeight(line2, w), icon = area.h() >= 70 + text + below ? 28 : 0;
         int y = area.cy() - (icon + (icon > 0 ? 8 : 0) + 13 + text + below) / 2;
         if (icon > 0 && ui.app != null) Gfx.appIcon(ui.ctx, ui.app, area.cx() - icon / 2, y, icon, 0xFFFFFFFF);

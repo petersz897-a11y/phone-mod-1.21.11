@@ -17,7 +17,7 @@ public final class StoreApp extends PhoneApp {
     static final String CASES = "cases";
 
     private static final String[] TABS = {"Games", "Cases"};
-    private static final int COLUMNS = 3;
+    private static final int COLUMNS = 3, NAME = 48; // how much room a name needs
 
     private final Scroll gameScroll = new Scroll(), caseScroll = new Scroll(), pageScroll = new Scroll();
     private int tab;
@@ -50,7 +50,7 @@ public final class StoreApp extends PhoneApp {
         List<Game> all = GameStore.games();
         if (all.isEmpty()) {
             if (GameStore.loading()) { AppHeader.empty(ui, list, "Loading...", null); return; }
-            int y = AppHeader.empty(ui, list, "The store is closed", GameStore.error() == null ? "There are no games right now." : GameStore.error() + " Games you already have still work.");
+            int y = AppHeader.empty(ui, list, "The store is closed", GameStore.error() == null ? "There are no games right now." : GameStore.error() + " Your games still work.", 22);
             ui.button(new Rect(list.x() + 20, y, list.w() - 40, 16), "Try again", true, GameStore::refresh);
             return;
         }
@@ -61,11 +61,12 @@ public final class StoreApp extends PhoneApp {
             Gfx.round(ui.ctx, r, 7, ui.lit(r));
             icon(ui, g, r.x() + 5, r.y() + 5, 26);
             int x = r.x() + 36, room = r.right() - 42 - x;
-            ui.fit(g.name(), x, r.y() + 9, room, ui.theme.text());
-            ui.fit(g.tagline(), x, r.y() + 20, room, ui.theme.muted());
-            ui.mark("store:" + g.id(), r);
+            boolean narrow = room < NAME; // a small phone: the button goes under the name
+            ui.fit(g.name(), x, r.y() + (narrow ? 5 : 9), narrow ? r.right() - 4 - x : room, ui.theme.text());
+            if (!narrow) ui.fit(g.tagline(), x, r.y() + 20, room, ui.theme.muted());
+            ui.mark("store:" + g.id(), new Rect(r.x(), r.y(), 36, r.h()));
             ui.onClick(r, () -> { shown = g.id(); pageScroll.toTop(); });
-            action(ui, g, new Rect(r.right() - 38, r.y() + 11, 33, 14));
+            action(ui, g, narrow ? new Rect(x, r.y() + 18, r.right() - 5 - x, 14) : new Rect(r.right() - 38, r.y() + 11, 33, 14));
             y += 39;
         }
         gameScroll.measure(y - top, list.h());
@@ -90,7 +91,7 @@ public final class StoreApp extends PhoneApp {
             return;
         }
         boolean update = GameStore.outdated(g), have = GameStore.installed(g.id());
-        ui.button(r, update ? "Update" : have ? "Open" : "Get", !have || update, () -> { if (have && !update) os.open(GameStore.APP + g.id()); else GameStore.install(g); });
+        ui.button(r, update ? "Update" : have ? "Open" : "Get", true, () -> { if (have && !update) os.open(GameStore.APP + g.id()); else GameStore.install(g); });
         ui.mark("get:" + g.id(), r);
     }
 
@@ -98,18 +99,19 @@ public final class StoreApp extends PhoneApp {
         Rect body = AppHeader.draw(ui, a, g.name(), this::back, null, null);
         ui.scrollClip(body, pageScroll);
         int x = body.x() + 10, w = body.w() - 20, y = body.y() + 4 - pageScroll.offset(), top = y;
-        icon(ui, g, x, y, 44);
-        y += 2 + ui.wrapped(g.tagline(), x + 52, y + 2, w - 52, ui.theme.text());
-        ui.fit("Free, " + Math.max(1, g.bytes() / 1024) + " KB", x + 52, y + 4, w - 52, ui.theme.muted());
-        y = Math.max(y + 16, top + 50);
+        int size = Math.min(44, w / 3), text = x + size + 8, room = w - size - 8;
+        icon(ui, g, x, y, size);
+        y += 2 + ui.wrapped(g.tagline(), text, y + 2, room, ui.theme.text());
+        ui.fit("Free, " + Math.max(1, g.bytes() / 1024) + " KB", text, y + 4, room, ui.theme.muted());
+        y = Math.max(y + 16, top + size + 6);
         action(ui, g, new Rect(x, y, w, 17));
         y += 21;
+        if (GameStore.installed(g.id())) { ui.button(new Rect(x, y, w, 15), "Remove", () -> GameStore.remove(g.id())); y += 19; }
         if (GameStore.failure(g.id()) != null) y += ui.wrapped(GameStore.failure(g.id()), x, y, w, ui.theme.danger()) + 4;
         y += ui.wrapped(g.about(), x, y + 2, w, ui.theme.text()) + 8;
         ui.muted("How to play", x, y);
         y += 12 + ui.wrapped(g.controls(), x, y + 12, w, ui.theme.text()) + 6;
         y += ui.wrapped("Plays without Internet once you have it. It can't see your files or go online.", x, y, w, ui.theme.muted()) + 6;
-        if (GameStore.installed(g.id())) { ui.button(new Rect(x, y, w, 15), "Remove", () -> GameStore.remove(g.id())); y += 19; }
         pageScroll.measure(y - top + 4, body.h());
         ui.setClip(a);
     }

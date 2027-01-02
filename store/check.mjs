@@ -33,7 +33,8 @@ for (const file of readdirSync(here).filter(f => f.endsWith('.html'))) {
             top = Math.max(top, see('score'));
         }
         if (!games) throw new Error('never ended');
-        if (top < 1 || Number(store.values().next().value) !== see('best')) throw new Error(`best score not kept: ${top}`);
+        next(now); // saves what the last tap brought
+        if (top < 1 || Number(store.values().next().value) !== top) throw new Error(`best score not kept: ${top}`);
         console.log(file.padEnd(14), 'ok', `${games} games, best ${top}`);
     } catch (e) { bad++; console.log(file.padEnd(14), 'FAILED', e.stack.split('\n').slice(0, 4).join(' | ')); }
 }

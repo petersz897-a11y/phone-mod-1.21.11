@@ -3,25 +3,29 @@ package dev.craftphone.render;
 import dev.craftphone.hold.PhoneCosmetics;
 import dev.craftphone.render.PhoneMesh.Builder;
 import dev.craftphone.render.PhoneMesh.Mat;
-import dev.craftphone.render.PhoneMesh.Outline;
-import dev.craftphone.render.PhoneMesh.Ring;
 import dev.craftphone.render.PhoneMesh.Xf;
 
-import java.util.ArrayList;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * What stands out of a phone case: ears, a frog's eyes, a fin, or the figure of the player's skin. In the phone's own space and
- * vertex format (see {@link PhoneMesh}), built once per case and model. Nothing covers the screen, the camera or the buttons.
+ * What stands out of a phone case, in cubes of one size like Minecraft's own models: ears, a snout, a collar (the pixels of
+ * cases/parts.txt, see icons/cases.py), or the figure of the player's skin. In the phone's own space and vertex format (see
+ * {@link PhoneMesh}), built once per case and model. Nothing covers the screen, the camera or the buttons.
  */
 public final class PhoneCaseMesh {
     private record Key(String phoneCase, PhoneCosmetics.Model model, boolean slim) {}
 
     private static final Map<Key, PhoneCaseMesh> CACHE = new ConcurrentHashMap<>();
-    /** Keeps flat parts apart from the surface they lie on. */
-    private static final float LIFT = 0.0004f;
+    /** A case's back in pixels. */
+    private static final int WIDE = 16, HIGH = 32;
+    /** Lines of: case, back or edge, column, row, pixels high or thick, columns, and a colour or - for each pixel. */
+    private static final List<String> PARTS = parts();
 
     final float[] vertices;
     final int[] colours;
@@ -34,34 +38,13 @@ public final class PhoneCaseMesh {
     }
 
     private final Builder b;
-    private final float w, h, hw, hh, half;
+    private final float w, h, hw, hh;
 
     private PhoneCaseMesh(PhoneCosmetics.Case c, PhoneCosmetics.Model model, boolean slim) {
         w = model.width(); h = model.height(); hw = w / 2; hh = h / 2;
-        half = Math.min(0.007f, model.depth() * 0.3f); // thinner than the phone, so its lower end is inside the case
         b = new Builder(w);
-        switch (c.id()) {
-            case "dog" -> both(s -> part(at(s * (hw + 0.05f * w), hh - 0.07f * h, s * 14), Outline.ellipse(0.11f * w, 0.125f * h, 20), 0xFF7A4A22, null, 0));
-            case "frog" -> both(this::frogEye);
-            case "cat" -> both(s -> part(at(s * 0.3f * w, hh + 0.05f * w, s * -10), triangle(1), 0xFF8D97A8, triangle(0.6f), 0xFFF2A7B5));
-            case "panda" -> both(s -> part(at(s * 0.33f * w, hh + 0.04f * w, 0), Outline.ellipse(0.13f * w, 0.13f * w, 20), 0xFF1E1F24, null, 0));
-            case "bunny" -> both(s -> part(at(s * 0.2f * w, hh + 0.16f * w, s * -8), Outline.ellipse(0.085f * w, 0.24f * w, 20), 0xFFF7F1F4, Outline.ellipse(0.045f * w, 0.17f * w, 16), 0xFFF5A9C0));
-            case "axolotl" -> both(s -> {
-                for (int i = 0; i < 3; i++) {
-                    Xf gill = at(s * (hw - 0.03f * w), hh - (0.06f + 0.065f * i) * w, s * -(48 + 24 * i));
-                    part(gill.at(0, 0.1f * w, 0), Outline.roundedRect(0.024f * w, 0.1f * w, 0.024f * w, 2, 0), 0xFFE0568A, null, 0);
-                    ball(gill.at(0, 0.2f * w, 0), 0.036f * w, 10, 0xFFC93A72);
-                }
-            });
-            case "bee" -> both(s -> {
-                Xf feeler = at(s * 0.13f * w, hh - 0.01f * w, s * -20);
-                part(feeler.at(0, 0.08f * w, 0), Outline.roundedRect(0.016f * w, 0.1f * w, 0.016f * w, 3, 0), 0xFF2A2118, null, 0);
-                ball(feeler.at(0, 0.18f * w, 0), 0.042f * w, 10, 0xFF2A2118);
-            });
-            case "shark" -> part(at(0, hh + 0.05f * w, 0), Outline.polygon(0.03f * w, -0.17f * w, -0.09f * w, 0.15f * w, -0.09f * w, 0.1f * w, 0.17f * w), 0xFF44647F, null, 0);
-            case "skin" -> figure(model, slim);
-            default -> { }
-        }
+        for (String line : PARTS) if (line.startsWith(c.id() + " ")) cubes(line.split(" "), model.depth() / 2);
+        if (c.skin()) figure(model, slim);
         vertices = b.v[Mat.PLAIN.ordinal()].toArray();
         colours = b.c[Mat.PLAIN.ordinal()].toArray();
         float top = hh, side = hw;
@@ -70,51 +53,34 @@ public final class PhoneCaseMesh {
         out = side - hw;
     }
 
-    private interface Side { void build(int sign); }
-
-    private static void both(Side part) { part.build(-1); part.build(1); }
-
-    /** A place in the phone's plane, turned anticlockwise (seen from the front) by so many degrees. */
-    private static Xf at(float x, float y, float degrees) {
-        float c = (float) Math.cos(Math.toRadians(degrees)), s = (float) Math.sin(Math.toRadians(degrees));
-        return new Xf(x, y, 0, new float[]{c, s, 0}, new float[]{-s, c, 0}, new float[]{0, 0, 1});
+    private static List<String> parts() {
+        try (InputStream in = PhoneCaseMesh.class.getResourceAsStream("/assets/craftphone/textures/gui/cases/parts.txt")) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+        } catch (IOException e) { throw new UncheckedIOException(e); }
     }
 
-    private Outline triangle(float k) { return Outline.polygon(0.03f * w * k, -0.14f * w * k, -0.09f * w * k, 0.14f * w * k, -0.09f * w * k, 0, 0.17f * w * k); }
-
-    /** A cushion of this shape, with a flat inner shape on both faces. */
-    private void part(Xf at, Outline o, int colour, Outline inner, int innerColour) {
-        List<Ring> rings = new ArrayList<>();
-        float round = Math.min(half, 0.9f * o.hw); // a sharp corner can't be rounded further than to a point
-        for (int k = 0; k <= 6; k++) {
-            float c = (float) Math.cos(Math.toRadians(-90 + 30 * k)), s = (float) Math.sin(Math.toRadians(-90 + 30 * k));
-            rings.add(new Ring(round * (c - 1), half * s, c * half, s * round, colour, Mat.PLAIN, 0));
+    /** One cube per pixel, without the sides where two touch. */
+    private void cubes(String[] part, float back) {
+        int column = Integer.parseInt(part[2]), row = Integer.parseInt(part[3]), columns = Integer.parseInt(part[5]), first = 6, count = part.length - first;
+        float px = w / WIDE, py = h / HIGH, size = Float.parseFloat(part[4]) * px;
+        boolean edge = part[1].equals("edge");
+        float near = edge ? -size / 2 : back, far = edge ? size / 2 : back + size;
+        Xf f = new Xf(hw, hh, 0, new float[]{-1, 0, 0}, new float[]{0, 1, 0}, new float[]{0, 0, -1}); // from the upper left corner, seen from behind
+        for (int i = 0; i < count; i++) {
+            if (part[first + i].equals("-")) continue;
+            int c = 0xFF000000 | Integer.parseInt(part[first + i], 16), x = i % columns;
+            float x0 = (column + x) * px, x1 = x0 + px, y1 = -(row + i / columns) * py, y0 = y1 - py;
+            side(f, c, 0, 0, 1, x0, y0, far, x1, y0, far, x1, y1, far, x0, y1, far);
+            if (edge) side(f, c, 0, 0, -1, x1, y0, near, x0, y0, near, x0, y1, near, x1, y1, near);
+            if (x == 0 || part[first + i - 1].equals("-")) side(f, c, -1, 0, 0, x0, y0, near, x0, y0, far, x0, y1, far, x0, y1, near);
+            if (x == columns - 1 || part[first + i + 1].equals("-")) side(f, c, 1, 0, 0, x1, y0, far, x1, y0, near, x1, y1, near, x1, y1, far);
+            if (i < columns || part[first + i - columns].equals("-")) side(f, c, 0, 1, 0, x0, y1, far, x1, y1, far, x1, y1, near, x0, y1, near);
+            if (i + columns >= count || part[first + i + columns].equals("-")) side(f, c, 0, -1, 0, x0, y0, near, x1, y0, near, x1, y0, far, x0, y0, far);
         }
-        b.sweep(at, o, rings, 0, Mat.PLAIN, colour, Mat.PLAIN, colour);
-        if (inner == null) return;
-        b.sweep(at, inner, List.of(new Ring(0, half + LIFT, 0, 1, innerColour, Mat.PLAIN, 0)), 0, null, 0, Mat.PLAIN, innerColour);
-        b.sweep(at, inner, List.of(new Ring(0, -half - LIFT, 0, -1, innerColour, Mat.PLAIN, 0)), 0, Mat.PLAIN, innerColour, null, 0);
     }
 
-    private void ball(Xf at, float r, int around, int colour) {
-        List<Ring> rings = new ArrayList<>();
-        int steps = (around + 2) / 3;
-        for (int k = 0; k <= steps; k++) {
-            double t = Math.toRadians(-81 + 162.0 * k / steps);
-            rings.add(new Ring(r * (float) Math.cos(t) - r, r * (float) Math.sin(t), (float) Math.cos(t), (float) Math.sin(t), colour, Mat.PLAIN, 0));
-        }
-        b.sweep(at, Outline.ellipse(r, r, around), rings, 0, Mat.PLAIN, colour, Mat.PLAIN, colour);
-    }
-
-    /** Looks out to the front and to the back. */
-    private void frogEye(int s) {
-        float r = 0.115f * w;
-        Xf eye = at(s * 0.27f * w, hh + 0.055f * w, 0);
-        ball(eye, r, 16, 0xFF4E9F3D);
-        for (int z = -1; z <= 1; z += 2) {
-            ball(eye.at(0, 0.08f * r, z * 0.42f * r), 0.74f * r, 16, 0xFFF6F7EE);
-            ball(eye.at(0, 0.08f * r, z * 0.84f * r), 0.4f * r, 10, 0xFF15171A);
-        }
+    private void side(Xf f, int colour, float nx, float ny, float nz, float... c) {
+        for (int i = 0; i < 12; i += 3) b.add(Mat.PLAIN, f.point(c[i], c[i + 1], c[i + 2]), 0.5f, 0.5f, f.dir(nx, ny, nz), colour);
     }
 
     // ---- the player's skin: its front, in blocks that stand out of the case, below the camera ----

@@ -211,7 +211,7 @@ public final class HeldPhoneRenderer {
             submit(m, q, mesh, PhoneMesh.Mat.FRAME, PhoneTextures.metal(), frame, light, eye);
         }
         SkinFaces.Skin skin = phoneCase.skin() ? SkinFaces.own() : null;
-        if (!phoneCase.picture() && skin == null) submit(m, q, mesh, PhoneMesh.Mat.LOGO, PhoneTextures.metal(), frame, light, eye);
+        if (!phoneCase.picture()) submit(m, q, mesh, PhoneMesh.Mat.LOGO, PhoneTextures.metal(), frame, light, eye);
         PhoneCaseMesh parts = PhoneCaseMesh.of(phoneCase, model, skin != null && skin.slim());
         submit(m, q, parts.vertices, parts.colours, skin == null ? RenderLayers.entitySolid(PhoneTextures.get("white")) : RenderLayers.entityCutout(skin.texture()), -1, 1, light, eye);
         submit(m, q, mesh, PhoneMesh.Mat.PLAIN, PhoneTextures.get("white"), -1, light, eye);

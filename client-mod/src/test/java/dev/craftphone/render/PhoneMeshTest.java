@@ -61,12 +61,12 @@ class PhoneMeshTest {
                 if (x > w / 2 - camera && x < w * 0.43f && y > h / 2 - camera && y < h / 2 - 0.07f * w) assertTrue(z > -front, what + " covers the camera");
                 if (Math.abs(x) > w / 2) assertTrue(y > h * 0.29f, what + " covers a button at " + y / h);
             }
-            assertEquals(c.skin() || java.util.Set.of("dog", "frog", "cat", "panda", "bunny", "axolotl", "bee", "shark").contains(c.id()), v.length > 0, what);
+            assertEquals(!java.util.Set.of("none", "carbon", "leather", "grid", "stripes", "sparkle").contains(c.id()), v.length > 0, what);
         }
     }
 
     @Test void everyCaseWithItsOwnColoursHasAPicture() {
-        assertEquals(13, PhoneCosmetics.CASES.stream().filter(c -> c.picture() || c.skin()).count());
+        assertEquals(13, PhoneCosmetics.CASES.stream().filter(PhoneCosmetics.Case::picture).count());
         for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) if (c.picture()) assertNotNull(getClass().getResource("/assets/craftphone/textures/gui/cases/" + c.id() + ".png"), c.id());
         assertNotNull(getClass().getResource("/assets/craftphone/textures/gui/cases/previews.png"));
     }

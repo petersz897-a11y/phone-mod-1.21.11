@@ -8,7 +8,7 @@ function rock(x, from, to, seed) { // a dripstone from the roof or the floor, it
 }
 play({
     id: 'bat', title: 'Cave Bat', colour: '#8A5CF6', help: 'Tap, or press the up arrow, to flap. Fly between the stones.',
-    start() { y = H * .45; vy = -120; way = 0; flap = 0; walls = []; for (let i = 0; i < 4; i++) walls.push(wall(W + 130 + i * SPACE)); },
+    start() { y = H * .45; vy = -330; way = 0; flap = 0; walls = []; for (let i = 0; i < 4; i++) walls.push(wall(W + 130 + i * SPACE)); },
     step(dt) {
         const speed = Math.min(235, 135 + score * 2);
         way += speed * dt; flap += dt;

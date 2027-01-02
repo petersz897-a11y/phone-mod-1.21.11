@@ -147,7 +147,7 @@ final class StoreCheck {
     }
 
     private void scoreIsKept(GameStore.Game g) {
-        browser.eval("slab.x=tower[tower.length-1].x;game.down();slab.x=-999;game.down();state");
+        browser.eval("(()=>{slab.x=tower[tower.length-1].x;game.down();slab.x=-999;game.down();return state})()");
         check.accept(state("over"), "a missed slab ends the game");
         String best = browser.eval("best");
         picture("play-stack-over");
@@ -170,7 +170,7 @@ final class StoreCheck {
     /** The browser itself keeps a game from the Internet, other programs of this computer, new windows and the phone's files. */
     private void rules() {
         int before = asked.get();
-        browser.eval("window.out='';for(const u of ['http://127.0.0.1:" + PORT + "/catalogue.json','https://example.com/'])fetch(u,{mode:'no-cors'}).then(()=>out+='open ',()=>out+='blocked ');new Image().src='http://127.0.0.1:" + PORT + "/snake.png';1");
+        browser.eval("(()=>{window.out='';for(const u of ['http://127.0.0.1:" + PORT + "/catalogue.json','https://example.com/'])fetch(u,{mode:'no-cors'}).then(()=>out+='open ',()=>out+='blocked ');new Image().src='http://127.0.0.1:" + PORT + "/snake.png';return 1})()");
         ctx.waitTicks(40);
         String got = browser.eval("out");
         check.accept(got.contains("blocked blocked") && asked.get() == before, "a game can't reach the Internet or this computer's other programs (" + got + ")");

@@ -131,7 +131,9 @@ public final class Gfx {
         if (c.picture()) {
             int i = PhoneCosmetics.CASES.stream().filter(PhoneCosmetics.Case::picture).toList().indexOf(c), part = DISC / CASE_COLUMNS;
             Identifier sheet = PhoneTextures.casePreviews();
-            if (sheet != null) part(ctx, sheet, x, y, size, size, i % CASE_COLUMNS * part, i / CASE_COLUMNS * part, part, 0xFFFFFFFF);
+            if (sheet == null) return;
+            part(ctx, sheet, x, y, size, size, i % CASE_COLUMNS * part, i / CASE_COLUMNS * part, part, 0xFFFFFFFF);
+            if (c.skin()) SkinFaces.drawFigure(ctx, x + (CASE_X + 50) * (float) size / CASE_VIEW, y + (CASE_Y + 56) * (float) size / CASE_VIEW, 4.3f * size / CASE_VIEW);
             return;
         }
         float k = (float) size / CASE_VIEW; // the same proportions: a phone of 100 x 200
@@ -141,7 +143,6 @@ public final class Gfx {
         Identifier pattern = PhoneTextures.get(c.pattern());
         part(ctx, pattern, 1, 1, w - 2, w - 2, 0, 0, DISC, body);
         part(ctx, pattern, 1, w - 1, w - 2, w, 0, 0, DISC, body);
-        if (c.skin()) SkinFaces.drawFigure(ctx, w / 2f, h * 0.49f, w * 0.72f / 16);
         int camera = Math.round(w * 0.42f), edge = Math.max(1, Math.round(w * 0.07f));
         round(ctx, edge, edge, camera, camera, Math.max(1, camera / 3), 0xFF1B1E24);
         pop(ctx);

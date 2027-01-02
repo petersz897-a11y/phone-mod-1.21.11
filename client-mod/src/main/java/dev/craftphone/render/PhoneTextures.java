@@ -173,56 +173,30 @@ public final class PhoneTextures {
         }
     }
 
+    /** A pattern is pixel art: 16 pixels on the phone's width, as on Minecraft's blocks. */
+    private static final int BLOCK = SIZE / 16;
+
     static int[] casePixels(String pattern) {
         int[] px = new int[SIZE * SIZE];
         Random r = new Random(pattern.hashCode());
-        float[][] cells = cellPoints(r, 4); // leather pebbles
-        for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) px[y * SIZE + x] = gray(shade(pattern, x, y, r, cells));
+        int block = pattern.equals("plain") || pattern.equals("white") ? 1 : BLOCK, n = SIZE / block;
+        for (int i = 0; i < n * n; i++) {
+            int colour = gray(shade(pattern, i % n, i / n, r));
+            for (int k = 0; k < block * block; k++) px[(i / n * block + k / block) * SIZE + i % n * block + k % block] = colour;
+        }
         return px;
     }
 
-    private static int shade(String pattern, int x, int y, Random r, float[][] cells) {
+    private static int shade(String pattern, int x, int y, Random r) {
         return switch (pattern) {
-            case "carbon" -> { // 2x2 twill: tows 4 px wide, rounded across, alternating direction
-                int cx = x / 4, cy = y / 4;
-                boolean horizontal = Math.floorMod(cx + cy, 4) < 2;
-                double across = horizontal ? (y % 4 + 0.5) / 4 : (x % 4 + 0.5) / 4;
-                yield (horizontal ? 96 : 70) + (int) (44 * Math.sin(Math.PI * across)) + r.nextInt(5);
-            }
-            case "leather" -> { // pebbled grain: creases where two pebbles meet
-                double[] f = worley(x, y, cells);
-                yield 192 + (int) (Math.min(1, (f[1] - f[0]) / 1.6) * 38) + r.nextInt(9) - 4;
-            }
-            case "grid" -> (x % 16 < 2 || y % 16 < 2) ? 150 : 236 + r.nextInt(4);
-            case "stripes" -> (x >= 48 && x < 58) || (x >= 70 && x < 80) ? 252 : (x == 47 || x == 58 || x == 69 || x == 80) ? 120 : 165;
-            case "sparkle" -> {
-                int g = r.nextInt(48);
-                yield g == 0 ? 255 : g < 3 ? 232 : 182 + r.nextInt(18);
-            }
+            case "carbon" -> (Math.floorMod(x + y, 4) < 2 ? 124 : 82) + r.nextInt(12); // a woven slant
+            case "leather" -> (x == 2 || x == 13) && y % 2 == 0 ? 246 : 176 + 12 * r.nextInt(4); // with two seams
+            case "grid" -> x % 4 == 0 || y % 4 == 0 ? 150 : 226 + 8 * r.nextInt(3);
+            case "stripes" -> x == 6 || x == 9 ? 252 : 156 + 8 * r.nextInt(3);
+            case "sparkle" -> r.nextInt(12) == 0 ? 255 : 170 + 10 * r.nextInt(4);
             case "white" -> 255;
             default -> 236 + r.nextInt(7) - 3; // plain: fine matte grain
         };
-    }
-
-    /** One random point per grid cell (tileable). */
-    private static float[][] cellPoints(Random r, int cell) {
-        int n = SIZE / cell;
-        float[][] p = new float[n * n][];
-        for (int i = 0; i < n * n; i++) p[i] = new float[]{(i % n + r.nextFloat()) * cell, (i / n + r.nextFloat()) * cell};
-        return p;
-    }
-
-    /** Distances to the nearest and second-nearest cell point, wrapping around the tile. */
-    private static double[] worley(int x, int y, float[][] pts) {
-        double d1 = 1e9, d2 = 1e9;
-        for (float[] p : pts) {
-            double dx = Math.abs(x + 0.5 - p[0]), dy = Math.abs(y + 0.5 - p[1]);
-            dx = Math.min(dx, SIZE - dx);
-            dy = Math.min(dy, SIZE - dy);
-            double d = Math.sqrt(dx * dx + dy * dy);
-            if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-        }
-        return new double[]{d1, d2};
     }
 
     /** Brushed metal: streaks along u (the outline), each row its own brightness. */
