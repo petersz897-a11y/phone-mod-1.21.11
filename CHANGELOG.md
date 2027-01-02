@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.0 - not released yet
+## 1.5.0 - 2027-01-02
 **New**
 - App Store. Eight games to download: Garden Snake, Brick Bash, Cave Bat, Dig Site, Sky Hop, Gem Match, Stack Up and Space Rocks. A game you get has its own icon on the home screen, plays without Internet and keeps your best score; remove it and it is gone. The store's list and games come from this project on GitHub, and the phone only keeps a file that is exactly the one in the list. Games run in the phone's browser, locked in: they can't go online or see your files.
 - Cases, in the App Store too: Dog, Frog, Cat, Panda, Bunny, Axolotl, Bee, Creeper, Melon, Enderman, Magma, Cherry, and Your skin, which has a figure of your own Minecraft skin on its back. They are pixel art in Minecraft's style, and ears, eyes, gills, snouts and paws stand out of the phone in blocks. The older cases (Carbon, Leather, Grid, Stripes, Sparkle) are pixel art now too.

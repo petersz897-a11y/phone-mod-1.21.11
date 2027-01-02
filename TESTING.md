@@ -1,5 +1,26 @@
 # Testing
 
+## 1.5.0 (2027-01-02)
+
+PC: RTX 4080 SUPER, Windows 11, normal Fabric. The test games were muted, so the checks that listen to the game's sound in a recording were left out. They ran on a desktop of their own while somebody played Minecraft on the same graphics card (about 95% busy).
+
+| Suite | Command (in `client-mod`) | Result |
+|---|---|---|
+| The whole test | `.\gradlew.bat prodClientGameTest --rerun` with `CRAFTPHONE_TEST_MUTED=1` | 1.21.11: all 582 passed |
+| App Store: list, download, the eight games, best score, pause, no Internet, update, remove, cases | the same with `-PgametestOnly=store` | 68 passed on each of the 24 versions |
+| The phone's model with every case, on every phone model | the same with `-PgametestOnly=model` | 93 passed on each of 1.21.11, 1.21.10, 1.21.8, 1.21.5, 1.21.4, 1.21.1, 1.20.4, 1.20.1, 1.19.4 and 1.19 |
+| Two players: messages, calls, video calls, recording with permission, games, gifts | `.\gradlew.bat runClientGameTest -PgametestOnly=live "-PtestBackend=<url>" -PnoWebcam` | 1.21.11: all 236 passed |
+| The games alone, each for six minutes of game time | `node store/check.mjs` | all eight fine |
+| Mod: unit tests | `.\gradlew.bat test --rerun` | 300 run, 0 failed (5 need a switch or a camera and are skipped) |
+
+What failed first:
+
+- The store on a small phone had "Remove" below the edge of the page, and a game ignored a tap in its first half second. Both are fixed.
+- On ten versions and in the first whole test, the check that the arrow keys steer the snake. It waited 0.4 seconds, too short for a game that slows down while the graphics card is busy. It now waits up to five seconds and no longer takes "game over" for an answer. All passed afterwards.
+- The first run with two players: finishing a video took 22 seconds, and the other player's test stopped waiting. In the 24 runs for 1.4.0 it took about one second, and the recorder is the same. The second run passed, with the other game still open.
+
+Not tested: playing in Lunar Client itself (only installed there); the whole test and two players on the versions before 1.21.11; the game's sound in recordings.
+
 ## 1.4.0 (2027-01-02)
 
 PC: RTX 4080 SUPER, Windows 11, normal Fabric. All with the code that was released, unless it says otherwise; afterwards only tests were changed. "Muted" means that the test games made no sound, so the checks that listen to the game's sound in a recording were left out.
