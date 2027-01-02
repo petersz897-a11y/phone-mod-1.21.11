@@ -17,7 +17,7 @@ public final class StoreApp extends PhoneApp {
     static final String CASES = "cases";
 
     private static final String[] TABS = {"Games", "Cases"};
-    private static final int COLUMNS = 3, NAME = 48; // how much room a name needs
+    private static final int NAME = 48, THREE = 120; // the room that a name and three cases side by side need
 
     private final Scroll gameScroll = new Scroll(), caseScroll = new Scroll(), pageScroll = new Scroll();
     private int tab;
@@ -119,9 +119,9 @@ public final class StoreApp extends PhoneApp {
     // ---- cases ----
     private void cases(Ui ui, Rect list, Rect whole) {
         ui.scrollClip(list, caseScroll);
-        int cell = (list.w() - 16) / COLUMNS, size = cell - 6, high = size + 14, y = list.y() - caseScroll.offset(), top = y, i = 0;
+        int columns = list.w() < THREE ? 2 : 3, cell = (list.w() - 16) / columns, size = cell - 6, high = size + 14, y = list.y() - caseScroll.offset(), top = y, i = 0;
         for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) {
-            Rect r = new Rect(list.x() + 8 + i % COLUMNS * cell + 1, y + i / COLUMNS * (high + 3), cell - 2, high);
+            Rect r = new Rect(list.x() + 8 + i % columns * cell + 1, y + i / columns * (high + 3), cell - 2, high);
             boolean on = PhoneCosmetics.phoneCase(os.settings().phoneCase) == c;
             if (on) Gfx.round(ui.ctx, r.inset(-1), 7, ui.theme.accent());
             Gfx.round(ui.ctx, r, 6, ui.lit(r));
@@ -131,7 +131,7 @@ public final class StoreApp extends PhoneApp {
             ui.onClick(r, () -> { os.settings().phoneCase = c.id(); os.saveSettings(); });
             i++;
         }
-        y += (i + COLUMNS - 1) / COLUMNS * (high + 3);
+        y += (i + columns - 1) / columns * (high + 3);
         y += ui.wrapped("Plain cases take the phone's colour. Other players see a phone without a case.", list.x() + 10, y + 3, list.w() - 20, ui.theme.muted()) + 8;
         caseScroll.measure(y - top, list.h());
         ui.setClip(whole);

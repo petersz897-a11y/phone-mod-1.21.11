@@ -51,12 +51,12 @@ public final class PhoneCosmetics {
             new Case("creeper", "Creeper", 0xFF4C9C40),
             new Case("melon", "Melon", 0xFF5C9528),
             new Case("ender", "Enderman", 0xFF17141C),
-            new Case("magma", "Magma block", 0xFF4A2018),
-            new Case("cherry", "Cherry tree", 0xFFEBA3CA),
-            new Case("carbon", "Carbon fibre", "carbon"),
+            new Case("magma", "Magma", 0xFF4A2018),
+            new Case("cherry", "Cherry", 0xFFEBA3CA),
+            new Case("carbon", "Carbon", "carbon"),
             new Case("leather", "Leather", "leather"),
             new Case("grid", "Grid", "grid"),
-            new Case("stripes", "Racing stripes", "stripes"),
+            new Case("stripes", "Stripes", "stripes"),
             new Case("sparkle", "Sparkle", "sparkle"));
 
     public static final List<Colour> COLOURS = List.of(
