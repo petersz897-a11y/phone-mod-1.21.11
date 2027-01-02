@@ -234,8 +234,10 @@ public final class PhoneDisplay {
     private void renderPage(Rect content, Runnable draw) {
         Gfx.clip(ui.ctx, content);
         ui.setClip(content);
+        ui.beginPage(content);
         draw.run();
         ui.endClip();
+        ui.endPage();
         ui.ctx.disableScissor();
     }
 
@@ -295,7 +297,6 @@ public final class PhoneDisplay {
             ui.onClick(pill, () -> callHidden = false);
         } else ui.text(PhoneClock.bare(LocalDateTime.now()), r.x() + 12, r.y() + 4, fg);
         BackendClient.State s = os.backend().state();
-        int dot = switch (s) { case ONLINE -> t.success(); case CONNECTING -> 0xFFF0B429; case OFFLINE -> t.danger(); default -> t.muted(); };
         int x = r.right() - 12;
         int unread = os.notifications().unreadCount();
         if (unread > 0) {
@@ -305,10 +306,20 @@ public final class PhoneDisplay {
             ui.text(u, x - w + 3, r.y() + 4, Ui.contrastOn(t.accent()));
             x -= w + 4;
         }
-        Gfx.circle(ui.ctx, x - 3, r.y() + 7, 2, dot);
+        signal(x - BARS_W, r.y() + 3, s, fg);
         if (dev.craftphone.record.RecordingIndicator.showing()) Gfx.circle(ui.ctx, r.x() + 44, r.y() + 7, 3, 0xFFFF3B30); // recording
-        if (os.settings().doNotDisturb && r.w() >= 130) ui.right("DND", x - 8, r.y() + 4, fg);
+        if (os.settings().doNotDisturb && r.w() >= 130) ui.right("DND", x - BARS_W - 3, r.y() + 4, fg);
         if (live && !locked && !(cm.active() && !callHidden)) ui.onClick(new Rect(r.x() + 50, r.y(), r.w() - 50, r.h()), () -> { shadeOpen = !shadeOpen; recentsOpen = false; });
+    }
+
+    private static final int BARS = 4, BARS_W = 11;
+
+    /** The connection to the phone's server as a phone shows it: full bars, bars that come and go, or faint ones with a red dot. */
+    private void signal(int x, int y, BackendClient.State s, int fg) {
+        boolean connecting = s == BackendClient.State.CONNECTING;
+        int lit = s == BackendClient.State.ONLINE ? BARS : connecting ? 1 + (int) (ui.now / 300 % BARS) : 0;
+        for (int i = 0; i < BARS; i++) Gfx.round(ui.ctx, x + i * 2.9f, y + 6.6f - i * 1.6f, 2f, 2.2f + i * 1.6f, 0.7f, Theme.alpha(fg, i < lit ? 0xFF : 0x50));
+        if (s == BackendClient.State.OFFLINE) Gfx.round(ui.ctx, x - 0.5f, y, 3.6f, 3.6f, 1.8f, os.theme().danger());
     }
 
     private void renderNavBar(Rect r, PhoneApp app, boolean recents) {

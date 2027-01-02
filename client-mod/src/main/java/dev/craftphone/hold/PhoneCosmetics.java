@@ -17,20 +17,20 @@ public final class PhoneCosmetics {
 
     /**
      * pattern: grayscale texture generated at runtime and tinted with the body colour. Or, with an edge colour, a case of its own
-     * colours: its back is the picture cases/(id).png (icons/cases.py), and PhoneCaseMesh builds what stands out of it.
+     * colours: its back is the picture cases/(id).png (icons/cases.py), and PhonePet hangs on it.
      */
     public record Case(String id, String name, String pattern, int edge) {
         Case(String id, String name, String pattern) { this(id, name, pattern, 0); }
         Case(String id, String name, int edge) { this(id, name, "plain", edge); }
 
         public boolean picture() { return edge != 0; }
-        /** Carries the figure of the player's own Minecraft skin. */
+        /** What hangs on it is the figure of the player's own Minecraft skin. */
         public boolean skin() { return id.equals("skin"); }
     }
 
     public record Colour(String name, int argb) {}
 
-    public record Wallpaper(String id, String name, int top, int bottom) {}
+    public record Wallpaper(String id, String name, int top, int bottom, String scene, int glow) {}
 
     public static final List<Model> MODELS = List.of(
             new Model("classic", "Classic", 0.20f, 0.40f, 0.024f, 0.012f, 0.026f, false),
@@ -65,16 +65,16 @@ public final class PhoneCosmetics {
             new Colour("Ocean", 0xFF2C6E9E), new Colour("Lava", 0xFFC0392B), new Colour("Lilac", 0xFF9B7FD0),
             new Colour("Sunshine", 0xFFF2C94C));
 
-    /** "theme" uses the current theme's own gradient. */
+    /** Landscapes painted by render/Wallpapers. "theme" is one in the current theme's colours. */
     public static final List<Wallpaper> WALLPAPERS = List.of(
-            new Wallpaper("theme", "Theme default", 0, 0),
-            new Wallpaper("sunset", "Sunset", 0xFFFF7E5F, 0xFF2D1B4E),
-            new Wallpaper("ocean", "Ocean", 0xFF2193B0, 0xFF0B2545),
-            new Wallpaper("forest", "Forest", 0xFF3E7C4F, 0xFF0F2417),
-            new Wallpaper("aurora", "Aurora", 0xFF00C9A7, 0xFF3A1C71),
-            new Wallpaper("nether", "Nether", 0xFF8E1B1B, 0xFF1A0505),
-            new Wallpaper("end", "The End", 0xFF6B4E9B, 0xFF0C0A14),
-            new Wallpaper("graphite", "Graphite", 0xFF4B4F58, 0xFF15171B));
+            new Wallpaper("theme", "Theme default", 0, 0, "hills", 0),
+            new Wallpaper("sunset", "Sunset", 0xFF3A2560, 0xFF160D26, "hills", 0xFFFF8A5C),
+            new Wallpaper("ocean", "Ocean", 0xFF0F4C75, 0xFF06182C, "ocean", 0xFF7FE8E0),
+            new Wallpaper("forest", "Forest", 0xFF1B4A42, 0xFF071410, "forest", 0xFFC9E88A),
+            new Wallpaper("aurora", "Aurora", 0xFF0B1437, 0xFF060A18, "aurora", 0xFF2BE6B0),
+            new Wallpaper("nether", "Nether", 0xFF3A0A0C, 0xFF1A0505, "nether", 0xFFFF6A1F),
+            new Wallpaper("end", "The End", 0xFF1A1030, 0xFF0C0A14, "end", 0xFFB98CFF),
+            new Wallpaper("graphite", "Graphite", 0xFF2B2E35, 0xFF101114, "hills", 0xFF8A919E));
 
     public static Model model(String id) { return MODELS.stream().filter(m -> m.id().equals(id)).findFirst().orElse(MODELS.get(0)); }
     public static Case phoneCase(String id) { return CASES.stream().filter(c -> c.id().equals(id)).findFirst().orElse(CASES.get(0)); }

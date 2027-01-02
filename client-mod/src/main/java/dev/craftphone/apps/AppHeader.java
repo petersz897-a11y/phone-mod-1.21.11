@@ -15,15 +15,16 @@ public final class AppHeader {
 
     /** Same, with a second action left of the first (e.g. Video next to Call). */
     public static Rect draw(Ui ui, Rect a, String title, Runnable back, String action, Runnable onAction, String action2, Runnable onAction2) {
+        ui.page(title, back != null);
         int x = a.x() + 10;
         if (back != null) {
             Rect b = new Rect(a.x() + 4, a.y() + 3, 16, 16);
             ui.sink(b);
-            Gfx.round(ui.ctx, b, 8, ui.lit(b, Theme.alpha(ui.theme.surfaceHover(), 0), ui.theme.surfaceHover()));
+            Gfx.round(ui.ctx, b, 8, ui.lit(b));
             Gfx.symbol(ui.ctx, "<", b.cx(), b.cy(), 12, ui.theme.accent());
             Gfx.pop(ui.ctx);
             ui.onClick(b, back);
-            x = b.right() + 2;
+            x = b.right() + 5;
         }
         float tight = action2 != null && a.w() < 120 ? 0.7f : 1; // two buttons on a small flat phone: leave room for the name
         int actionW = action == null ? 0 : (int) (ui.font.getWidth(action) * tight) + 12;
@@ -34,8 +35,8 @@ public final class AppHeader {
             actionW += w2 + 3;
         }
         int room = a.right() - x - actionW - 10;
-        float scale = ui.font.getWidth(title) * 1.25f <= room ? 1.25f : 1f;
-        if (scale > 1) ui.scaled(title, x, a.y() + 6, scale, ui.theme.text());
+        float scale = back == null && ui.font.getWidth(title) * 1.5f <= room ? 1.5f : ui.font.getWidth(title) * 1.25f <= room ? 1.25f : 1f;
+        if (scale > 1) ui.scaled(title, x, a.y() + (scale > 1.25f ? 5 : 6), scale, ui.theme.text());
         else ui.fit(title, x, a.y() + 7, room, ui.theme.text());
         return new Rect(a.x(), a.y() + 22, a.w(), a.h() - 22);
     }

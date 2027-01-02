@@ -59,6 +59,9 @@ public final class HeldPhoneRenderer {
         float[] corner = LiveScreenPolicy.cornerFrame(HUD_UNITS * PhoneLayer.windowScale, PhoneLayer.windowW, viewPx, slim);
         float inHand = VIEW * HELD_Z; // the view's height there
         float restX = lerp(turn, restX(), (PhoneLayer.windowW / viewPx / 2 - corner[2]) * inHand), restY = lerp(turn, HELD_Y, (corner[1] - 0.5f) * inHand);
+        PhonePet pet = PhonePet.of(PhoneCosmetics.phoneCase(s.phoneCase), model, false);
+        // What hangs at its left needs room there when the phone is at the window's left edge.
+        if (pet != null && f < 0) restX -= Math.max(0, pet.beside * HELD_HEIGHT / 0.40f - EDGE) * (1 - turn);
         if (drawArm) {
             // Vanilla's empty-hand pose puts the fist at the screen edge; shift it in under the phone, or to the edge of the raised one.
             float grip = lerp(turn, frame[0] * slim, wide[0]) / 2 * VIEW * FIST_Z - FIST_X;
@@ -118,6 +121,9 @@ public final class HeldPhoneRenderer {
 
     /** Vanilla's fist in its resting pose, and how much higher it holds the raised phone. */
     private static final float FIST_X = 0.53f, FIST_Z = 0.85f, GRIP_Y = 0.17f;
+
+    /** Between the phone in the hand and the window's edge. */
+    private static final float EDGE = 0.03f;
 
     private static final float TOSS = 0.27f, TOWARDS = 0.06f, INWARDS = 0.16f;
 
@@ -183,9 +189,10 @@ public final class HeldPhoneRenderer {
         PhoneCosmetics.Model model = PhoneCosmetics.model(s.phoneModel);
         PhoneCosmetics.Case c = PhoneCosmetics.phoneCase(s.phoneCase);
         PhoneMesh.of(model);
-        PhoneCaseMesh.of(c, model, false);
-        if (c.picture()) PhoneTextures.casePicture(c.id()); else PhoneTextures.get(c.pattern());
+        PhonePet.of(c, model, false);
+        if (c.picture()) { PhoneTextures.casePicture(c.id()); if (!c.skin()) PhoneTextures.petPicture(c.id()); } else PhoneTextures.get(c.pattern());
         PhoneTextures.get("white");
+        dev.craftphone.ui.Gfx.prepareWallpaper(PhoneOS.get().theme(), LiveScreen.W, LiveScreen.H);
         PhoneTextures.metal();
         PhoneTextures.lens();
     }
@@ -210,10 +217,8 @@ public final class HeldPhoneRenderer {
             submit(m, q, mesh, PhoneMesh.Mat.CASE, PhoneTextures.get(phoneCase.pattern()), bodyColour, light, eye);
             submit(m, q, mesh, PhoneMesh.Mat.FRAME, PhoneTextures.metal(), frame, light, eye);
         }
-        SkinFaces.Skin skin = phoneCase.skin() ? SkinFaces.own() : null;
-        if (!phoneCase.picture()) submit(m, q, mesh, PhoneMesh.Mat.LOGO, PhoneTextures.metal(), frame, light, eye);
-        PhoneCaseMesh parts = PhoneCaseMesh.of(phoneCase, model, skin != null && skin.slim());
-        submit(m, q, parts.vertices, parts.colours, skin == null ? RenderLayers.entitySolid(PhoneTextures.get("white")) : RenderLayers.entityCutout(skin.texture()), -1, 1, light, eye);
+        if (phoneCase.picture()) pet(m, q, model, phoneCase, light);
+        else submit(m, q, mesh, PhoneMesh.Mat.LOGO, PhoneTextures.metal(), frame, light, eye);
         submit(m, q, mesh, PhoneMesh.Mat.PLAIN, PhoneTextures.get("white"), -1, light, eye);
         submit(m, q, mesh, PhoneMesh.Mat.LENS, PhoneTextures.lens(), -1, light, eye);
         float maskLift = 0;
@@ -223,6 +228,61 @@ public final class HeldPhoneRenderer {
         m.translate(0, 0, maskLift);
         submit(m, q, mesh, PhoneMesh.Mat.MASK, PhoneTextures.get("white"), -1, light, eye);
         if (snap != null) submit(m, q, mesh, PhoneMesh.Mat.CORNERS, PhoneTextures.get("white"), -1, light, eye);
+        m.pop();
+    }
+
+    // ---- what hangs on the case ----
+    private static final double SWING_SECONDS = 1.15, SWING_DAMPING = 0.16, LONGEST_STEP = 0.05;
+    private static final float FROM_MOVING = 70, FROM_TURNING = 0.22f, SWAY = 3.2f; // degrees a second it starts to swing with, per block or degree a second the phone gets faster
+    private static final long START = System.nanoTime();
+    private static double swung, swinging, swungAt, lastX, lastYaw, lastSpeed, lastTurning;
+
+    /** How large what hangs on the phone is: the phone lies on its side without it, there it would hang over the hotbar. */
+    static float petSize() {
+        float t = LiveScreen.raised() ? Math.min(1, 2 * HeldPhoneController.get().hold().turn()) : 0;
+        return 1 - t * t * (3 - 2 * t);
+    }
+
+    /** It swings when the phone or the player moves, as something on a chain does. x: of the phone in the view */
+    private static void swing(double now, double x) {
+        double time = Math.min(LONGEST_STEP, now - swungAt), yaw = MinecraftClient.getInstance().player == null ? 0 : MinecraftClient.getInstance().player.getYaw();
+        boolean goesOn = now - swungAt < 0.5;
+        if (goesOn && time <= 0) return;
+        if (goesOn) {
+            double speed = (x - lastX) / time, turning = (yaw - lastYaw) / time, w = 2 * Math.PI / SWING_SECONDS;
+            swinging -= Math.max(-200, Math.min(200, FROM_MOVING * (speed - lastSpeed) + FROM_TURNING * (turning - lastTurning)));
+            lastSpeed = speed;
+            lastTurning = turning;
+            for (int i = 0; i < 4; i++) {
+                swinging -= (w * w * swung + 2 * SWING_DAMPING * w * swinging) * time / 4;
+                swung += swinging * time / 4;
+            }
+            if (Math.abs(swung) > PhonePet.WIDEST - SWAY) { swung = Math.copySign(PhonePet.WIDEST - SWAY, swung); swinging *= -0.3; }
+        } else swung = swinging = lastSpeed = lastTurning = 0;
+        swungAt = now;
+        lastX = x;
+        lastYaw = yaw;
+    }
+
+    private static void pet(MatrixStack m, OrderedRenderCommandQueue q, PhoneCosmetics.Model model, PhoneCosmetics.Case c, int light) {
+        float size = petSize();
+        SkinFaces.Skin skin = c.skin() ? SkinFaces.own() : null;
+        Identifier texture = skin == null ? PhoneTextures.petPicture(c.id()) : skin.texture(); // null for the moment it is being read
+        if (size <= 0 || texture == null) return;
+        PhonePet pet = PhonePet.of(c, model, skin != null && skin.slim());
+        double now = (System.nanoTime() - START) / 1e9;
+        if (PhoneOS.get().settings().reducedMotion) pet.pose(0, 0, 0);
+        else {
+            swing(now, m.peek().getPositionMatrix().m30());
+            pet.pose(now, (float) (swung + SWAY * Math.sin(2 * Math.PI * now / 2.9)), SWAY * (float) Math.sin(2 * Math.PI * now / 3.7));
+        }
+        m.push();
+        float x = -model.width() / 2;
+        m.translate(x, pet.armY, 0); // it goes into the phone's corner
+        m.scale(size, size, size);
+        m.translate(-x, -pet.armY, 0);
+        submit(m, q, pet.plain, pet.plainColours, RenderLayers.entitySolid(PhoneTextures.get("white")), -1, 1, light, null);
+        submit(m, q, pet.vertices, pet.colours, skin == null ? RenderLayers.entitySolid(texture) : RenderLayers.entityCutout(texture), -1, 1, light, null);
         m.pop();
     }
 

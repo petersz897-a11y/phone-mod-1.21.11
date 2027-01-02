@@ -38,18 +38,18 @@ final class LockScreen {
         int fg = Ui.contrastOn(t.wallpaperTop());
         LocalDateTime now = LocalDateTime.now();
         String time = PhoneClock.time(now);
-        ui.scaledCentered(time, s.cx(), s.y() + 28, Math.min(3.4f, (s.w() - 20f) / ui.font.getWidth(time)), fg);
         String date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH));
         if (ui.font.getWidth(date) > s.w() - 12) date = now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH));
-        ui.centered(date, s.cx(), s.y() + 62, Theme.alpha(fg, 0xC0));
+        ui.centered(date, s.cx(), s.y() + 24, Theme.alpha(fg, 0xD0));
+        ui.scaledCentered(time, s.cx(), s.y() + 35, Math.min(4.6f, (s.w() - 24f) / ui.font.getWidth(time)), fg);
 
-        int y = s.y() + 80;
+        int y = s.y() + 86;
         List<Notification> list = os.notifications().all();
         for (int i = 0; i < Math.min(3, list.size()); i++) {
             Notification n = list.get(i);
             AppInfo app = AppRegistry.byId(n.appId());
             Rect card = new Rect(s.x() + 8, y, s.w() - 16, 26);
-            Gfx.round(ui.ctx, card, 7, Theme.alpha(t.surface(), 0xC8));
+            Gfx.glass(ui.ctx, card, 9, Theme.alpha(t.surface(), 0xA8));
             boolean hide = os.settings().privatePreviews || os.hasPin();
             ui.text(ui.trim(app == null ? n.title() : app.name() + (hide ? "" : ": " + n.title()), card.w() - 30), card.x() + 7, card.y() + 4, t.text());
             ui.text(ui.trim(hide ? "Unlock to view" : dev.craftphone.record.RecordingRegions.message(n.body()), card.w() - 14), card.x() + 7, card.y() + 14, t.muted());
@@ -61,7 +61,7 @@ final class LockScreen {
         else {
             Rect hint = new Rect(s.x() + 20, s.bottom() - 34, s.w() - 40, 18);
             Gfx.push(ui.ctx, hint, 1 - 0.06f * ui.press("unlock"));
-            Gfx.round(ui.ctx, hint, 9, Theme.alpha(t.surface(), Math.round(0x90 + 0x50 * ui.hover("unlock", hint))));
+            Gfx.glass(ui.ctx, hint, 9, Theme.alpha(t.surface(), Math.round(0x80 + 0x50 * ui.hover("unlock", hint))));
             ui.centered("Click to unlock", hint.cx(), hint.y() + 5, t.text());
             Gfx.pop(ui.ctx);
             ui.onClick(s, "unlock", this::beginUnlock);
@@ -90,7 +90,7 @@ final class LockScreen {
             Rect r = new Rect(padX + (i % 3) * (key + 6), padY + (i / 3) * (key + 4), key, key);
             String k = keys[i], name = "key:" + k;
             Gfx.push(ui.ctx, r, 1 - 0.12f * ui.press(name));
-            Gfx.round(ui.ctx, r, key / 2, Theme.alpha(t.surface(), Math.round(0xA0 + 0x50 * ui.hover(name, r))));
+            Gfx.glass(ui.ctx, r, key / 2, Theme.alpha(t.surface(), Math.round(0x80 + 0x60 * ui.hover(name, r))));
             ui.centered(k, r.cx(), r.cy() - 4, t.text());
             Gfx.pop(ui.ctx);
             ui.onClick(r, name, () -> press(k));

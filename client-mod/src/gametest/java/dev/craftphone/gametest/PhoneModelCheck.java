@@ -64,8 +64,8 @@ final class PhoneModelCheck {
         check.accept(ctx.computeOnClient(c -> {
             float[] b = dev.craftphone.render.PhoneLayer.bounds();
             float w = c.getWindow().getScaledWidth();
-            return b != null && Math.abs((b[0] + b[2]) / 2 - w / 2) < w / 10;
-        }), "the phone is in the middle of " + name);
+            return b != null && b[0] >= 0 && b[2] <= w;
+        }), "nothing of the phone is cut off at the sides of " + name);
     }
 
     void run() {
@@ -172,14 +172,14 @@ final class PhoneModelCheck {
 
     /** Every case with its own picture or the player's skin: from behind, and what stands out of it from the front and the side. */
     private void cases() {
-        ctx.runOnClient(c -> PhoneOS.get().settings().heldScale = 0.8f); // ears need room
+        ctx.runOnClient(c -> PhoneOS.get().settings().heldScale = 0.8f); // room for what hangs beside it
         for (PhoneCosmetics.Case k : PhoneCosmetics.CASES) {
             if (!k.picture() && !k.skin()) continue;
             style("classic", 9, k.id());
             if (k.picture()) waitFor(() -> ctx.computeOnClient(c -> dev.craftphone.render.PhoneTextures.casePicture(k.id()) != null), 60);
             shot("craftphone-49-case-" + k.id() + "-back", 180);
             shot("craftphone-49-case-" + k.id() + "-front", 20);
-            shot("craftphone-49-case-" + k.id() + "-side", 235);
+            shot("craftphone-49-case-" + k.id() + "-side", 320);
         }
         for (PhoneCosmetics.Model m : PhoneCosmetics.MODELS) for (String k : new String[]{"skin", "dog"}) { style(m.id(), 3, k); shot("craftphone-49-case-" + k + "-on-" + m.id(), 200); }
     }

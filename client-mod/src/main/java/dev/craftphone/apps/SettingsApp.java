@@ -95,10 +95,10 @@ public final class SettingsApp extends PhoneApp {
             Rect r = new Rect(c.x() + (i % cols) * (w + 4), y + (i / cols) * 30, w, 27);
             boolean sel = t.id().equals(s.themeId);
             Gfx.round(ui.ctx, r, 6, sel ? ui.theme.accent() : ui.theme.card());
-            Rect sw = new Rect(r.x() + 3, r.y() + 3, 21, 21);
+            Rect sw = new Rect(r.x() + 4, r.y() + 5, 17, 17);
             Gfx.round(ui.ctx, sw.x(), sw.y(), sw.w(), sw.h(), 5, t.wallpaperTop());
-            Gfx.round(ui.ctx, sw.x() + 6, sw.y() + 6, 9, 9, 4, t.accent());
-            ui.fit(t.name(), r.x() + 28, r.cy() - 4, r.w() - 30, sel ? Ui.contrastOn(ui.theme.accent()) : ui.theme.text());
+            Gfx.round(ui.ctx, sw.x() + 4, sw.y() + 4, 9, 9, 4, t.accent());
+            ui.fit(t.name(), r.x() + 24, r.cy() - 4, r.w() - 27, sel ? Ui.contrastOn(ui.theme.accent()) : ui.theme.text());
             ui.onClick(r, () -> { s.themeId = t.id(); os.saveSettings(); });
         }
         y += ((Themes.ALL.size() + 1) / 2) * 30 + 4;

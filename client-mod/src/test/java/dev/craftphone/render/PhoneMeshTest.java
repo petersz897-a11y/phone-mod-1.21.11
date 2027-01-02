@@ -28,7 +28,13 @@ class PhoneMeshTest {
         for (PhoneCosmetics.Model model : PhoneCosmetics.MODELS) {
             PhoneMesh mesh = PhoneMesh.of(model);
             for (PhoneMesh.Mat mat : PhoneMesh.Mat.values()) windingMatchesNormals(mesh.vertices(mat), model.id() + " " + mat);
-            for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) for (boolean slim : new boolean[]{true, false}) windingMatchesNormals(PhoneCaseMesh.of(c, model, slim).vertices, model.id() + " " + c.id());
+            for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) for (boolean slim : new boolean[]{true, false}) {
+                PhonePet pet = PhonePet.of(c, model, slim);
+                if (pet == null) continue;
+                pet.pose(1.3, 20, -10);
+                windingMatchesNormals(pet.vertices, model.id() + " " + c.id());
+                windingMatchesNormals(pet.plain, model.id() + " the chain of " + c.id());
+            }
         }
     }
 
@@ -45,29 +51,47 @@ class PhoneMeshTest {
         }
     }
 
-    /** Ears may stand out of the case, but never over the screen, the camera or the buttons. */
-    @Test void whatStandsOutOfACaseIsInNobodysWay() {
+    /** The animal hangs beside the phone: never in front of the screen, over the camera or the buttons, whatever it is doing. */
+    @Test void whatHangsOnACaseIsInNobodysWay() {
         for (PhoneCosmetics.Model model : PhoneCosmetics.MODELS) for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) {
-            PhoneCaseMesh parts = PhoneCaseMesh.of(c, model, false);
+            PhonePet pet = PhonePet.of(c, model, false);
+            assertEquals(c.picture(), pet != null, c.id());
+            if (pet == null) continue;
             PhoneMesh phone = PhoneMesh.of(model);
-            float[] v = parts.vertices;
             String what = model.id() + " " + c.id();
-            assertTrue(v.length / S < 6000, what + ": " + v.length / S + " vertices");
-            assertEquals(v.length / S, parts.colours.length);
-            float w = model.width(), h = model.height(), front = model.depth() / 2, camera = w * (model.rugged() ? 0.57f : 0.49f);
-            for (int i = 0; i < v.length; i += S) {
-                float x = v[i], y = v[i + 1], z = v[i + 2];
-                if (Math.abs(x) < phone.displayHalfW && Math.abs(y) < phone.displayHalfH) assertTrue(z < front, what + " covers the screen");
-                if (x > w / 2 - camera && x < w * 0.43f && y > h / 2 - camera && y < h / 2 - 0.07f * w) assertTrue(z > -front, what + " covers the camera");
-                if (Math.abs(x) > w / 2) assertTrue(y > h * 0.29f, what + " covers a button at " + y / h);
+            assertTrue(pet.vertices.length / S < 1500, what + ": " + pet.vertices.length / S + " vertices");
+            assertEquals(pet.vertices.length / S, pet.colours.length);
+            assertEquals(pet.plain.length / S, pet.plainColours.length);
+            for (double t = 0; t < 12; t += 0.17) {
+                pet.pose(t, 0, 0);
+                float[] v = pet.vertices;
+                for (int i = 0; i < v.length; i += S) {
+                    float x = v[i], y = v[i + 1];
+                    assertTrue(x < -phone.displayHalfW || v[i + 2] < 0, what + " covers the screen at " + t);
+                    assertTrue(x < 0, what + " covers the camera");
+                    assertTrue(-x - model.width() / 2 < pet.left && y > pet.bottom() && y < pet.top() && Math.abs(v[i + 2]) < pet.deep, what + " is out of its place at " + t + ": " + x + " " + y + " " + v[i + 2]);
+                }
             }
-            assertEquals(!java.util.Set.of("none", "carbon", "leather", "grid", "stripes", "sparkle").contains(c.id()), v.length > 0, what);
+        }
+    }
+
+    @Test void whatHangsOnACaseMovesAndHoldsStillWithReducedMotion() {
+        for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) {
+            PhonePet pet = PhonePet.of(c, PhoneCosmetics.MODELS.get(0), false);
+            if (pet == null) continue;
+            pet.pose(0, 0, 0);
+            float[] before = pet.vertices.clone();
+            pet.pose(0, 0, 0);
+            assertArrayEquals(before, pet.vertices, c.id());
+            pet.pose(0.4, 0, 0);
+            assertFalse(java.util.Arrays.equals(before, pet.vertices), c.id() + " moves");
         }
     }
 
     @Test void everyCaseWithItsOwnColoursHasAPicture() {
         assertEquals(13, PhoneCosmetics.CASES.stream().filter(PhoneCosmetics.Case::picture).count());
         for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) if (c.picture()) assertNotNull(getClass().getResource("/assets/craftphone/textures/gui/cases/" + c.id() + ".png"), c.id());
+        for (PhoneCosmetics.Case c : PhoneCosmetics.CASES) if (c.picture() && !c.skin()) assertNotNull(getClass().getResource("/assets/craftphone/textures/gui/cases/pet_" + c.id() + ".png"), c.id());
         assertNotNull(getClass().getResource("/assets/craftphone/textures/gui/cases/previews.png"));
     }
 
@@ -133,15 +157,18 @@ class PhoneMeshTest {
         for (int i = 0; i < lens.length; i += S) assertTrue(lens[i + 2] < -classic.depth() / 2, "lenses sit on the back module");
     }
 
-    @Test void theWallpaperIsOpaqueAndItsGlowHasNoEdge() {
-        int n = PhoneTextures.SIZE;
-        int[] px = PhoneTextures.wallpaperPixels(0xFF203050, 0xFF10131A, 0xFF5B8CFF, 2.1);
-        for (int i = 0; i < px.length; i++) {
-            assertEquals(0xFF, px[i] >>> 24, "opaque");
-            if (i % n > 0) for (int shift = 0; shift < 24; shift += 8)
-                assertTrue(Math.abs((px[i] >> shift & 0xFF) - (px[i - 1] >> shift & 0xFF)) <= 3, "no edge at " + i % n + ", " + i / n);
+    @Test void everyWallpaperIsOpaqueCalmAtTheTopAndAlwaysTheSame() {
+        int n = 256;
+        for (PhoneCosmetics.Wallpaper w : PhoneCosmetics.WALLPAPERS) {
+            int top = w.top() == 0 ? 0xFF18203A : w.top(), bottom = w.bottom() == 0 ? 0xFF0A0D18 : w.bottom(), glow = w.glow() == 0 ? 0xFF5B8CFF : w.glow();
+            int[] px = Wallpapers.paint(n, w.scene(), top, bottom, glow, 2.1);
+            for (int c : px) assertEquals(0xFF, c >>> 24, w.id() + " is opaque");
+            assertArrayEquals(px, Wallpapers.paint(n, w.scene(), top, bottom, glow, 2.1), w.id());
+            if (w.id().equals("aurora") || w.id().equals("nether")) continue; // light and rocks up there
+            int clear = 0;
+            for (int i = 0; i < n * n / 8; i++) if (Math.abs((px[i] >> 8 & 0xFF) - (top >> 8 & 0xFF)) < 24) clear++;
+            assertTrue(clear > n * n / 8 * 0.97, w.id() + ": the time is readable on its sky");
         }
-        assertTrue((px[n / 6 * n + 2] & 0xFF) > (px[n / 6 * n + n - 3] & 0xFF) + 20, "the accent colour glows at the upper left");
     }
 
     @Test void texturesTileAndMipmapsAverage() {

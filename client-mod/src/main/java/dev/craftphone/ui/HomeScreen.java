@@ -136,13 +136,26 @@ public final class HomeScreen {
         int top = area.y() + 4;
         Rect search = new Rect(area.x() + 8, top, area.w() - 16 - 38, 14);
         Gfx.push(ui.ctx, search, 1 - 0.04f * ui.press("home:search"));
-        Gfx.round(ui.ctx, search, 7, Theme.mix(Theme.alpha(t.surface(), 0xB0), t.surfaceHover(), ui.hover("home:search", search)));
-        ui.muted("Search", search.x() + 8, search.y() + 3);
+        Gfx.glass(ui.ctx, search, 7, Theme.mix(Theme.alpha(t.surface(), 0x88), Theme.alpha(t.surfaceHover(), 0xC0), ui.hover("home:search", search)));
+        Gfx.round(ui.ctx, search.x() + 6, search.y() + 3.6f, 5.6f, 5.6f, 2.8f, Theme.alpha(fg, 0xB0)); // a magnifying glass
+        Gfx.round(ui.ctx, search.x() + 7.1f, search.y() + 4.7f, 3.4f, 3.4f, 1.7f, Theme.alpha(Theme.mix(t.surface(), t.wallpaperTop(), 0.5f), 0xFF));
+        Gfx.push(ui.ctx, search.x() + 10.6f, search.y() + 8.4f, 1);
+        Gfx.rotate(ui.ctx, 45);
+        Gfx.round(ui.ctx, 0f, -0.6f, 3.2f, 1.2f, 0.6f, Theme.alpha(fg, 0xB0));
+        Gfx.pop(ui.ctx);
+        ui.text("Search", search.x() + 17, search.y() + 3, Theme.alpha(fg, 0xB0));
         Gfx.pop(ui.ctx);
         ui.onClick(search, "home:search", () -> os.open("search"));
         Rect topBtn = new Rect(search.right() + 4, top, 34, 14);
         if (editMode) ui.button(topBtn, "Done", true, this::exitEdit);
-        else ui.button(topBtn, "All", () -> { allApps = true; allScroll.toTop(); menuFor = null; });
+        else {
+            Gfx.push(ui.ctx, topBtn, 1 - 0.07f * ui.press("home:all"));
+            Gfx.glass(ui.ctx, topBtn, 7, Theme.mix(Theme.alpha(t.surface(), 0x88), Theme.alpha(t.surfaceHover(), 0xC0), ui.hover("home:all", topBtn)));
+            ui.fit("All", topBtn, fg);
+            Gfx.pop(ui.ctx);
+            ui.onClick(topBtn, "home:all", () -> { allApps = true; allScroll.toTop(); menuFor = null; });
+            ui.mark("All", topBtn);
+        }
 
         // Dock (icons sized like the grid's), page dots, then the grid fills what is left.
         HomeLayout.Metrics pre = HomeLayout.metrics(area.w(), 200);
@@ -212,7 +225,7 @@ public final class HomeScreen {
 
         // Dock.
         boolean dockTarget = drop != null && drop.kind == Kind.DOCK;
-        Gfx.round(ui.ctx, dockR, 10, dockTarget ? Theme.alpha(drop.valid ? t.accent() : t.danger(), 0x70) : Theme.alpha(t.surface(), 0x80));
+        Gfx.glass(ui.ctx, dockR, 12, dockTarget ? Theme.alpha(drop.valid ? t.accent() : t.danger(), 0x70) : Theme.alpha(t.surface(), 0x78));
         List<String> dockShown = new ArrayList<>(m.dock);
         dockShown.remove(dragId);
         dockDisplay = new ArrayList<>(dockShown);
@@ -347,6 +360,7 @@ public final class HomeScreen {
     private void drawIcon(Ui ui, String key, AppInfo info, Rect r) {
         float scale = lift(ui, key, r);
         if (info.id().equals(flying)) { flyingScale = scale; Gfx.pop(ui.ctx); return; }
+        Gfx.iconShadow(ui.ctx, r.x(), r.y(), r.w());
         icon(ui, info, r.x(), r.y(), r.w());
         int badge = os.notifications().unreadFor(info.id());
         if (badge > 0) {
@@ -364,7 +378,7 @@ public final class HomeScreen {
     }
 
     private void folderTile(Ui ui, HomeLayout.Model m, String id, Rect r, boolean target) {
-        Gfx.round(ui.ctx, r, Math.max(4, r.w() / 4), Theme.alpha(ui.theme.surface(), target ? 0xF0 : 0xC0));
+        Gfx.glass(ui.ctx, r, Math.max(4, r.w() / 4), Theme.alpha(ui.theme.surface(), target ? 0xE0 : 0x90));
         List<String> apps = m.folders.getOrDefault(id, List.of());
         int mini = Math.max(5, (r.w() - 6) / 2 - 1);
         for (int i = 0; i < Math.min(4, apps.size()); i++) {
@@ -374,19 +388,20 @@ public final class HomeScreen {
         }
     }
 
+    /** The time, large and straight on the wallpaper, with the date and what is new under it. */
     private void clockWidget(Ui ui, Rect w, Theme t) {
-        Gfx.round(ui.ctx, w, 9, Theme.alpha(t.surface(), 0x90));
+        int fg = Ui.contrastOn(t.wallpaperTop());
         LocalDateTime now = LocalDateTime.now();
         String time = PhoneClock.time(now), date = now.format(DATE);
-        int timeH = Math.max(8, Math.min(22, w.h() - 16));
-        float scale = Math.min(timeH / 8f, (w.w() * 0.55f) / ui.font.getWidth(time));
-        ui.scaled(time, w.x() + 7, w.y() + 4, scale, t.text());
+        float scale = Math.min(Math.max(8, Math.min(30, w.h() - 15)) / 8f, (w.w() * 0.8f) / ui.font.getWidth(time));
+        int y = w.y() + Math.max(1, Math.round((w.h() - 8 * scale - 12) / 2));
+        ui.scaled(time, w.x() + 5, y, scale, fg);
         int unread = os.notifications().unreadCount();
         BackendClient b = os.backend();
         String status = unread > 0 ? unread + " new" : switch (b.state()) { case ONLINE -> friendsOnline(); case CONNECTING -> "..."; case OFFLINE -> "Offline"; default -> ""; };
-        int ty = Math.min(w.bottom() - 10, w.y() + 6 + Math.round(8 * scale));
-        ui.muted(date, w.x() + 8, ty);
-        if (ui.font.getWidth(status) < w.w() - ui.font.getWidth(date) - 24) ui.right(status, w.right() - 7, ty, unread > 0 ? t.accent() : t.muted());
+        int ty = Math.min(w.bottom() - 9, y + 3 + Math.round(8 * scale));
+        ui.text(date, w.x() + 6, ty, Theme.alpha(fg, 0xC8));
+        if (ui.font.getWidth(status) < w.w() - ui.font.getWidth(date) - 22) ui.right(status, w.right() - 6, ty, unread > 0 ? Theme.mix(t.accent(), fg, 0.35f) : Theme.alpha(fg, 0xA0));
     }
 
     private static String friendsOnline() {

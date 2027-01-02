@@ -12,6 +12,27 @@ public final class Gfx {
 
     private static final int DISC = PhoneTextures.SIZE, HALF = DISC / 2;
 
+    /** A panel like frosted glass over the wallpaper: see-through, with light along its edge. */
+    public static void glass(DrawContext ctx, Rect r, int radius, int color) {
+        boolean dark = Ui.contrastOn(0xFF000000 | color) == 0xFFFFFFFF;
+        round(ctx, r.x(), r.y(), r.w(), r.h(), (float) radius, Theme.alpha(0xFFFFFF, dark ? 0x2C : 0x60));
+        round(ctx, r.x() + HAIR, r.y() + HAIR, r.w() - 2 * HAIR, r.h() - 2 * HAIR, radius - HAIR, color);
+    }
+
+    /** A solid button that catches a little light from above. */
+    public static void raised(DrawContext ctx, Rect r, int radius, int color) {
+        round(ctx, r, radius, Theme.mix(color, 0xFFFFFFFF, 0.28f));
+        round(ctx, r.x(), r.y() + HAIR, r.w(), r.h() - HAIR, (float) radius, color);
+    }
+
+    private static final float HAIR = 0.5f;
+
+    /** The soft shadow under an icon. */
+    public static void iconShadow(DrawContext ctx, int x, int y, int size) {
+        int out = Math.round(size * 0.22f);
+        part(ctx, PhoneTextures.shade(), x - out, y - out + Math.max(1, size / 12), size + 2 * out, size + 2 * out, 0, 0, DISC, 0x90FFFFFF);
+    }
+
     /** Filled rectangle with smooth rounded corners: four quarter discs and three plain strips, all from one texture. */
     public static void round(DrawContext ctx, int x, int y, int w, int h, int r, int color) {
         r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
@@ -99,15 +120,35 @@ public final class Gfx {
         return new Rect(x, y, -Math.floorDiv(-p.right(), k) - x, -Math.floorDiv(-p.bottom(), k) - y);
     }
 
-    /** The wallpaper: its two colours with a soft glow of the accent colour in two corners. */
+    /** The light at the horizon of a wallpaper without a colour of its own: the accent's. */
+    private static int glow(PhoneCosmetics.Wallpaper w, Theme t) {
+        if (w.glow() != 0) return w.glow();
+        if (t.id().equals("minecraft")) return DAYLIGHT;
+        if (Ui.contrastOn(t.wallpaperTop()) != 0xFFFFFFFF) return Theme.mix(t.accent(), 0xFFFFFFFF, 0.55f);
+        return t.accent() == 0xFFFFFFFF ? Theme.mix(t.accent(), t.wallpaperTop(), 0.48f) : t.accent();
+    }
+
+    private static final int DAYLIGHT = 0xFFBFE4FF;
+
+    private static Identifier wallpaperPicture(Theme t, int w, int h) {
+        PhoneCosmetics.Wallpaper chosen = PhoneCosmetics.wallpaper(dev.craftphone.os.PhoneOS.get().settings().wallpaper);
+        return PhoneTextures.wallpaper(chosen.scene(), t.wallpaperTop(), t.wallpaperBottom(), glow(chosen, t), w, h);
+    }
+
+    /** Paints it before it is needed, or the first picture of the phone would come late. */
+    public static void prepareWallpaper(Theme t, int w, int h) { wallpaperPicture(t, w, h); }
+
+    /** The wallpaper; its two colours alone while it is being painted. */
     public static void wallpaper(DrawContext ctx, Rect r, Theme t) { wallpaper(ctx, r, t, 1); }
 
     /** @param alpha 0 to 1: how much it covers what is there */
     public static void wallpaper(DrawContext ctx, Rect r, Theme t, float alpha) {
         if (r.w() <= 0 || r.h() <= 0) return;
         int edge = PhoneTextures.WALLPAPER_EDGE;
-        part(ctx, PhoneTextures.wallpaper(t.wallpaperTop(), t.wallpaperBottom(), t.accent(), r.w(), r.h()), r.x(), r.y(), r.w(), r.h(), edge, edge, DISC - 2 * edge,
-                Theme.alpha(0xFFFFFF, Math.round(255 * alpha)));
+        int a = Math.round(255 * alpha);
+        Identifier picture = wallpaperPicture(t, r.w(), r.h());
+        if (picture == null) vGradient(ctx, r, Theme.alpha(t.wallpaperTop(), a), Theme.alpha(t.wallpaperBottom(), a));
+        else part(ctx, picture, r.x(), r.y(), r.w(), r.h(), edge, edge, DISC - 2 * edge, Theme.alpha(0xFFFFFF, a));
     }
 
     /** An app's icon; false when there is no picture (yet). */
@@ -124,7 +165,7 @@ public final class Gfx {
         part(ctx, SPRITES, x, y, size, size, column * 16, row * 16, 16, tint);
     }
 
-    private static final int CASE_COLUMNS = 4, CASE_VIEW = 250, CASE_X = 75, CASE_Y = 42; // the sheet of small pictures, see icons/cases.py
+    private static final int CASE_COLUMNS = 4, CASE_VIEW = 250, CASE_X = 75, CASE_Y = 25; // the sheet of small pictures, see icons/cases.py
 
     /** The back of the phone in a case, small, in a square. */
     public static void phoneCase(DrawContext ctx, PhoneCosmetics.Case c, int x, int y, int size, int body) {
@@ -133,7 +174,7 @@ public final class Gfx {
             Identifier sheet = PhoneTextures.casePreviews();
             if (sheet == null) return;
             part(ctx, sheet, x, y, size, size, i % CASE_COLUMNS * part, i / CASE_COLUMNS * part, part, 0xFFFFFFFF);
-            if (c.skin()) SkinFaces.drawFigure(ctx, x + (CASE_X + 50) * (float) size / CASE_VIEW, y + (CASE_Y + 56) * (float) size / CASE_VIEW, 4.3f * size / CASE_VIEW);
+            if (c.skin()) SkinFaces.drawFigure(ctx, x + 162 * (float) size / CASE_VIEW, y + 57 * (float) size / CASE_VIEW, 4.4f * size / CASE_VIEW);
             return;
         }
         float k = (float) size / CASE_VIEW; // the same proportions: a phone of 100 x 200

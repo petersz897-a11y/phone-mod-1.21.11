@@ -53,12 +53,29 @@ public final class PhoneTextures {
     public static final int WALLPAPER_EDGE = 1;
 
     /**
-     * The whole wallpaper for a screen of this shape. Ready mixed, because Minecraft up to 1.21.1 leaves out pixels that are less than
-     * a tenth there, which gives a glow a hard edge.
+     * The whole wallpaper for a screen of this shape (see {@link Wallpapers}); null while it is being painted. Only the last few are kept.
      */
-    public static Identifier wallpaper(int top, int bottom, int accent, int width, int height) {
-        return texture(String.format("wallpaper_%08x_%08x_%08x_%d_%d", top, bottom, accent, width, height), () -> wallpaperPixels(top, bottom, accent, (double) height / width));
+    public static Identifier wallpaper(String scene, int top, int bottom, int glow, int width, int height) {
+        int tenths = Math.round(10f * height / width); // the phones hardly differ: one picture does for them all
+        String name = String.format("wallpaper_%s_%08x_%08x_%08x_%d", scene, top, bottom, glow, tenths);
+        CompletableFuture<int[]> pixels = ICONS.computeIfAbsent("/" + name, n -> CompletableFuture.supplyAsync(() -> Wallpapers.paint(WALLPAPER_SIZE, scene, top, bottom, glow, tenths / 10.0)));
+        if (!pixels.isDone()) return null;
+        if (!SHOWN_WALLPAPERS.contains(name)) {
+            SHOWN_WALLPAPERS.add(name);
+            if (SHOWN_WALLPAPERS.size() > WALLPAPERS_KEPT) {
+                String old = SHOWN_WALLPAPERS.remove(0);
+                ICONS.remove("/" + old);
+                MinecraftClient.getInstance().getTextureManager().destroyTexture(CACHE.remove(old));
+            }
+        }
+        return texture(name, pixels::join);
     }
+
+    private static final int WALLPAPER_SIZE = 1024, WALLPAPERS_KEPT = 3;
+    private static final java.util.List<String> SHOWN_WALLPAPERS = new java.util.ArrayList<>();
+
+    /** A soft dark spot with a square in its middle half: the shadow under an icon. */
+    public static Identifier shade() { return texture("shade", PhoneTextures::shadePixels); }
 
     /** An app's icon in its rounded shape; null while its file is still being read, and when it has none. */
     public static Identifier icon(String app) {
@@ -75,6 +92,9 @@ public final class PhoneTextures {
 
     /** The back of a case with its own colours; null while its file is still being read. */
     public static Identifier casePicture(String id) { return picture("cases/" + id); }
+
+    /** What hangs on that case (icons/pets.py); null while the file is still being read. */
+    public static Identifier petPicture(String id) { return picture("cases/pet_" + id); }
 
     /** The small pictures of those cases to choose from, in one (icons/cases.py); null while the file is still being read. */
     public static Identifier casePreviews() { return picture("cases/previews"); }
@@ -112,22 +132,16 @@ public final class PhoneTextures {
     }
 
     /** The two colours from top to bottom, with a glow around the left side at a third of the width from the top and one around the lower right corner. */
-    static int[] wallpaperPixels(int top, int bottom, int accent, double ratio) {
+    private static final double RIM = 0.012; // of the icon's width
+
+    static int[] shadePixels() {
         int[] px = new int[SIZE * SIZE];
-        int second = Theme.mix(accent, 0xFFB04CFF, 0.6f);
+        double c = SIZE / 2.0;
         for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) {
-            double u = (x + 0.5 - WALLPAPER_EDGE) / (SIZE - 2 * WALLPAPER_EDGE), v = (y + 0.5 - WALLPAPER_EDGE) / (SIZE - 2 * WALLPAPER_EDGE);
-            int color = Theme.mix(top, bottom, (float) Math.max(0, Math.min(1, v)));
-            color = Theme.mix(color, accent, 0.28f * glow(Math.hypot(u, v * ratio - 1 / 3.0)));
-            px[y * SIZE + x] = Theme.mix(color, second, 0.25f * glow(Math.hypot(1 - u, (1 - v) * ratio))) | 0xFF000000;
+            double u = Math.max(0, Math.abs(x + 0.5 - c) / c - 0.3) / 0.7, v = Math.max(0, Math.abs(y + 0.5 - c) / c - 0.3) / 0.7, left = Math.max(0, 1 - Math.hypot(u, v));
+            px[y * SIZE + x] = (int) Math.round(255 * left * left * (3 - 2 * left)) << 24;
         }
         return px;
-    }
-
-    /** Light that fades out evenly from the middle (1) to a distance of 1 (0). */
-    private static float glow(double distance) {
-        double left = Math.max(0, 1 - distance);
-        return (float) (left * left * (3 - 2 * left));
     }
 
     /** The icon's square picture, cut to a shape whose sides run into its corners without a visible seam (a superellipse). */
@@ -139,7 +153,9 @@ public final class PhoneTextures {
         for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
             double u = Math.abs(x + 0.5 - c) / half, v = Math.abs(y + 0.5 - c) / half;
             double inside = (1 - Math.pow(Math.pow(u, 5) + Math.pow(v, 5), 0.2)) * half + 0.5;
-            px[y * n + x] = (int) Math.round(255 * Math.max(0, Math.min(1, inside))) << 24 | px[y * n + x] & 0xFFFFFF;
+            double rim = Math.max(0, 1 - Math.abs(inside - RIM * n) / (RIM * n)) * (y < c ? 0.42 : 0.14) * Math.abs(1 - 2.0 * y / n); // light along its edge, most at the top
+            int lit = Theme.mix(px[y * n + x], 0xFFFFFFFF, (float) rim);
+            px[y * n + x] = (int) Math.round(255 * Math.max(0, Math.min(1, inside))) << 24 | lit & 0xFFFFFF;
         }
         return px;
     }

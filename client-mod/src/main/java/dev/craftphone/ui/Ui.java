@@ -110,6 +110,8 @@ public final class Ui {
     public void setClip(Rect r) {
         if (shifted) Gfx.pop(ctx);
         shifted = false;
+        if (scrolled != null) scrollBar(clip, scrolled);
+        scrolled = null;
         if (cut) ctx.disableScissor();
         cut = r.w() > 0 && !r.equals(whole); // an empty area only takes no clicks
         if (cut) Gfx.clip(ctx, r);
@@ -122,9 +124,62 @@ public final class Ui {
     /** The same as {@link #setClip} for a scrolled list, whose rows are drawn at {@link Scroll#offset}: moves them by the rest, until the next clip. */
     public void scrollClip(Rect r, Scroll scroll) {
         setClip(r);
-        moving |= scroll.glide();
+        scrolled = scroll;
+        scrolling = scroll.glide();
+        moving |= scrolling;
         shifted = scroll.rest() > 0;
         if (shifted) Gfx.push(ctx, 0, -scroll.rest(), 1);
+    }
+
+    private Scroll scrolled; // the list being drawn
+    private boolean scrolling;
+
+    /** Shows where in the list one is, while it moves. */
+    private void scrollBar(Rect view, Scroll scroll) {
+        float shown = ease("bar@" + view.x() + "," + view.y(), scrolling ? 1 : 0);
+        float[] bar = scroll.bar();
+        if (bar == null || shown < 0.05f) return;
+        float room = view.h() - 4, h = Math.max(10, room * bar[1]), y = Math.min(room - h, room * bar[0]);
+        Gfx.round(ctx, view.right() - 3.5f, view.y() + 2 + y, 2, h, 1, Theme.alpha(theme.muted(), Math.round(0xB0 * shown)));
+    }
+
+    // ---- pages of an app ----
+    private static final float PAGE_SHIFT = 0.22f; // of the page's width
+    private final Spring paged = new Spring(1 / EASE_MS, 1);
+    private Rect pageArea; // null where pages do not slide
+    private boolean pageMoved, deeper;
+    private String pageApp, pageTitle;
+
+    void beginPage(Rect area) { pageArea = area; pageMoved = false; }
+
+    /**
+     * An app draws the page with this title from here on. One that is opened from another comes in from the right, and going back
+     * brings the other one in from the left. @param inner whether it has a way back
+     */
+    public void page(String title, boolean inner) {
+        if (pageArea == null || pageMoved) return;
+        String was = pageTitle;
+        boolean same = java.util.Objects.equals(app, pageApp);
+        String now = inner ? title : "";
+        pageApp = app;
+        pageTitle = now;
+        if (!same) paged.snap(1);
+        else if (!now.equals(was)) { paged.snap(0); deeper = inner; }
+        float in = glide(paged, 1, 0.004);
+        if (in >= 1) return;
+        pageMoved = true;
+        Gfx.push(ctx, (deeper ? 1 : -1) * (1 - in) * PAGE_SHIFT * pageArea.w(), 0, 1);
+    }
+
+    /** Ends the page; while it comes in, it grows out of the background. */
+    void endPage() {
+        if (pageMoved) {
+            Gfx.pop(ctx);
+            float in = (float) paged.now();
+            ctx.fill(pageArea.x(), pageArea.y(), pageArea.right(), pageArea.bottom(), Theme.alpha(theme.surface(), Math.round(255 * Math.max(0, 1 - in * 1.25f))));
+        }
+        pageArea = null;
+        pageMoved = false;
     }
 
     public boolean hovered(Rect r) { return !inert && r.contains(mouseX, mouseY) && (clip == null || clip.contains(mouseX, mouseY)); }
@@ -299,9 +354,11 @@ public final class Ui {
 
     public int wrappedHeight(String s, int width) { return font.wrapLines(Text.literal(s), Math.max(10, width)).size() * 10; }
 
-    public void card(Rect r) { Gfx.round(ctx, r, 6, theme.card()); }
+    public void card(Rect r) { Gfx.round(ctx, r, 8, theme.card()); }
 
     // ---- widgets ----
+    private static final int ROUND = 8;
+
     public boolean button(Rect r, String label, Runnable action) { return button(r, label, false, action); }
 
     public boolean button(Rect r, String label, boolean primary, Runnable action) {
@@ -309,7 +366,8 @@ public final class Ui {
         float hot = hover(key, r);
         int bg = primary ? Theme.mix(theme.accent(), 0xFFFFFFFF, 0.15f * hot) : Theme.mix(theme.card(), theme.surfaceHover(), hot);
         Gfx.push(ctx, r, 1 - 0.07f * press(key));
-        Gfx.round(ctx, r, Math.min(6, r.h() / 2), bg);
+        if (primary) Gfx.raised(ctx, r, Math.min(ROUND, r.h() / 2), bg);
+        else Gfx.round(ctx, r, Math.min(ROUND, r.h() / 2), bg);
         int fg = primary ? contrastOn(theme.accent()) : theme.text();
         if (!Gfx.symbol(ctx, label, r.cx(), r.cy(), Math.min(10, r.h() - 2), fg)) fit(label, r, fg);
         Gfx.pop(ctx);
@@ -342,7 +400,7 @@ public final class Ui {
     public void row(Rect r, String title, String subtitle, String rightText, Runnable action) {
         String key = key(title, r);
         Gfx.push(ctx, r, action == null ? 1 : 1 - 0.03f * press(key));
-        Gfx.round(ctx, r, 5, action == null ? theme.card() : Theme.mix(theme.card(), theme.surfaceHover(), hover(key, r)));
+        Gfx.round(ctx, r, ROUND, action == null ? theme.card() : Theme.mix(theme.card(), theme.surfaceHover(), hover(key, r)));
         int rw = rightText == null ? 0 : font.getWidth(rightText) + 8;
         if (subtitle == null) {
             fit(title, r.x() + 7, r.cy() - 4, r.w() - 12 - rw, theme.text());
@@ -358,7 +416,7 @@ public final class Ui {
     public void toggle(Rect r, String label, boolean on, Runnable flip) {
         String key = key(label, r);
         Gfx.push(ctx, r, 1 - 0.03f * press(key));
-        Gfx.round(ctx, r, 5, Theme.mix(theme.card(), theme.surfaceHover(), hover(key, r)));
+        Gfx.round(ctx, r, ROUND, Theme.mix(theme.card(), theme.surfaceHover(), hover(key, r)));
         fit(label, r.x() + 7, r.cy() - 4, r.w() - 40, theme.text());
         int pw = 22, ph = 12, px = r.right() - pw - 7, py = r.cy() - ph / 2;
         float p = ease("toggle:" + label, on ? 1 : 0);
@@ -373,8 +431,8 @@ public final class Ui {
 
     public void input(Rect r, TextInput in) {
         boolean focus = focused == in;
-        Gfx.round(ctx, r, 5, focus ? Theme.mix(theme.card(), theme.accent(), 0.12f) : theme.card());
-        if (focus) ctx.fill(r.x() + 4, r.bottom() - 1, r.right() - 4, r.bottom(), theme.accent());
+        Gfx.round(ctx, r, Math.min(ROUND, r.h() / 2), focus ? Theme.mix(theme.card(), theme.accent(), 0.12f) : theme.card());
+        if (focus) ctx.fill(r.x() + 7, r.bottom() - 1, r.right() - 7, r.bottom(), theme.accent());
         int pad = 6;
         String shown = in.display();
         if (in.multiline()) {

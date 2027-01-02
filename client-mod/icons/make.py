@@ -93,7 +93,9 @@ ICONS = {
 def svg(name):
     top, bottom, art = ICONS[name]
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="256" height="256"><defs><linearGradient id="bg-{name}" x2="0" y2="1">'
-            f'<stop stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient></defs><rect width="24" height="24" fill="url(#bg-{name})"/>{art}</svg>')
+            f'<stop stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient><radialGradient id="light-{name}" cx=".28" cy="0" r="1"><stop stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+            f'<filter id="lift-{name}" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy=".55" stdDeviation=".55" flood-color="#000" flood-opacity=".3"/></filter></defs>'
+            f'<rect width="24" height="24" fill="url(#bg-{name})"/><rect width="24" height="24" fill="url(#light-{name})"/><g filter="url(#lift-{name})">{art}</g></svg>')
 
 
 def shoot(html, png, w, h):

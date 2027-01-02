@@ -46,6 +46,9 @@ public final class Scroll {
 
     /** After measuring, when content was added above: what is on screen stays where it is. */
     public void shift(int pixels) { target += pixels; shown.shift(pixels); }
+    /** Where the bar beside a list is and how long, in parts of the view; null when everything fits. */
+    public float[] bar() { return content <= view || view <= 0 ? null : new float[]{(float) Math.max(0, Math.min(1, shown.now() / content)), (float) view / content}; }
+
     public boolean atTop() { return target <= 2; }
 
     public void toTop() { shown.snap(target = 0); }

@@ -185,11 +185,12 @@ public final class PhoneLayer {
         float fw = windowW, fh = windowH;
         Matrix4f mvp = handProjection().mul(RenderSystem.getModelViewMatrix()).mul(pose);
         float hw = model.width() / 2 + 0.008f, hh = model.height() / 2 + 0.008f, hd = model.depth() / 2 + 0.012f; // buttons, camera module
-        PhoneCaseMesh parts = PhoneCaseMesh.of(PhoneCosmetics.phoneCase(PhoneOS.get().settings().phoneCase), model, false); // ears
-        hw += parts.out;
+        PhonePet pet = pet(model);
+        float beside = pet == null || !inHand() ? 0 : pet.left;
         float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
-        for (int i = 0; i < 8; i++) {
-            Vector4f v = new Vector4f((i & 1) == 0 ? -hw : hw, (i & 2) == 0 ? -hh : hh + parts.up, (i & 4) == 0 ? -hd : hd, 1).mul(mvp);
+        for (int i = 0; i < (beside > 0 ? 16 : 8); i++) { // the phone, and what hangs beside it
+            Vector4f v = (i < 8 ? new Vector4f((i & 1) == 0 ? -hw : hw, (i & 2) == 0 ? -hh : hh, (i & 4) == 0 ? -hd : hd, 1)
+                    : new Vector4f(-hw - ((i & 1) == 0 ? beside : 0), (i & 2) == 0 ? pet.bottom() : pet.top(), (i & 4) == 0 ? -pet.deep : pet.deep, 1)).mul(mvp);
             if (v.w <= 0.01f) return false;
             float x = (v.x / v.w * 0.5f + 0.5f) * fw, y = (0.5f - v.y / v.w * 0.5f) * fh;
             x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
@@ -199,6 +200,12 @@ public final class PhoneLayer {
         boundsFrame = LiveScreen.frame();
         return true;
     }
+
+    /** What hangs on the phone's case, or null. */
+    private static PhonePet pet(PhoneCosmetics.Model model) { return PhonePet.of(PhoneCosmetics.phoneCase(PhoneOS.get().settings().phoneCase), model, false); }
+
+    /** On its side the phone has nothing hanging on it. */
+    private static boolean inHand() { return HeldPhoneRenderer.petSize() > 0; }
 
     private static int lying; // 0 upright, 1 turning, 2 on its side: each has its own size
 
@@ -228,7 +235,8 @@ public final class PhoneLayer {
         PhoneCosmetics.Model model = PhoneCosmetics.model(PhoneOS.get().settings().phoneModel);
         if (lies == 0) {
             h = Math.max(h, Math.min(windowH, (int) (windowH * RAISED_MAX)));
-            w = Math.max(w, Math.min(windowW, (int) (h * (model.width() / model.height() + 0.1f))));
+            PhonePet pet = pet(model);
+            w = Math.max(w, Math.min(windowW, (int) (h * ((model.width() + (pet == null ? 0 : pet.left)) / model.height() + 0.1f))));
         } else if (lies == 1) { // the whole way round at once, for the same reason
             w = Math.max(w, Math.min(windowW, (int) (windowW * LiveScreenPolicy.SIDEWAYS_WIDTH * DIAGONAL)));
             h = windowH;
